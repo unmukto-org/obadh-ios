@@ -18,6 +18,40 @@ final class VoiceDraftReconcilerTests: XCTestCase {
         )
     }
 
+    func testSameFieldIsRecognizedByItsTextWhenTheDocumentIdentifierChanges() {
+        let original = UUID()
+        var reconciler = VoiceDraftReconciler()
+        reconciler.begin(dictationID: "d1", contextBefore: "আমি বাংলায় লিখি ", documentIdentifier: original)
+
+        XCTAssertTrue(reconciler.isSameDestination(documentIdentifier: original, contextBefore: "anything"))
+        XCTAssertTrue(reconciler.isSameDestination(documentIdentifier: UUID(), contextBefore: "আমি বাংলায় লিখি "))
+        XCTAssertFalse(reconciler.isSameDestination(documentIdentifier: UUID(), contextBefore: "আমি বাংলায় লিখি"))
+        XCTAssertFalse(reconciler.isSameDestination(documentIdentifier: UUID(), contextBefore: ""))
+        XCTAssertFalse(reconciler.isSameDestination(documentIdentifier: UUID(), contextBefore: nil))
+
+        let moved = UUID()
+        reconciler.rebind(documentIdentifier: moved)
+        XCTAssertTrue(reconciler.isSameDestination(documentIdentifier: moved, contextBefore: nil))
+    }
+
+    func testEmptyFieldMatchesOnlyAnEmptyFieldUnderANewIdentifier() {
+        var reconciler = VoiceDraftReconciler()
+        reconciler.begin(dictationID: "d1", contextBefore: nil, documentIdentifier: UUID())
+        XCTAssertTrue(reconciler.isSameDestination(documentIdentifier: UUID(), contextBefore: ""))
+        XCTAssertFalse(reconciler.isSameDestination(documentIdentifier: UUID(), contextBefore: "x"))
+    }
+
+    func testTripsSavedBeforeTheAnchorStillRequireTheSameIdentifier() throws {
+        let original = UUID()
+        var reconciler = VoiceDraftReconciler()
+        reconciler.begin(dictationID: "d1", contextBefore: "abc", documentIdentifier: original)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reconciler)) as? [String: Any])
+        json.removeValue(forKey: "contextAnchor")
+        let legacy = try JSONDecoder().decode(VoiceDraftReconciler.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertFalse(legacy.isSameDestination(documentIdentifier: UUID(), contextBefore: "abc"))
+        XCTAssertTrue(legacy.isSameDestination(documentIdentifier: original, contextBefore: "abc"))
+    }
+
     /// Drive a snapshot through reconciler + writer the way the keyboard does, with
     /// a persistent mismatch resolved by the fallback.
     @discardableResult
