@@ -65,7 +65,8 @@ struct VoiceSessionScreen: View {
                 } else if session.phase == .finishing {
                     ProgressView("Finishing…")
                         .accessibilityIdentifier("voice.finishing")
-                } else if session.phase == .idle, !session.transcript.text.isEmpty {
+                } else if session.phase == .idle, !session.transcript.text.isEmpty,
+                          session.offersCopy || session.failure != nil {
                     Button("Copy text") { UIPasteboard.general.string = session.transcript.text }
                         .frame(minWidth: 44, minHeight: 44)
                         .accessibilityIdentifier("voice.copy")

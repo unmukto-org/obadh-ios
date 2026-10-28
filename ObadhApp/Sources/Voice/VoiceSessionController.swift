@@ -35,6 +35,11 @@ final class VoiceSessionController: ObservableObject {
 
     /// The finished text is waiting for the keyboard to insert it.
     var hasFinalText: Bool { transcript.isFinal && dictationID != nil && failure == nil }
+    /// Copy is for recovery only. Right after a normal dictation the keyboard is
+    /// about to insert the text itself, and a Copy there invites pasting it a
+    /// second time. It is offered once the app is opened some other way (text the
+    /// keyboard did not insert) and whenever the dictation failed.
+    @Published var offersCopy = true
 
     let levels = VoiceLevelFeed()
 
