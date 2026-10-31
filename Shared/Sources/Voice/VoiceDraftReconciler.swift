@@ -34,7 +34,7 @@ struct VoiceDraftReconciler: Equatable, Codable {
     /// recognizes the field by its text instead. Nil for trips saved before it.
     private(set) var contextAnchor: String?
     /// Same length as `VoiceDraftWriter.anchorScalars`.
-    nonisolated static let contextAnchorScalars = 48
+    static let contextAnchorScalars = 48
     /// Separator before the first word, decided at `begin` from what precedes the
     /// cursor.
     private(set) var leadingSeparator = ""
@@ -119,7 +119,9 @@ struct VoiceDraftReconciler: Equatable, Codable {
     }
 
     private func render(_ text: String) -> String {
-        text.isEmpty ? "" : leadingSeparator + text
+        guard !text.isEmpty else { return "" }
+        // A mark tapped before any word closes what was already in the field.
+        return VoicePunctuation.startsAttachedLeft(text) ? text : leadingSeparator + text
     }
 
     /// A space when the cursor follows a word; nothing at the start of the field or

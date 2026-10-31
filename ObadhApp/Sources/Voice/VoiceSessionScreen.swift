@@ -32,6 +32,11 @@ struct VoiceSessionScreen: View {
                     .accessibilityIdentifier("voice.transcript")
                     .padding(.bottom, session.hasFinalText ? 24 : 0)
                 footer
+                if session.acceptsPunctuation {
+                    PunctuationBar(session: session)
+                        .padding(.bottom, 12)
+                        .transition(.opacity)
+                }
             }
         }
         .background(Color(.systemBackground).ignoresSafeArea())
@@ -165,6 +170,82 @@ private struct VoiceTranscriptView: View {
         pending.foregroundColor = .secondary
         text.append(pending)
         return text
+    }
+}
+
+/// Punctuation the recognizer cannot produce, tapped in while speaking. The four
+/// marks Bangla prose uses most are always there; the rest are one tap away and
+/// the row remembers being opened. A mark lands after the words spoken before the
+/// tap (the pipeline waits for the recognizer to catch up), shows at once at the
+/// end of the text, and the backspace takes back the latest one.
+private struct PunctuationBar: View {
+    @ObservedObject var session: VoiceSessionController
+    @AppStorage("voice.punctuation.expanded") private var expanded = false
+    @State private var taps = 0
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if expanded {
+                HStack(spacing: 6) {
+                    ForEach(VoicePunctuation.Key.secondary) { key in markButton(key, compact: true) }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            HStack(spacing: 8) {
+                ForEach(VoicePunctuation.Key.primary) { key in markButton(key, compact: false) }
+                Spacer().frame(width: 4)
+                Button {
+                    taps += 1
+                    session.removeLastPunctuation()
+                } label: {
+                    Image(systemName: "delete.left")
+                        .font(.system(size: 18, weight: .medium))
+                        .frame(width: 30, height: 30)
+                }
+                .modifier(PunctuationButtonStyle())
+                .disabled(session.marks.isEmpty)
+                .accessibilityLabel("Remove last punctuation")
+                Button {
+                    expanded.toggle()
+                } label: {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 30, height: 30)
+                }
+                .modifier(PunctuationButtonStyle())
+                .accessibilityLabel(expanded ? "Fewer punctuation marks" : "More punctuation marks")
+            }
+        }
+        .padding(.horizontal, 16)
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .animation(.snappy(duration: 0.22), value: expanded)
+        .accessibilityIdentifier("voice.punctuation")
+    }
+
+    private func markButton(_ key: VoicePunctuation.Key, compact: Bool) -> some View {
+        let next = session.nextMark(for: key)
+        return Button {
+            taps += 1
+            session.insertPunctuation(key)
+        } label: {
+            // A pair shows the half it would type now.
+            Text(next ?? key.label)
+                .font(.system(size: compact ? 20 : 24, weight: .medium))
+                .frame(width: compact ? 26 : 30, height: compact ? 26 : 30)
+        }
+        .modifier(PunctuationButtonStyle())
+        .disabled(next == nil)
+        .accessibilityLabel(key.accessibilityName)
+    }
+}
+
+private struct PunctuationButtonStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glass).buttonBorderShape(.circle)
+        } else {
+            content.buttonStyle(.bordered).buttonBorderShape(.circle)
+        }
     }
 }
 

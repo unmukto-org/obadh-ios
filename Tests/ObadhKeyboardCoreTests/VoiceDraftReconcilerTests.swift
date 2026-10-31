@@ -34,6 +34,17 @@ final class VoiceDraftReconcilerTests: XCTestCase {
         XCTAssertTrue(reconciler.isSameDestination(documentIdentifier: moved, contextBefore: nil))
     }
 
+    func testLeadingClosingMarkAttachesToTextAlreadyInTheField() {
+        var reconciler = VoiceDraftReconciler()
+        reconciler.begin(dictationID: "d1", contextBefore: "আমি ভাত খাই", documentIdentifier: UUID())
+        let step = reconciler.step(for: snapshot("। তুমি", final: true, phase: .idle))
+        XCTAssertEqual(step?.desiredText, "। তুমি")
+
+        var opening = VoiceDraftReconciler()
+        opening.begin(dictationID: "d1", contextBefore: "সে বলল", documentIdentifier: UUID())
+        XCTAssertEqual(opening.step(for: snapshot("“চলো”", final: true, phase: .idle))?.desiredText, " “চলো”")
+    }
+
     func testEmptyFieldMatchesOnlyAnEmptyFieldUnderANewIdentifier() {
         var reconciler = VoiceDraftReconciler()
         reconciler.begin(dictationID: "d1", contextBefore: nil, documentIdentifier: UUID())
