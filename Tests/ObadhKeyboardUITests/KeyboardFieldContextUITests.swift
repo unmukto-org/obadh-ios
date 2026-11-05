@@ -52,6 +52,29 @@ final class KeyboardFieldContextUITests: XCTestCase {
         add(attachment)
     }
 
+    func testLongPressingALetterTypesTheChosenBanglaCharacter() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--keyboard-field-test"]
+        app.launch()
+        defer { app.terminate() }
+        selectObadh(app)
+        let prose = app.textFields["field-prose"]
+        prose.tap()
+        press("k", app)
+        XCTAssertEqual(prose.value as? String, "ক")
+
+        // Hold t past the 0.375 s long press and lift where it was pressed: the
+        // first choice, drawn just above the key, is the one selected.
+        let t = app.buttons["t"].firstMatch
+        XCTAssertTrue(t.waitForExistence(timeout: 5), app.debugDescription)
+        let point = t.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        point.press(forDuration: 0.8, thenDragTo: point)
+        let value = prose.value as? String ?? ""
+        XCTAssertTrue(value.hasPrefix("ক") && value.count == 2, "Got \(value)")
+        XCTAssertNotEqual(value, "কত", "A long press must not just type t")
+    }
+
     func testSpacebarHoldDragMovesInsertionPointInHostField() {
         continueAfterFailure = false
         let app = XCUIApplication()
