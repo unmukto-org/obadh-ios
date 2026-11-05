@@ -512,7 +512,14 @@ final class KeyboardKeyButton: UIButton {
     override var isHighlighted: Bool {
         didSet {
             guard oldValue != isHighlighted else { return }
-            applyPressedState(animated: true)
+            // Native shows and removes the pressed state instantly (UIKBKeyView
+            // overlay with implicit animations disabled); the controller holds it
+            // 59 ms after lift, as native's delayed deactivation does.
+            applyPressedState(animated: false)
+            if key == .backspace {
+                // Native draws delete.left.fill while the delete key is pressed.
+                setImage(UIImage(systemName: isHighlighted ? "delete.left.fill" : "delete.left"), for: .normal)
+            }
         }
     }
 
@@ -591,9 +598,8 @@ final class KeyboardKeyButton: UIButton {
             self.layer.shadowOpacity = self.isHighlighted
                 ? max(0, restShadow - 0.12)
                 : restShadow
-            self.transform = self.isHighlighted && !UIAccessibility.isReduceMotionEnabled
-                ? CGAffineTransform(scaleX: 0.985, y: 0.985)
-                : .identity
+            // Native keys do not shrink when pressed.
+            self.transform = .identity
         }
 
         guard animated && !UIAccessibility.isReduceMotionEnabled else {

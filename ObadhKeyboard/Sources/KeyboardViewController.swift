@@ -2869,10 +2869,20 @@ class KeyboardViewController: UIInputViewController {
         #if DEBUG
         if highlightedKeyButton != nil { TypingTiming.shared.record("highlight_clear_model") }
         #endif
-        highlightedKeyButton?.isHighlighted = false
+        // Native keeps a released key pressed for 59 ms (UIKeyboardLayoutStar
+        // delayedDeactivationTimeForKeyView), so even a very quick tap shows. A
+        // key pressed again inside that window simply stays pressed.
+        if let released = highlightedKeyButton {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.releasedKeyHoldDuration) { [weak self, weak released] in
+                guard let released, self?.highlightedKeyButton !== released else { return }
+                released.isHighlighted = false
+            }
+        }
         highlightedKeyButton = nil
         scheduleKeyPreviewDismissal()
     }
+
+    private static let releasedKeyHoldDuration: TimeInterval = 0.059
 
     private func showKeyPreview(for button: KeyboardKeyButton) {
         #if DEBUG
@@ -2935,17 +2945,11 @@ class KeyboardViewController: UIInputViewController {
             return
         }
 
+        // Native shows the key pop-up instantly at touch-down.
+        keyPreviewCallout.layer.removeAllAnimations()
         keyPreviewCallout.isHidden = false
-        keyPreviewCallout.alpha = 0
-        keyPreviewCallout.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
-        UIView.animate(
-            withDuration: 0.055,
-            delay: 0,
-            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut]
-        ) {
-            self.keyPreviewCallout.alpha = 1
-            self.keyPreviewCallout.transform = .identity
-        }
+        keyPreviewCallout.alpha = 1
+        keyPreviewCallout.transform = .identity
     }
 
     private func scheduleKeyPreviewDismissal() {
@@ -2955,10 +2959,10 @@ class KeyboardViewController: UIInputViewController {
         #endif
         keyPreviewDismissal?.cancel()
         let dismissal = DispatchWorkItem { [weak self] in
-            self?.hideKeyPreview(animated: true)
+            self?.hideKeyPreview(animated: false) // Native removes it instantly.
         }
         keyPreviewDismissal = dismissal
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.055, execute: dismissal)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.releasedKeyHoldDuration, execute: dismissal)
     }
 
     private func hideKeyPreview(animated: Bool) {
