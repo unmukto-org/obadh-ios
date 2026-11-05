@@ -359,6 +359,66 @@ final class SuggestionBarView: UIView {
         delegate?.suggestionBar(self, didSelect: suggestions[sender.tag])
     }
 
+    // MARK: Tracking across candidates
+
+    /// Native tracks one touch across the whole bar (TUIPredictionView): the
+    /// pressed pill follows the finger from candidate to candidate and lifting
+    /// commits whichever candidate is under it. Slots therefore do not take
+    /// touches themselves; the bar routes them.
+    private weak var trackedSlot: SuggestionSlotControl?
+    private var isTrackingCandidates = false
+
+    private func selectableSlot(at point: CGPoint) -> SuggestionSlotControl? {
+        guard !stackView.isHidden else { return nil }
+        return slotControls.first { slot in
+            slot.isEnabled && !slot.isHidden && slot.convert(slot.bounds, to: self).contains(point)
+        }
+    }
+
+    private func track(_ slot: SuggestionSlotControl?) {
+        guard trackedSlot !== slot else { return }
+        trackedSlot?.isHighlighted = false
+        slot?.isHighlighted = true
+        trackedSlot = slot
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first, let slot = selectableSlot(at: touch.location(in: self)) else {
+            super.touchesBegan(touches, with: event)
+            return
+        }
+        isTrackingCandidates = true
+        track(slot)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard isTrackingCandidates, let touch = touches.first else {
+            super.touchesMoved(touches, with: event)
+            return
+        }
+        track(selectableSlot(at: touch.location(in: self)))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard isTrackingCandidates else {
+            super.touchesEnded(touches, with: event)
+            return
+        }
+        isTrackingCandidates = false
+        let slot = trackedSlot
+        track(nil)
+        if let slot { handleSuggestionTap(slot) }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard isTrackingCandidates else {
+            super.touchesCancelled(touches, with: event)
+            return
+        }
+        isTrackingCandidates = false
+        track(nil)
+    }
+
     // MARK: Emoji skin-tone long-press
 
     @objc private func handleEmojiLongPress(_ gesture: UILongPressGestureRecognizer) {
@@ -478,6 +538,8 @@ private final class SuggestionSlotControl: UIControl {
     private func configure() {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
+        // The bar tracks touches across candidates (see SuggestionBarView).
+        isUserInteractionEnabled = false
 
         pillView.isUserInteractionEnabled = false
         pillView.backgroundColor = .clear

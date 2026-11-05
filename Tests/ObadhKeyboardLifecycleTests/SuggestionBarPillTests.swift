@@ -9,6 +9,51 @@ final class SuggestionBarPillTests: XCTestCase {
         try XCTUnwrap(Mirror(reflecting: bar).children.first { $0.label == name }?.value as? T)
     }
 
+    private final class Finger: UITouch {
+        var point: CGPoint
+        init(_ point: CGPoint) { self.point = point; super.init() }
+        override func location(in view: UIView?) -> CGPoint { point }
+    }
+
+    private final class Picker: SuggestionBarViewDelegate {
+        var picked: [String] = []
+        func suggestionBar(_ suggestionBar: SuggestionBarView, didSelect suggestion: KeyboardSuggestion) {
+            picked.append(suggestion.text)
+        }
+        func suggestionBar(_ suggestionBar: SuggestionBarView, didSelectEmoji emoji: String) {}
+        func suggestionBar(_ suggestionBar: SuggestionBarView, didPickEmojiVariant emoji: String, base: String) {}
+        func suggestionBar(_ suggestionBar: SuggestionBarView, variantOptionsFor base: String) -> [EmojiItem] { [] }
+        func suggestionBarDidTapMic(_ suggestionBar: SuggestionBarView) {}
+    }
+
+    func testThePressedPillFollowsTheFingerAndLiftingPicksTheCandidateUnderIt() throws {
+        let bar = SuggestionBarView()
+        let picker = Picker()
+        bar.delegate = picker
+        bar.frame = CGRect(x: 0, y: 0, width: 402, height: 45)
+        bar.update(suggestions: [
+            .init(text: "আমি", source: .deterministic),
+            .init(text: "আমার", source: .autocorrect),
+            .init(text: "আমরা", source: .autosuggest)
+        ])
+        bar.layoutIfNeeded()
+        let slots: [UIControl] = try children("slotControls", of: bar)
+        func center(_ index: Int) -> CGPoint {
+            let frame = slots[index].convert(slots[index].bounds, to: bar)
+            return CGPoint(x: frame.midX, y: frame.midY)
+        }
+        let finger = Finger(center(0))
+        bar.touchesBegan([finger], with: nil)
+        XCTAssertTrue(slots[0].isHighlighted)
+        finger.point = center(1)
+        bar.touchesMoved([finger], with: nil)
+        XCTAssertFalse(slots[0].isHighlighted)
+        XCTAssertTrue(slots[1].isHighlighted)
+        bar.touchesEnded([finger], with: nil)
+        XCTAssertFalse(slots[1].isHighlighted)
+        XCTAssertEqual(picker.picked, ["আমার"])
+    }
+
     func testPressingACandidateHidesTheSeparatorsBesideIt() throws {
         let bar = SuggestionBarView()
         bar.frame = CGRect(x: 0, y: 0, width: 402, height: 45)
