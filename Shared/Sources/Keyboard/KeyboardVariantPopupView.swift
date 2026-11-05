@@ -2,7 +2,8 @@ import UIKit
 
 /// The long-press popup: a row of Bangla choices above the pressed key, drawn
 /// like the key preview (same fill, shadow and corner radius). Behaviour follows
-/// UIKitCore 26.5: the first choice sits over the key and starts selected, the
+/// UIKitCore 26.5: the first choice sits over the key and starts selected on
+/// iPhone (nothing starts selected on a docked iPad), the
 /// row grows toward the side with room, the finger selects the nearest choice
 /// within 80 pt, and the selected choice is filled in system blue with white text.
 final class KeyboardVariantPopupView: UIView {
@@ -33,10 +34,11 @@ final class KeyboardVariantPopupView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// Lays the choices out above `keyFrame` (in `container` coordinates) and
-    /// selects the first.
+    /// Lays the choices out above `keyFrame` (in `container` coordinates),
+    /// selecting the first when `preselectsFirst`.
     func present(
         choices: [LongPressChoice],
+        preselectsFirst: Bool = true,
         above keyFrame: CGRect,
         in container: CGRect,
         metrics: KeyboardMetrics,
@@ -85,7 +87,7 @@ final class KeyboardVariantPopupView: UIView {
         backgroundLayer.frame = bounds
         backgroundLayer.path = UIBezierPath(roundedRect: bounds, cornerRadius: cornerRadius).cgPath
         isHidden = false
-        select(choices.isEmpty ? nil : 0)
+        select(preselectsFirst && !choices.isEmpty ? 0 : nil)
     }
 
     /// Selects the choice nearest `point` (in this view's coordinates) within

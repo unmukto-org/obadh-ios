@@ -3135,6 +3135,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         hideKeyPreview(animated: false)
         variantPopup.present(
             choices: choices,
+            preselectsFirst: !isPadIdiom,
             above: button.convert(button.bounds, to: view),
             in: view.bounds,
             metrics: currentMetrics,
