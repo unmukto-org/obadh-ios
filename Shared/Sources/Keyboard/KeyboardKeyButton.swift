@@ -190,7 +190,11 @@ final class KeyboardKeyButton: UIButton {
             keyPreviewText = nil
         case .shift:
             setTitle(nil, for: .normal)
-            setImage(UIImage(systemName: shifted ? "shift.fill" : "shift"), for: .normal)
+            // A double-tapped Shift is Caps Lock on iPhone, drawn as native does.
+            setImage(
+                UIImage(systemName: capsLocked ? "capslock.fill" : shifted ? "shift.fill" : "shift"),
+                for: .normal
+            )
             keyPreviewText = nil
         case .backspace:
             setTitle(nil, for: .normal)
@@ -246,8 +250,8 @@ final class KeyboardKeyButton: UIButton {
         case .space: accessibilityLabel = "Space"
         case .returnKey: accessibilityLabel = title(for: .normal) ?? "Return"
         case .shift:
-            accessibilityLabel = "Shift"
-            accessibilityValue = shifted ? "On" : "Off"
+            accessibilityLabel = capsLocked ? "Caps Lock" : "Shift"
+            accessibilityValue = shifted || capsLocked ? "On" : "Off"
         case .backspace: accessibilityLabel = "Delete"
         case .emoji: accessibilityLabel = "Emoji"
         case .globe: accessibilityLabel = "Next keyboard"

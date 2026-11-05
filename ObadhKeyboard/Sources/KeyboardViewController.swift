@@ -105,6 +105,10 @@ class KeyboardViewController: UIInputViewController {
     /// iPad caps lock. Distinct from `shifted`: it survives a keypress, and the
     /// key draws a filled glyph. Only ever laid out on iPad (see PadFamily).
     private var capsLocked = false
+    /// When Shift was last tapped, for the native double-tap Caps Lock (a second
+    /// tap within `shiftDoubleTapWindow`; UIKitCore `_shiftLockFirstTapTime`).
+    private var lastShiftTapAt: CFTimeInterval?
+    private static let shiftDoubleTapWindow: CFTimeInterval = 0.3
 
     private var isPadIdiom: Bool {
         traitCollection.userInterfaceIdiom == .pad
@@ -1789,6 +1793,8 @@ class KeyboardViewController: UIInputViewController {
             return // A queued contact belonged to the previous field/layout.
         }
         guard keyIsEnabled(key) else { return }
+        // Only two Shift taps in a row make Caps Lock.
+        if key != .shift { lastShiftTapAt = nil }
         voice.finishBeforeTyping()
         if isEmojiSearchActive {
             if key == .backspace {
@@ -1886,8 +1892,24 @@ class KeyboardViewController: UIInputViewController {
         case .backspace:
             backspaceRepeater.end()
         case .shift:
-            shifted.toggle()
-            manualShiftOverride = shifted
+            let now = CACurrentMediaTime()
+            if capsLocked {
+                // A tap releases Caps Lock.
+                capsLocked = false
+                shifted = false
+                manualShiftOverride = false
+                lastShiftTapAt = nil
+            } else if let lastShiftTapAt, now - lastShiftTapAt <= Self.shiftDoubleTapWindow {
+                // Second tap within the window: Caps Lock, as native iPhone does.
+                capsLocked = true
+                shifted = true
+                manualShiftOverride = true
+                self.lastShiftTapAt = nil
+            } else {
+                shifted.toggle()
+                manualShiftOverride = shifted
+                lastShiftTapAt = now
+            }
         case let .modeSwitch(value):
             switch value {
             case "123", ".?123":

@@ -181,6 +181,40 @@ final class KeyboardLifecycleTests: XCTestCase {
         XCTAssertFalse(repeater.isActive)
     }
 
+    func testDoubleTappingShiftLocksCapsAndATapReleasesIt() throws {
+        let controller = makeController()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        XCTAssertTrue(try stored("capsLocked", in: controller, as: Bool.self))
+        controller.handleDebugCommand("tap", argument: "a,b")
+        let composer: KeyboardComposer = try stored("composer", in: controller)
+        XCTAssertEqual(composer.romanBuffer, "AB")
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        XCTAssertFalse(try stored("capsLocked", in: controller, as: Bool.self))
+        XCTAssertFalse(try stored("shifted", in: controller, as: Bool.self))
+    }
+
+    func testSlowShiftTapsOnlyToggleShift() async throws {
+        let controller = makeController()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        let first = try stored("shifted", in: controller, as: Bool.self)
+        try await Task.sleep(for: .milliseconds(350))
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        XCTAssertFalse(try stored("capsLocked", in: controller, as: Bool.self))
+        XCTAssertEqual(try stored("shifted", in: controller, as: Bool.self), !first)
+    }
+
+    func testALetterBetweenShiftTapsDoesNotLockCaps() throws {
+        let controller = makeController()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        controller.handleDebugCommand("tap", argument: "a")
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        XCTAssertFalse(try stored("capsLocked", in: controller, as: Bool.self))
+    }
+
     func testCapsLockSurvivesConsecutiveLetters() throws {
         let controller = makeController()
         let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
