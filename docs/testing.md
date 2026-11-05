@@ -36,8 +36,15 @@ and finger input. Use a dedicated simulator; it changes its keyboard settings.
 scripts/stamp-build.sh
 xcodegen generate
 xcodebuild test -scheme ObadhKeyboardLifecycleTests -destination 'platform=iOS Simulator,id=<UDID>' -jobs 2 CODE_SIGNING_ALLOWED=NO
-xcodebuild test -scheme ObadhKeyboardUITests -destination 'platform=iOS Simulator,id=<UDID>' -parallel-testing-enabled NO -jobs 2 CODE_SIGNING_ALLOWED=NO
+xcodebuild test -scheme ObadhKeyboardUITests -destination 'platform=iOS Simulator,id=<UDID>' -parallel-testing-enabled NO -jobs 2 CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
 ```
+
+UI tests use ad-hoc signing (`CODE_SIGN_IDENTITY=-`). Unsigned simulator builds
+get no App Group, so the app and the keyboard each fall back to their own
+container: the appearance tests then fail because a theme chosen in the app
+never reaches the keyboard (the live keyboard stays System gray), and the photo
+theme flow cannot complete. Use a separate `-derivedDataPath` for signed and
+unsigned builds.
 
 The Emoji/accessory test has an explicit expected failure for the system-owned
 17-point margin discrepancy. Do not report that issue as fixed when the suite
