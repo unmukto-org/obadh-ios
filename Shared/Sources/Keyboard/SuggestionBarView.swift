@@ -269,9 +269,12 @@ final class SuggestionBarView: UIView {
         slotControls.removeAll()
         separators.removeAll()
 
-        for _ in 0..<count {
+        for index in 0..<count {
             let slotControl = SuggestionSlotControl()
             slotControl.addTarget(self, action: #selector(handleSuggestionTap(_:)), for: .touchUpInside)
+            slotControl.onHighlightChange = { [weak self] highlighted in
+                self?.pressedSlotIndex = highlighted ? index : nil
+            }
             slotControls.append(slotControl)
             stackView.addArrangedSubview(slotControl)
         }
@@ -315,15 +318,35 @@ final class SuggestionBarView: UIView {
             let centerX = areaMinX + areaWidth * CGFloat(offset + 1) / count
             separator.frame = CGRect(x: centerX - hairline / 2, y: centerY - height / 2, width: hairline, height: height)
         }
+        // Native iPhone draws the pressed candidate as a pill starting 6 pt below
+        // the top of the bar (TUIPredictionView highlightMargin).
+        let pillTop: CGFloat = traitCollection.userInterfaceIdiom == .pad ? 0 : 6
+        for slot in slotControls {
+            slot.pillTopInset = max(0, pillTop - slot.convert(CGPoint.zero, to: self).y)
+        }
     }
 
     @objc private func handleMicTap() {
         delegate?.suggestionBarDidTapMic(self)
     }
 
+    private var separatorsShown = false
+    /// Native hides the separators on both sides of a pressed candidate, so the
+    /// pill reads as one shape.
+    private var pressedSlotIndex: Int? {
+        didSet { if oldValue != pressedSlotIndex { updateSeparatorVisibility() } }
+    }
+
     private func setSeparatorsHidden(_ hidden: Bool) {
-        for separator in separators {
-            separator.isHidden = hidden
+        separatorsShown = !hidden
+        updateSeparatorVisibility()
+    }
+
+    /// Separator k sits between slots k and k + 1.
+    private func updateSeparatorVisibility() {
+        for (index, separator) in separators.enumerated() {
+            let besidePressedSlot = pressedSlotIndex.map { index == $0 - 1 || index == $0 } ?? false
+            separator.isHidden = !separatorsShown || besidePressedSlot
         }
     }
 
@@ -399,6 +422,13 @@ final class SuggestionBarView: UIView {
 private final class SuggestionSlotControl: UIControl {
     private let label = UILabel()
     private var isSelectableSuggestion = false
+    /// The pressed highlight: a pill (radius 19, circular corners) across the
+    /// slot's width, as native's TUIPredictionViewCell draws it.
+    private let pillView = UIView()
+    var pillTopInset: CGFloat = 0 {
+        didSet { if oldValue != pillTopInset { setNeedsLayout() } }
+    }
+    var onHighlightChange: ((Bool) -> Void)?
 
     override func accessibilityActivate() -> Bool {
         guard isEnabled, isSelectableSuggestion else { return false }
@@ -439,9 +469,20 @@ private final class SuggestionSlotControl: UIControl {
         applyHighlightedState(animated: false)
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        pillView.frame = bounds.inset(by: UIEdgeInsets(top: pillTopInset, left: 0, bottom: 0, right: 0))
+        pillView.layer.cornerRadius = min(19, pillView.bounds.height / 2)
+    }
+
     private func configure() {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
+
+        pillView.isUserInteractionEnabled = false
+        pillView.backgroundColor = .clear
+        pillView.layer.cornerCurve = .circular
+        addSubview(pillView)
 
         label.translatesAutoresizingMaskIntoConstraints = false
         label.font = .systemFont(ofSize: 20, weight: .regular)
@@ -481,7 +522,8 @@ private final class SuggestionSlotControl: UIControl {
         let targetColor = isHighlighted && isSelectableSuggestion
             ? KeyboardTheme.suggestionHighlightColor(for: traitCollection)
             : .clear
-        let updates = { self.backgroundColor = targetColor }
+        onHighlightChange?(isHighlighted && isSelectableSuggestion)
+        let updates = { self.pillView.backgroundColor = targetColor }
         guard animated else { updates(); return }
         UIView.animate(
             withDuration: isHighlighted ? 0.05 : 0.10,

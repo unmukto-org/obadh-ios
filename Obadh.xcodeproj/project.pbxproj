@@ -68,6 +68,7 @@
 		3218316ED73B13EFAFB7D113 /* SherpaOnnxC.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BE18B8779CB107BCD10B27AA /* SherpaOnnxC.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		34CA6EFD40F650A41AE75234 /* KeyboardThemeUIKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C4A582321F4278F918B259 /* KeyboardThemeUIKit.swift */; };
 		364FBFDECA6E02BFCEE0C8D7 /* LearnedWordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF186A27FCD23F8BE66D60EC /* LearnedWordStore.swift */; };
+		3667B26FD69E4D849636B9DC /* SuggestionBarPillTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 094286E16618397D90938435 /* SuggestionBarPillTests.swift */; };
 		36EE4FC7C6AD8645B070BB77 /* AppBuildInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E75F5DA9835F870053E7D8 /* AppBuildInfo.swift */; };
 		36FB76F48BE4AED3852FD2E6 /* BaselineKeyboardTouchSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0847EA255A501801590C42CF /* BaselineKeyboardTouchSurfaceView.swift */; };
 		3774D4CCFDBE95A8C4A9C52E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 74F9550BE157C25FEE275F7E /* PrivacyInfo.xcprivacy */; };
@@ -384,6 +385,7 @@
 		05E3E35A31C79316D854B36C /* VoiceSessionScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSessionScreen.swift; sourceTree = "<group>"; };
 		07673C6572F5EA9C2D61536A /* VoiceLevelChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLevelChannel.swift; sourceTree = "<group>"; };
 		0847EA255A501801590C42CF /* BaselineKeyboardTouchSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaselineKeyboardTouchSurfaceView.swift; sourceTree = "<group>"; };
+		094286E16618397D90938435 /* SuggestionBarPillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionBarPillTests.swift; sourceTree = "<group>"; };
 		0A0673DAFA943618DBEB8473 /* KeyboardPresentationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPresentationUITests.swift; sourceTree = "<group>"; };
 		0D177589C40D8E8234A4CCE8 /* AccuracyLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccuracyLabApp.swift; sourceTree = "<group>"; };
 		0FC9666CF0AB1E7872412D58 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -673,6 +675,7 @@
 				190853FEFDFC4DD5293FA6BF /* KeyboardThemeRenderingTests.swift */,
 				50D132A246A97881713FA965 /* KeyboardTouchAccuracyTests.swift */,
 				043F3A4E497B9A02D9673725 /* KeyboardTypographyTests.swift */,
+				094286E16618397D90938435 /* SuggestionBarPillTests.swift */,
 				AC7B0FF2EA2B5222EB873F29 /* TypingTimingTests.swift */,
 				B49CD0AB962CCDA594B01477 /* VoiceKeyboardDeliveryTests.swift */,
 			);
@@ -1487,6 +1490,7 @@
 				D2E89C69F2E938738E19D8B9 /* ObadhIdentity.swift in Sources */,
 				F8D13C06F83D7E34C99ECEBE /* PersonalAutosuggestStore.swift in Sources */,
 				00D4B416C631C6C575E514DA /* SmartPunctuation.swift in Sources */,
+				3667B26FD69E4D849636B9DC /* SuggestionBarPillTests.swift in Sources */,
 				CE4B15E4C4F4D827ACCCC696 /* SuggestionBarView.swift in Sources */,
 				C3FE651BC94B6851E64362BC /* TextCompositionController.swift in Sources */,
 				C443DAF900E216FF7860BC42 /* TypingTiming.swift in Sources */,
