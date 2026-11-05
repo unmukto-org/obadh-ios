@@ -28,6 +28,7 @@ is explicitly dated. Local evidence under `build/` is git-ignored.
 | [KI-006](#ki-006) | Custom globe long press | Behavioral verification needed |
 | [KI-007](#ki-007) | Native appearance coverage | Incomplete verification |
 | [KI-012](#ki-012) | Human typing accuracy | No demonstrated improvement yet |
+| [KI-013](#ki-013) | Native typing feel (branch `feature/typing-feel`) | Simulator-verified; hardware acceptance pending |
 
 <!-- feedback-draft:start -->
 <a id="ki-001"></a>
@@ -366,3 +367,32 @@ resolver replay and the explicit session reference policy in
 accepted variants; raw phone traces are not committed or used as training fixtures.
 Outputs: `build/TypingAccuracyPilot/{report,replay,audit}.json` and summary charts.
 The standalone lab logs prompted study input only, not everyday keyboard typing.
+
+<a id="ki-013"></a>
+
+## KI-013 — Native typing feel needs hardware acceptance
+
+**Known:** `feature/typing-feel` reimplements touch, timing and feedback rules
+read from iOS 26.5 UIKitCore and TextInputUI and the iOS 27 haptic library:
+rollover commits, drag thresholds, delete repeat, Shift at touch-down and
+double tap, page return, instant pressed states with a 59 ms hold, per-class
+haptic patterns, the suggestion pill and cross-candidate tracking, the fast
+typing hit buffer, space-bar cursor entry and acceleration, and long-press
+Bangla choices. The changelog lists them. The full private research notes are
+outside the repository.
+
+**Verified:** SwiftPM, UIKit lifecycle and field-context UI tests on the iOS
+26.5 simulator, including real-touch long press and cursor drags. A Release
+build installs and launches on iPad.
+
+**Not yet verified:** feel on hardware. Haptics never fire in the simulator,
+and cursor acceleration and rollover depend on real touch timing. The iPad
+flick threshold also differs: the code says 0.6 key heights, while Obadh uses a
+sixth of a key height, measured earlier.
+
+**Acceptance:** owner device sessions on iPhone and iPad with timing capture
+(`timing:on`, docs/typing-timing.md): two-thumb typing, near-edge taps, held
+delete, Shift chords and double taps, space-bar cursor sweeps, long press,
+suggestion slides, and a comparison of each haptic class against the native
+keyboard in the same app.
+
