@@ -6,6 +6,54 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-11-05 — Native typing feel (branch `feature/typing-feel`)
+
+Behaviour, timing and feedback read from Apple's own implementation (iOS 26.5
+UIKitCore, TextInputUI and the iOS 27 system haptic library), rebuilt in
+Obadh's code. Nothing of Apple's is bundled.
+
+- Rollover: when a second finger lands, the held key is committed at once, so
+  the new key gets its highlight, preview and haptic immediately (iPhone; iPad
+  keeps true rollover). A held Shift still applies to the next letter.
+- Slides: a finger re-picks its key only after 18 pt of travel, then every
+  12 pt (iPad 42/34), and only letters, symbols and space can capture a slide.
+  Small rolls at lift-off keep the key the finger landed on, a held delete
+  keeps deleting, and feedback plays once per touch.
+- Delete: 0.5 s before repeating, one character every 0.1 s, then two words
+  every 0.35 s after 20 repeats, on exact one-shot timers.
+- Shift: a double tap within 0.3 s locks caps (capslock.fill); Caps Lock
+  survives switching to the numbers page.
+- Pages: after typing on 123 or #+=, space or return goes back to letters,
+  and an apostrophe does so at once (not in fields that start on numbers).
+- Pressed keys show and clear instantly, held 59 ms after lift, without
+  shrinking; delete shows delete.left.fill while held. The key preview
+  appears and disappears instantly, and a stale fade can no longer hide it.
+- Haptics: each key class plays Apple's keyboard pattern (letters 0.51/0.31,
+  space 0.43/0.64, delete 0.45, repeat 0.35, word delete 0.40 at 0.313,
+  function keys 0.49/0.229); suggestions play the letter pattern, password
+  fields give every key the letter feedback, cursor mode starts with the
+  preview pattern.
+- Suggestions: a pressed suggestion is drawn as a pill (radius 19, 6 pt from
+  the top) with the separators beside it hidden.
+- Top-row taps that land slightly high type their key for 0.2 s after typing
+  instead of picking a suggestion.
+- Space bar: the language name shows 0.75 s, fades over 0.25 s and clears on
+  any touch. Cursor mode starts after 0.375 s with under 16 pt of movement
+  (0.4 s more right after typing), dims the keys over 0.2 s and accelerates
+  quick sweeps with native's curve.
+- Long press: holding a letter in Bangla prose for 0.375 s offers the Bangla
+  characters that key can type, from a catalog generated from Obadh's own
+  rules with the engine as the oracle. The chosen character joins the word
+  being composed.
+- A disabled Return ignores touches; the iPad dismiss key ignores taps within
+  0.5 s of typing.
+- Tooling: DEBUG-only per-contact timing (`timing:on|off|dump`,
+  `scripts/analyze-typing-timing.py`, docs/typing-timing.md).
+- Verification: 227 SwiftPM tests, 156 UIKit lifecycle tests and the
+  field-context UI tests pass on the iOS 26.5 simulator. Two appearance UI
+  tests (colour/mesh brightness, photo import) already fail on main and are
+  unrelated. Not yet accepted on hardware.
+
 ### 2026-10-09 — Theme names
 
 - Gave every one of the 71 shared presets a distinct name tied to its colors,
