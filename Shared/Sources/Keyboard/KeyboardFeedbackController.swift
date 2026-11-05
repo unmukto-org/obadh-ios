@@ -2,20 +2,16 @@ import AudioToolbox
 import CoreHaptics
 import UIKit
 
-/// Key-press haptics tuned to Apple's own keyboard: a single, crisp "tick". The
-/// exact system pattern is private, so we reproduce its *character* — a
-/// high-sharpness transient — via Core Haptics (the only public API exposing the
-/// sharpness/crispness axis). Below that we fall back to a `.rigid` impact (the
-/// snappiest `UIImpactFeedbackGenerator` preset).
-///
-/// The native keyboard plays essentially ONE uniform tick for every printing key,
-/// so this is a single transient — **intensity 0.5 / sharpness 0.9** — dialed in
-/// on-device by the product owner to match Apple's keyboard. High sharpness keeps
-/// it a definite tick (not a mush); moderate intensity keeps it from feeling
-/// heavy. The emoji/globe language key stays silent, mirroring the native
-/// keyboard; a word/sentence backspace is a touch firmer as a "larger delete"
-/// cue. Haptics require Full Access and the user's system haptic setting; the
-/// controller degrades to silence when either is missing.
+/// Key-press haptics with Apple's own keyboard patterns. The values come from the
+/// system haptic library the native keyboard plays (iOS 27,
+/// /Library/Audio/Tunings/Generic/Haptics/Patterns/Keyboard*.ahap, read on device):
+/// each is one transient at time 0, with a different intensity and sharpness per
+/// key class. Core Haptics is the public way to play the same transient; without
+/// it we fall back to a `.rigid` impact. The emoji key stays silent (checked by
+/// the owner against native), accepting a suggestion is a click without a
+/// vibration (native KeyboardInputCandidate has no haptic). Haptics require Full
+/// Access and the user's system haptic setting; the controller degrades to
+/// silence when either is missing.
 @MainActor
 final class KeyboardFeedbackController {
     /// Fallback impact generator (used when Core Haptics is unavailable).
@@ -78,7 +74,7 @@ final class KeyboardFeedbackController {
 
     /// One crisp transient: intensity + sharpness (each 0…1), plus the intensity
     /// to use for the `.rigid` impact fallback.
-    private struct Tick {
+    struct Tick: Equatable {
         let intensity: Float
         let sharpness: Float
         let fallbackIntensity: CGFloat
@@ -90,8 +86,29 @@ final class KeyboardFeedbackController {
         }
     }
 
-    /// The shipped key-press tick (owner-tuned on-device to match native).
-    private static let standardTick = Tick(0.5, 0.9, fallback: 0.55)
+    // Native keyboard patterns (intensity, sharpness). Fallback intensities keep
+    // the same ordering on the .rigid impact.
+    /// KeyboardInputText: letters, digits and symbols.
+    static let inputTextTick = Tick(0.51, 0.31, fallback: 0.55)
+    /// KeyboardInputSeparator: space.
+    static let separatorTick = Tick(0.43, 0.64, fallback: 0.47)
+    /// KeyboardDeletion: the first delete of a press.
+    static let deletionTick = Tick(0.45, 0.313, fallback: 0.5)
+    /// KeyboardDeletionRepeat: each repeated character delete.
+    static let deletionRepeatTick = Tick(0.35, 0.313, fallback: 0.4)
+    /// KeyboardDeletionRapid: word (and larger) deletes.
+    static let deletionRapidTick = Tick(0.4, 0.313, fallback: 0.45)
+    /// KeyboardOther: shift, return, 123 and the other function keys.
+    static let otherTick = Tick(0.49, 0.229, fallback: 0.53)
+
+    static func tick(for key: KeyboardKey) -> Tick {
+        switch key {
+        case .character, .symbol: inputTextTick
+        case .space: separatorTick
+        case .backspace: deletionTick
+        default: otherTick
+        }
+    }
 
     // MARK: Lifecycle
 
@@ -187,21 +204,15 @@ final class KeyboardFeedbackController {
         #if DEBUG
         TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled && key != .emoji))
         #endif
-        // One uniform tick for every printing key; the emoji/globe language key
-        // stays silent, matching Apple's own keyboard.
+        // The native pattern for this key's class; the emoji key stays silent.
         if hapticFeedbackEnabled, key != .emoji {
-            emit(Self.standardTick)
+            emit(Self.tick(for: key))
         }
         playInputClick(KeyboardClickSound(key: key))
     }
 
     func suggestionAccepted() {
-        #if DEBUG
-        TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled))
-        #endif
-        if hapticFeedbackEnabled {
-            emit(Self.standardTick)
-        }
+        // Native KeyboardInputCandidate is a click with no haptic event.
         playInputClick(.input)
     }
 
@@ -210,7 +221,7 @@ final class KeyboardFeedbackController {
         TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled))
         #endif
         if hapticFeedbackEnabled {
-            emit(Self.standardTick)
+            emit(Self.otherTick)
         }
     }
 
@@ -221,9 +232,9 @@ final class KeyboardFeedbackController {
         if hapticFeedbackEnabled {
             switch unit {
             case .character:
-                emit(Self.standardTick)
+                emit(Self.deletionRepeatTick)
             case .word, .sentence, .availableContext:
-                emit(Tick(0.6, 0.9, fallback: 0.65)) // a touch firmer for a larger delete
+                emit(Self.deletionRapidTick)
             }
         }
         playInputClick(.delete)

@@ -131,6 +131,38 @@ final class KeyboardSoundTests: XCTestCase {
         XCTAssertEqual(fallback.preparations, preparationsBeforeRevocation)
     }
 
+    /// Apple's keyboard patterns (Keyboard*.ahap in the system haptic library).
+    func testEachKeyClassUsesTheNativeHapticPattern() {
+        typealias F = KeyboardFeedbackController
+        XCTAssertEqual(F.tick(for: .character("a")), F.Tick(0.51, 0.31, fallback: 0.55))
+        XCTAssertEqual(F.tick(for: .symbol(.dari)), F.inputTextTick)
+        XCTAssertEqual(F.tick(for: .space), F.Tick(0.43, 0.64, fallback: 0.47))
+        XCTAssertEqual(F.tick(for: .backspace), F.Tick(0.45, 0.313, fallback: 0.5))
+        for key: KeyboardKey in [.shift, .returnKey, .modeSwitch("123"), .capsLock, .tab, .hideKeyboard] {
+            XCTAssertEqual(F.tick(for: key), F.Tick(0.49, 0.229, fallback: 0.53), "\(key)")
+        }
+        XCTAssertEqual(F.deletionRepeatTick, F.Tick(0.35, 0.313, fallback: 0.4))
+        XCTAssertEqual(F.deletionRapidTick, F.Tick(0.4, 0.313, fallback: 0.45))
+    }
+
+    func testAcceptingASuggestionClicksWithoutAVibration() throws {
+        let suite = "KeyboardCandidateFeedbackTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fallback = RecordingImpactFeedbackGenerator(style: .rigid)
+        var sounds: [KeyboardClickSound] = []
+        let feedback = KeyboardFeedbackController(
+            preferences: KeyboardPreferences(defaults: defaults), fallbackFeedback: fallback,
+            supportsHaptics: false, requestSystemClick: { sounds.append($0) }
+        )
+        feedback.prepare(hasFullAccess: true)
+        feedback.suggestionAccepted()
+        XCTAssertEqual(fallback.impacts, 0)
+        XCTAssertEqual(sounds, [.input])
+        feedback.keyTouched(.character("a"))
+        XCTAssertEqual(fallback.impacts, 1)
+    }
+
     func testFailedHapticEngineIsNotRetriedByKeystrokes() throws {
         let suite = "KeyboardFailedFeedbackTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
