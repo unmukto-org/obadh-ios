@@ -20,7 +20,7 @@ is explicitly dated. Local evidence under `build/` is git-ignored.
 
 | ID | Open issue | Status |
 | --- | --- | --- |
-| [KI-001](#ki-001) | Suggestion-zone height changes | High priority; reproduced, no reliable fix |
+| [KI-001](#ki-001) | Suggestion-zone height changes | High priority; private-name workaround on main, **excluded from releases** (see release gate) |
 | [KI-002](#ki-002) | Foreground input fails to reach host | High priority; controlled device reproduction |
 | [KI-003](#ki-003) | Remaining switching flashes/overlays | Exact cause and frequency not established |
 | [KI-004](#ki-004) | Overlap candidate can delay input/feedback | Hardware acceptance pending |
@@ -91,7 +91,27 @@ simulator and restore the normal app. `generate-margin-host.py` tests the instal
 keyboard. Device tests use `-collect-test-diagnostics never`. Evidence:
 `build/host-margin-investigation/`, especially `host-trace-foreground/`,
 `device-verified-glass-and-pulse/`, `device-single-surface/` and `logs/`.
-No feedback has been submitted.
+
+**2026-10-28 workaround (on main, not for release):** the band is the host's
+`+[UIKeyboardImpl additionalTopPaddingForRoundedKeyboard]`, 24 minus the top
+padding of the native layout the host last built; a cold host has built none.
+Commit `9b1d810` posts `notify_post("AppleKeyboardsSettingsChangedNotification")`
+in `viewDidLoad` so the host refreshes its keyboard defaults and builds one, then
+raises the height 1 pt for 50 ms so the host places the keyboard again with the
+band. It restores the band on iOS 27.0.1 hardware. It is switched by
+`KeyboardViewController.hostBandNudgeEnabled`. See the release gate below.
+
+**Reports:** FB25352769 (public-API sample attached). DTS Case-ID 23178951
+answered 2026-11-04: the keyboard team knows the issue and is working on it;
+the notification name is not a public API, and whether it may ship is App
+Review's decision. App Review case 30000005534507 was asked on 2026-11-04;
+awaiting a reply, which would not be binding for later builds.
+
+**Release gate:** keep the workaround out of App Store builds unless App Review
+approves it. Before archiving a release, either set `hostBandNudgeEnabled` to
+`false` or revert `9b1d810` (it only touches `KeyboardViewController.swift`),
+and confirm `AppleKeyboardsSettingsChangedNotification` is absent from the
+Release extension binary.
 
 **Acceptance:** Repeat cold/warm launch, English/Emoji switching and foregrounding
 on hardware, including Messenger and controlled accessory hosts. Require stable

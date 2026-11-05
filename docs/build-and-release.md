@@ -76,7 +76,8 @@ date, annotated Git tag, full tested source commit, and the comparison range fro
 the previous tag. Preserve existing published tags.
 
 Before release, review [KNOWN-ISSUES.md](../KNOWN-ISSUES.md) and complete the relevant
-device checks. That is the sole open-issue/research register; move resolved items
+device checks. Honour every release gate there; currently the KI-001 top-margin
+workaround (commit `9b1d810`) must be disabled or reverted before archiving. That is the sole open-issue/research register; move resolved items
 into the changelog rather than retaining resolved entries or separate reports.
 The changelog's maintenance section defines how to record the final source SHA
 in a following documentation commit without changing the tested release tag.
