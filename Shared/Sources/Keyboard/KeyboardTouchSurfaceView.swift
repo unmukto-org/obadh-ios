@@ -283,7 +283,9 @@ class KeyboardTouchSurfaceView: UIView {
             abs(contact.location.x - contact.dragAnchor.x),
             abs(contact.location.y - contact.dragAnchor.y)
         )
-        guard travel >= threshold else { return }
+        // A held delete is never re-picked (native: delete's down action is
+        // already committed), so sliding off it keeps deleting.
+        guard travel >= threshold, contact.beganKey != .backspace else { return }
         contact.dragAnchor = contact.location
         contact.dragged = true
         // A slide is captured only by keys that type (native: string keys; never

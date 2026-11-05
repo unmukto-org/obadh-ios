@@ -448,6 +448,16 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         XCTAssertEqual(recorder.keys, [.character("b"), .character("c")])
     }
 
+    func testAHeldDeleteKeepsDeletingWhenTheFingerSlidesOff() {
+        let recorder = Recorder(), view = surface(recorder)
+        let delete = Finger(x: 125, time: 1)
+        view.touchesBegan([delete], with: nil)
+        delete.point.x = 25 // Far onto "a".
+        view.touchesMoved([delete], with: nil)
+        view.touchesEnded([delete], with: nil)
+        XCTAssertEqual(recorder.keys, [.backspace])
+    }
+
     func testSlidingOntoDeleteNeverDeletes() {
         let recorder = Recorder(), view = surface(recorder)
         let b = Finger(x: 75, time: 1)

@@ -8,7 +8,7 @@ final class BackspaceRepeatController: NSObject {
     private let policy: BackspaceRepeatPolicy
     private var timer: Timer?
     private var completedRepeats = 0
-    private var action: ((BackspaceDeletionUnit) -> Void)?
+    private var action: ((BackspaceRepeatStage) -> Void)?
 
     init(policy: BackspaceRepeatPolicy = .nativeLike) {
         self.policy = policy
@@ -31,7 +31,7 @@ final class BackspaceRepeatController: NSObject {
         timer != nil
     }
 
-    func begin(action: @escaping (BackspaceDeletionUnit) -> Void) {
+    func begin(action: @escaping (BackspaceRepeatStage) -> Void) {
         guard !isActive else { return }
         completedRepeats = 0
         self.action = action
@@ -64,6 +64,6 @@ final class BackspaceRepeatController: NSObject {
         // Schedule first: the action may end the repeat (for example at the
         // start of the document), which must win.
         schedule(after: policy.stage(completedRepeats: completedRepeats).interval)
-        action(stage.unit)
+        action(stage)
     }
 }

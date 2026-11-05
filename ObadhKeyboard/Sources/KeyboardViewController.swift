@@ -2177,7 +2177,7 @@ class KeyboardViewController: UIInputViewController {
         #if DEBUG
         let timingOrigin = TypingTiming.shared.currentOrigin
         #endif
-        backspaceRepeater.begin { [weak self] unit in
+        backspaceRepeater.begin { [weak self] stage in
             guard let self else { return }
             #if DEBUG
             let timingPrevious = TypingTiming.shared.push(timingOrigin)
@@ -2188,8 +2188,10 @@ class KeyboardViewController: UIInputViewController {
             // from characters to whole words, native-style. Previously this arm threw
             // the unit away and always deleted one character, so clearing several
             // words meant holding backspace forever.
-            performBackspace(unit: unit, requiresTextEvidence: false)
-            feedbackController.backspaceRepeated(unit: unit)
+            for _ in 0..<stage.count {
+                performBackspace(unit: stage.unit, requiresTextEvidence: false)
+            }
+            feedbackController.backspaceRepeated(unit: stage.unit)
         }
     }
 

@@ -18,9 +18,9 @@ final class BackspaceRepeatPolicyTests: XCTestCase {
         }
     }
 
-    /// After twenty repeats (about 2.5 s) it graduates to whole words.
+    /// After twenty repeats (about 2.5 s) it deletes two whole words per repeat.
     func testSustainedHoldDeletesWords() {
-        XCTAssertEqual(policy.stage(completedRepeats: 20), BackspaceRepeatStage(unit: .word, interval: 0.35))
+        XCTAssertEqual(policy.stage(completedRepeats: 20), BackspaceRepeatStage(unit: .word, interval: 0.35, count: 2))
         XCTAssertEqual(policy.stage(completedRepeats: 60).unit, .word)
     }
 }
