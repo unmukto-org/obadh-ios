@@ -394,6 +394,54 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         XCTAssertEqual(recorder.keys, [.space, .character("a")])
     }
 
+    // MARK: - Native drag thresholds
+
+    func testAFingertipRollAcrossABoundaryKeepsTheKeyItLandedOn() {
+        let recorder = Recorder(), view = surface(recorder)
+        let a = Finger(x: 42, time: 1) // Near a's right edge.
+        view.touchesBegan([a], with: nil)
+        a.point.x = 55 // 13 pt: over the boundary, under the 18 pt threshold.
+        view.touchesMoved([a], with: nil)
+        view.touchesEnded([a], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a")])
+    }
+
+    func testASlidePastTheThresholdRetargetsThenRepicksEveryTwelvePoints() {
+        let recorder = Recorder(), view = surface(recorder)
+        view.keyRows = [[
+            .init(key: .character("a"), visualFrame: CGRect(x: 0, y: 0, width: 20, height: 50)),
+            .init(key: .character("b"), visualFrame: CGRect(x: 20, y: 0, width: 20, height: 50)),
+            .init(key: .character("c"), visualFrame: CGRect(x: 40, y: 0, width: 110, height: 50))
+        ]]
+        let finger = Finger(x: 10, time: 1)
+        view.touchesBegan([finger], with: nil)
+        finger.point.x = 28 // 18 pt: first re-pick, now on b.
+        view.touchesMoved([finger], with: nil)
+        finger.point.x = 39 // 11 pt more: below the subsequent 12 pt threshold.
+        view.touchesMoved([finger], with: nil)
+        view.touchesEnded([finger], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("b")])
+
+        let second = Finger(x: 10, time: 2)
+        view.touchesBegan([second], with: nil)
+        second.point.x = 28
+        view.touchesMoved([second], with: nil)
+        second.point.x = 40 // 12 pt more: re-picks again, now on c.
+        view.touchesMoved([second], with: nil)
+        view.touchesEnded([second], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("b"), .character("c")])
+    }
+
+    func testSlidingOntoDeleteNeverDeletes() {
+        let recorder = Recorder(), view = surface(recorder)
+        let b = Finger(x: 75, time: 1)
+        view.touchesBegan([b], with: nil)
+        b.point.x = 125
+        view.touchesMoved([b], with: nil)
+        view.touchesEnded([b], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("b")])
+    }
+
     func testOverlappingLettersReachRealComposerInOrder() throws {
         try checkControllerOverlap(first: .character("a"), expected: "ab")
     }

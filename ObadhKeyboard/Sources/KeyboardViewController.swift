@@ -2699,7 +2699,10 @@ class KeyboardViewController: UIInputViewController {
         }
         activeTouchKey = key
         setHighlightedKey(key)
-        handleKeyTouchDown(key)
+        // Native plays key feedback once per touch (didPlayKeyFeedback), so a
+        // slide onto another key moves the highlight without a second tap. The
+        // surface only lets typing keys capture a slide, so there is no held
+        // action (such as delete repeat) to start here.
     }
 
     private func endTouch(on key: KeyboardKey?) {
@@ -2871,6 +2874,9 @@ class KeyboardViewController: UIInputViewController {
         // Native iPhone commits a held key the moment the next finger lands;
         // docked iPad keeps true rollover (UIKeyboardLayout touchesBegan).
         keyboardTouchSurface.forceCommitsOnNewContact = !isPadIdiom
+        // Native drag thresholds: iPhone 18 then 12 pt, iPad 42 then 34 pt.
+        keyboardTouchSurface.dragThreshold = isPadIdiom ? 42 : 18
+        keyboardTouchSurface.subsequentDragThreshold = isPadIdiom ? 34 : 12
     }
 }
 

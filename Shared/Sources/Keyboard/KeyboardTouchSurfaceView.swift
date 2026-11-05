@@ -54,12 +54,23 @@ class KeyboardTouchSurfaceView: UIView {
     /// modifier (see `isForceCommittable`), so holding Shift while tapping a
     /// letter still works. Docked iPad keeps true rollover, so this is off there.
     var forceCommitsOnNewContact = false
+    /// Native drag thresholds (UIKeyboardLayoutStar touchPassesDragThreshold:):
+    /// a finger re-picks its key only after this much travel (Chebyshev, points)
+    /// from where it landed, then after `subsequentDragThreshold` from the last
+    /// re-pick. Small rolls of the fingertip, including at lift-off, keep the
+    /// key the finger landed on. iPhone 18/12; iPad 42/34.
+    var dragThreshold: CGFloat = 18
+    var subsequentDragThreshold: CGFloat = 12
     private final class Contact {
         let touch: UITouch
         let beganLocation: CGPoint
         let beganKey: KeyboardKey
         var location: CGPoint
         var region: KeyboardTouchResolvedRegion?
+        /// Where travel is measured from; reset each time the drag threshold is
+        /// passed (native `initialDragPoint`).
+        var dragAnchor: CGPoint
+        var dragged = false
         var ended = false
         var announced = false
         var cursorDragActive = false
@@ -70,6 +81,7 @@ class KeyboardTouchSurfaceView: UIView {
             beganLocation = location
             beganKey = region.key
             self.location = location
+            dragAnchor = location
             self.region = region
         }
     }
@@ -201,7 +213,25 @@ class KeyboardTouchSurfaceView: UIView {
 
     private func update(_ contact: Contact) {
         contact.location = contact.touch.location(in: self)
-        contact.region = resolve(contact.location) ?? contact.region
+        let threshold = contact.dragged ? subsequentDragThreshold : dragThreshold
+        let travel = max(
+            abs(contact.location.x - contact.dragAnchor.x),
+            abs(contact.location.y - contact.dragAnchor.y)
+        )
+        guard travel >= threshold else { return }
+        contact.dragAnchor = contact.location
+        contact.dragged = true
+        // A slide is captured only by keys that type (native: string keys; never
+        // Return or Delete), so sliding off a letter never deletes or sends.
+        guard let region = resolve(contact.location), Self.canCaptureSlide(region.key) else { return }
+        contact.region = region
+    }
+
+    static func canCaptureSlide(_ key: KeyboardKey) -> Bool {
+        switch key {
+        case .character, .symbol, .space: true
+        default: false
+        }
     }
 
     private func reportFlick(_ contact: Contact) {
