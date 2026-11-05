@@ -683,7 +683,9 @@ enum KeyboardTheme {
             characterFontSize: padType.map(\.letter) ?? (measuredModernPhoneType ? 25 : 23 * scale),
             symbolFontSize: padType.map { $0.letter * 0.91 } ?? 21 * scale,
             keyPreviewFontSize: 32 * scale,
-            commandFontSize: padType.map(\.command) ?? 21 * scale,
+            // Native draws shift, delete, return and emoji at 19pt Regular on
+            // a 440pt phone (measured: ink and extent against public symbols).
+            commandFontSize: padType.map(\.command) ?? (measuredModernPhoneType ? 19 : 21 * scale),
             modeSwitchFontSize: padType.map(\.modeSwitch) ?? (measuredModernPhoneType ? 18 : 17 * scale),
             spaceIntroFontSize: 18,
             spaceLanguageFontSize: 11,

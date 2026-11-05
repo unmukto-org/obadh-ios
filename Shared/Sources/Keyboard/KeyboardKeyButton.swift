@@ -185,7 +185,8 @@ final class KeyboardKeyButton: UIButton {
                 titleLabel?.minimumScaleFactor = 0.55
             } else {
                 setTitle(nil, for: .normal)
-                setImage(UIImage(systemName: "arrow.turn.down.left"), for: .normal)
+                // Native's default return glyph (UIKitCore 26.5 `returnKeyImageNameForKey:`).
+                setImage(UIImage(systemName: "return"), for: .normal)
             }
             keyPreviewText = nil
         case .shift:
@@ -207,7 +208,7 @@ final class KeyboardKeyButton: UIButton {
             keyPreviewText = nil
         case .emoji:
             setTitle(nil, for: .normal)
-            setImage(nativeEmojiGlyph(pointSize: metrics.commandFontSize + 2), for: .normal)
+            setImage(nativeEmojiGlyph(pointSize: metrics.commandFontSize), for: .normal)
             keyPreviewText = nil
         case .globe:
             setTitle(nil, for: .normal)
@@ -377,7 +378,21 @@ final class KeyboardKeyButton: UIButton {
     }
 
     override func imageRect(forContentRect contentRect: CGRect) -> CGRect {
-        align(super.imageRect(forContentRect: contentRect), in: contentRect, textGlyph: false)
+        let rect = align(super.imageRect(forContentRect: contentRect), in: contentRect, textGlyph: false)
+        return traitCollection.userInterfaceIdiom == .phone ? rect.offsetBy(dx: 0, dy: phoneGlyphOffset) : rect
+    }
+
+    /// Native offsets its return and emoji glyphs 1pt up and leaves shift and
+    /// delete at (0,0) (UIKitCore 26.5 `symbolImageControlKeyOffset`). Against
+    /// UIButton's centring that measures, glyph centre to cap centre on a 440pt
+    /// phone, as shift/delete 0.67pt lower and return/emoji 0.33-0.5pt higher.
+    private var phoneGlyphOffset: CGFloat {
+        switch key {
+        case .shift, .backspace: 2.0 / 3
+        case .returnKey where currentImage != nil: -1.0 / 3
+        case .emoji: -0.5
+        default: 0
+        }
     }
 
     /// The insets here are the RECT's, not the ink's. An SF Symbol's visible ink
@@ -642,60 +657,46 @@ final class KeyboardKeyButton: UIButton {
         )
     }
 
+    /// The emoji key's grinning face. Native uses the private symbol
+    /// `emoji.face.grinning`, which third parties cannot load, and no public
+    /// symbol grins (`face.smiling` is a closed smile). So Obadh draws its own:
+    /// a filled disc with two eyes and an open grin with a band of teeth, its
+    /// proportions fitted to native's rendering on a 440pt phone (ink within 1%).
+    /// The disc spans the control-glyph point size, as native's does. Template
+    /// rendering lets `tintColor` (the key's ink) apply.
     private func nativeEmojiGlyph(pointSize: CGFloat) -> UIImage {
-        let configuration = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
-        // Apple's own keyboard emoji key uses the PRIVATE symbol `emoji.face.grinning`
-        // (a thin OUTLINE grinning face). That symbol is unavailable to third parties
-        // (`UIImage(systemName:)` returns nil and private names risk review). The
-        // faithful PUBLIC match is the OUTLINE `face.smiling` — NOT `face.smiling.inverse`,
-        // which is a filled disc and was the visual mismatch vs. native. Rendered as a
-        // template so `tintColor` (the key text color) applies.
-        if let nativeImage = UIImage(systemName: "face.smiling", withConfiguration: configuration) {
-            return nativeImage
-        }
-
-        // Fallback (dead in practice — face.smiling resolves on iOS 14+): stroke an
-        // OUTLINE face so it stays consistent with the outline glyph above.
-        let side = max(22, ceil(pointSize + 4))
+        let side = ceil(pointSize) + 2
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
-
         let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
-            let lineWidth = max(1, side * 0.05)
-            UIColor.black.setStroke()
-
-            let ring = UIBezierPath(ovalIn: CGRect(
-                x: lineWidth,
-                y: lineWidth,
-                width: side - lineWidth * 2,
-                height: side - lineWidth * 2
-            ))
-            ring.lineWidth = lineWidth
-            ring.stroke()
-
-            let eyeRadius = max(1, side * 0.05)
-            for eyeCenterX in [side * 0.34, side * 0.66] {
-                let eye = UIBezierPath(ovalIn: CGRect(
-                    x: eyeCenterX - eyeRadius,
-                    y: side * 0.38 - eyeRadius,
-                    width: eyeRadius * 2,
-                    height: eyeRadius * 2
-                ))
-                UIColor.black.setFill()
-                eye.fill()
+            let r = pointSize / 2
+            let c = CGPoint(x: side / 2, y: side / 2)
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * r, y: c.y + y * r) }
+            let face = UIBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+            for sign in [-1.0, 1.0] as [CGFloat] {
+                face.append(UIBezierPath(ovalIn: CGRect(
+                    x: c.x + (sign * 0.3 - 0.125) * r, y: c.y + (-0.14 - 0.1375) * r,
+                    width: 0.25 * r, height: 0.275 * r
+                )))
             }
-
+            // Grin: a shallow upper arc and a deep lower one, both quadratic.
             let mouth = UIBezierPath()
-            mouth.move(to: CGPoint(x: side * 0.33, y: side * 0.58))
-            mouth.addQuadCurve(
-                to: CGPoint(x: side * 0.67, y: side * 0.58),
-                controlPoint: CGPoint(x: side * 0.50, y: side * 0.72)
-            )
-            mouth.lineWidth = lineWidth
-            mouth.lineCapStyle = .round
-            mouth.stroke()
+            mouth.move(to: point(-0.775, 0.115))
+            mouth.addQuadCurve(to: point(0.775, 0.115), controlPoint: point(0, 0.36))
+            mouth.addQuadCurve(to: point(-0.775, 0.115), controlPoint: point(0, 1.48))
+            mouth.close()
+            face.append(mouth)
+            // Teeth: a band just under the upper arc, filled back in by even-odd.
+            let teeth = UIBezierPath()
+            teeth.move(to: point(-0.67, 0.34))
+            teeth.addQuadCurve(to: point(0.67, 0.34), controlPoint: point(0, 0.585))
+            teeth.addQuadCurve(to: point(-0.67, 0.34), controlPoint: point(0, 0.31))
+            teeth.close()
+            face.append(teeth)
+            face.usesEvenOddFillRule = true
+            UIColor.black.setFill()
+            face.fill()
         }
-
         return image.withRenderingMode(.alwaysTemplate)
     }
 }

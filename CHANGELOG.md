@@ -58,6 +58,11 @@ Obadh's code. Nothing of Apple's is bundled.
     combined page. Bangla digits, ৳ on the numbers page; native's undo and
     redo cells are left empty.
   - Email, URL and social fields keep each page's own bottom-row geometry.
+- iPhone control glyphs match native's rendering on a 440 pt phone: 19 pt
+  Regular (was 21), native's `return` symbol, native's per-glyph offsets
+  (shift and delete sit 0.67 pt lower than return and emoji), and an emoji
+  key that grins. Native's grinning face is a private symbol, so Obadh draws
+  its own, fitted to native's ink within 1%.
 - Tooling: DEBUG-only per-contact timing (`timing:on|off|dump`,
   `scripts/analyze-typing-timing.py`, docs/typing-timing.md).
 - Verification: 227 SwiftPM tests, 159 UIKit lifecycle tests and the whole UI
