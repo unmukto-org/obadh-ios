@@ -314,6 +314,7 @@ class KeyboardViewController: UIInputViewController {
         themeGeneration = UUID(); themePhoto = nil; themePhotoRevision = nil
         themePalette = nil; themePaletteScheme = nil
         themeBackdrop.removeFromSuperview(); themeBackdrop = KeyboardThemeBackdropView()
+        KeyboardThemeBackdropView.purgeSceneCache()
 
         highlightedKeyButton = nil
         activeTouchKey = nil

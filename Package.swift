@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "ObadhIOSSupport",
-    platforms: [.iOS(.v18)],
+    platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
         .library(name: "ObadhKeyboardCore", targets: ["ObadhKeyboardCore"]),
         .executable(name: "typing-accuracy-report", targets: ["TypingAccuracyReport"])

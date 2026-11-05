@@ -252,13 +252,14 @@ struct AppearanceView: View {
 }
 
 private enum ThemeCollection: String, CaseIterable, Identifiable {
-  case colors, light, dark
+  case colors, light, dark, illustrated
   var id: Self { self }
   var title: String {
     switch self {
     case .colors: "Colors"
     case .light: "Daylight"
     case .dark: "After Dark"
+    case .illustrated: "Illustrated"
     }
   }
   var group: String {
@@ -266,6 +267,7 @@ private enum ThemeCollection: String, CaseIterable, Identifiable {
     case .colors: "Colors"
     case .light: "Light gradient"
     case .dark: "Dark gradient"
+    case .illustrated: "Illustrated"
     }
   }
   /// Lead with the palettes that show each collection's range at a glance;
@@ -277,6 +279,8 @@ private enum ThemeCollection: String, CaseIterable, Identifiable {
       "light_gradient_6", "light_gradient_14", "light_gradient_11"]
     case .dark: ["dark_gradient_1", "dark_gradient_28", "dark_gradient_24",
       "dark_gradient_21", "dark_gradient_25", "dark_gradient_16"]
+    case .illustrated: ["illustrated_sunfallRidge", "illustrated_saffronSails", "illustrated_mirrorLake",
+      "illustrated_mangroveDelta", "illustrated_silverReeds", "illustrated_borealLights"]
     }
   }
 }

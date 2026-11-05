@@ -127,9 +127,17 @@ final class KeyboardAppearanceUITests: XCTestCase {
     XCTAssertTrue(app.buttons["appearance-settings"].waitForExistence(timeout: 10))
     app.buttons["appearance-settings"].tap()
     selectCollection("Colors", app: app)
-    for id in ["blue", "light_gradient_8", "dark_gradient_28"] {
-      if id == "light_gradient_8" { selectCollection("Daylight", app: app) }
-      if id == "dark_gradient_28" { selectCollection("After Dark", app: app) }
+    // Solid, gradients with a dock glow (21, 22, 16), plain gradients (8, 13)
+    // and meshes (27, 28): each card must show what its preview shows.
+    let ids = ["blue", "light_gradient_8", "light_gradient_13", "light_gradient_16",
+      "dark_gradient_21", "dark_gradient_22", "dark_gradient_27", "dark_gradient_28",
+      "illustrated_sunfallRidge", "illustrated_saffronSails", "illustrated_silverReeds", "illustrated_borealLights"]
+    for id in ids {
+      // Re-select every time: returning from a preview can leave the gallery
+      // scrolled where the next card is not in the hierarchy yet.
+      if id.hasPrefix("light") { selectCollection("Daylight", app: app) }
+      if id.hasPrefix("dark") { selectCollection("After Dark", app: app) }
+      if id.hasPrefix("illustrated") { selectCollection("Illustrated", app: app) }
       let card = app.buttons["theme-" + id]
       reveal(card, app: app)
       let thumbnail = XCTAttachment(screenshot: card.screenshot())
@@ -167,6 +175,39 @@ final class KeyboardAppearanceUITests: XCTestCase {
       app.buttons["use-theme"].tap()
       liveKeyboard(app, name: id)
     }
+    app.buttons["theme-system"].tap()
+    app.buttons["use-theme"].tap()
+  }
+
+  /// An Illustrated scene reaches the live keyboard: drawn off the main thread,
+  /// cached, and faded like every other theme.
+  func testIllustratedSceneOnLiveKeyboard() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--screen=settings"]
+    app.launch()
+    // Scenes whose crops and legends need checking on the real surfaces.
+    for id in ["illustrated_mangroveDelta", "illustrated_teaHighlands", "illustrated_monsoonReach"] {
+      let link = app.buttons["appearance-settings"]
+      XCTAssertTrue(link.waitForExistence(timeout: 10))
+      link.tap()
+      selectCollection("Illustrated", app: app)
+      let card = app.buttons["theme-" + id]
+      reveal(card, app: app)
+      card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+      XCTAssertTrue(app.buttons["use-theme"].waitForExistence(timeout: 5))
+      let preview = XCTAttachment(screenshot: app.screenshot())
+      preview.name = "preview-" + id
+      preview.lifetime = .keepAlways
+      add(preview)
+      app.buttons["use-theme"].tap()
+      liveKeyboard(app, name: id)
+      app.terminate()
+      app.launchArguments = ["--screen=settings"]
+      app.launch()
+    }
+    XCTAssertTrue(app.buttons["appearance-settings"].waitForExistence(timeout: 10))
+    app.buttons["appearance-settings"].tap()
     app.buttons["theme-system"].tap()
     app.buttons["use-theme"].tap()
   }

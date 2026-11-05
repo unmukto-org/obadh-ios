@@ -18,6 +18,7 @@ struct ThemeThumbnail: UIViewRepresentable {
 
 /// Real iPhone portrait geometry at 414 × 280, cropped to the four key rows.
 /// The suggestion band is not part of the thumbnail; the detail preview keeps it.
+/// The backdrop behind the crop is composed for the whole board, as on the keyboard.
 @MainActor
 enum ThemeThumbnailGeometry {
   static let width: CGFloat = 414
@@ -54,9 +55,7 @@ final class ThemeThumbnailView: UIView {
     isUserInteractionEnabled = false
     accessibilityElementsHidden = true
     clipsToBounds = true
-    backgroundColor = UIColor { traits in
-      traits.userInterfaceStyle == .dark ? .systemGray6 : .systemGray4
-    }
+    backgroundColor = KeyboardThemeComposition.materialStandIn
     addSubview(backdrop)
     addSubview(keys)
     registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
@@ -87,9 +86,20 @@ final class ThemeThumbnailView: UIView {
   }
   override func layoutSubviews() {
     super.layoutSubviews()
-    // No suggestion band in the thumbnail, so the backdrop is not masked to
-    // imitate the native strip: it fills the card behind the key rows.
-    backdrop.frame = bounds
+    // The backdrop is laid out exactly as on the 414 × 280 keyboard, fades
+    // included, and the card shows its key block: the same crop the keys view
+    // draws. So a card shows the theme as the keyboard does, not the catalog's
+    // raw artwork stretched over the key rows.
+    let geometry = ThemeThumbnailGeometry.self
+    let content = geometry.content
+    let scale = max(bounds.width / content.width, bounds.height / content.height)
+    backdrop.transform = .identity
+    backdrop.bounds = CGRect(x: 0, y: 0, width: geometry.width, height: geometry.height)
+    backdrop.transform = CGAffineTransform(scaleX: scale, y: scale)
+    backdrop.center = CGPoint(x: (geometry.width / 2 - content.minX) * scale,
+      y: (geometry.height / 2 - content.minY) * scale)
+    backdrop.alignWithNativeSuggestionBand(height: geometry.metrics.suggestionHeight,
+      keyFieldTop: geometry.firstRowY)
     keys.frame = bounds
   }
 }
