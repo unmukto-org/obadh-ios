@@ -108,3 +108,6 @@ The pieces are:
   hit.
 
 All debug tooling is `#if DEBUG`, verified absent from Release binaries.
+
+For opt-in DEBUG per-contact timing, dump analysis, real XCTest touch sampling,
+overhead limits and Debug/Release binary checks, see [contact timing](typing-timing.md).

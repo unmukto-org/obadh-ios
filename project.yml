@@ -108,6 +108,7 @@ targets:
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift
+      - path: Shared/Sources/Settings/TypingTiming.swift
       - path: Shared/Sources/Settings/LearnedWordStore.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       - path: Shared/Sources/Engine/PersonalAutosuggestStore.swift
@@ -152,6 +153,7 @@ targets:
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift
+      - path: Shared/Sources/Settings/TypingTiming.swift
       - path: Shared/Sources/Settings/LearnedWordStore.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       - path: Resources/ObadhModels
@@ -212,6 +214,7 @@ targets:
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift
+      - path: Shared/Sources/Settings/TypingTiming.swift
       - path: Shared/Sources/Settings/LearnedWordStore.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       - path: Resources/ObadhModels
