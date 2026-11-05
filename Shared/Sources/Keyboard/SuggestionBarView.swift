@@ -526,7 +526,7 @@ private final class SuggestionSlotControl: UIControl {
         isAccessibilityElement = isSelectableSuggestion
         accessibilityLabel = suggestion?.text
         accessibilityTraits = isSelectableSuggestion ? .button : .staticText
-        applyHighlightedState(animated: false)
+        applyHighlightedState()
     }
 
     override func layoutSubviews() {
@@ -576,23 +576,15 @@ private final class SuggestionSlotControl: UIControl {
     override var isHighlighted: Bool {
         didSet {
             guard oldValue != isHighlighted else { return }
-            applyHighlightedState(animated: true)
+            applyHighlightedState()
         }
     }
 
-    private func applyHighlightedState(animated: Bool) {
-        let targetColor = isHighlighted && isSelectableSuggestion
-            ? KeyboardTheme.suggestionHighlightColor(for: traitCollection)
-            : .clear
-        onHighlightChange?(isHighlighted && isSelectableSuggestion)
-        let updates = { self.pillView.backgroundColor = targetColor }
-        guard animated else { updates(); return }
-        UIView.animate(
-            withDuration: isHighlighted ? 0.05 : 0.10,
-            delay: 0,
-            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut],
-            animations: updates
-        )
+    /// Native sets the candidate pill without animation.
+    private func applyHighlightedState() {
+        let highlighted = isHighlighted && isSelectableSuggestion
+        onHighlightChange?(highlighted)
+        pillView.backgroundColor = highlighted ? KeyboardTheme.suggestionHighlightColor(for: traitCollection) : .clear
     }
 }
 
