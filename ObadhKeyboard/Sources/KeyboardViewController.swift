@@ -105,6 +105,9 @@ class KeyboardViewController: UIInputViewController {
     /// iPad caps lock. Distinct from `shifted`: it survives a keypress, and the
     /// key draws a filled glyph. Only ever laid out on iPad (see PadFamily).
     private var capsLocked = false
+    /// Bumped whenever a key preview is shown, so a stale fade-out completion
+    /// cannot hide a newer preview.
+    private var keyPreviewGeneration = 0
     /// When Shift was last tapped, for the native double-tap Caps Lock (a second
     /// tap within `shiftDoubleTapWindow`; UIKitCore `_shiftLockFirstTapTime`).
     private var lastShiftTapAt: CFTimeInterval?
@@ -2772,6 +2775,9 @@ class KeyboardViewController: UIInputViewController {
     private func showKeyPreview(for button: KeyboardKeyButton) {
         keyPreviewDismissal?.cancel()
         keyPreviewDismissal = nil
+        // Any fade-out still running belongs to an older key; its completion must
+        // not hide this one.
+        keyPreviewGeneration &+= 1
 
         // iPad draws no key-press callout. Native does not: the popover is an
         // iPhone affordance, where the finger covers the key it is pressing. iPad
@@ -2846,7 +2852,9 @@ class KeyboardViewController: UIInputViewController {
         keyPreviewDismissal = nil
         guard !keyPreviewCallout.isHidden else { return }
 
+        let generation = keyPreviewGeneration
         let finish = {
+            guard self.keyPreviewGeneration == generation else { return }
             self.keyPreviewCallout.alpha = 0
             self.keyPreviewCallout.transform = .identity
             self.keyPreviewCallout.isHidden = true
