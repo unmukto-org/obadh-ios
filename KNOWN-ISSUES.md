@@ -23,7 +23,7 @@ is explicitly dated. Local evidence under `build/` is git-ignored.
 | [KI-001](#ki-001) | Suggestion-zone height changes | High priority; workaround on main, switchable per release |
 | [KI-002](#ki-002) | Foreground input fails to reach host | High priority; controlled device reproduction |
 | [KI-003](#ki-003) | Remaining switching flashes/overlays | Exact cause and frequency not established |
-| [KI-004](#ki-004) | Overlap candidate can delay input/feedback | Hardware acceptance pending |
+| [KI-004](#ki-004) | Overlap candidate can delay input/feedback | iPhone now commits on next touchdown (native rule); hardware acceptance pending |
 | [KI-005](#ki-005) | Host field traits | Implemented; single-line Return divergence and hardware acceptance open |
 | [KI-006](#ki-006) | Custom globe long press | Behavioral verification needed |
 | [KI-007](#ki-007) | Native appearance coverage | Incomplete verification |
@@ -197,10 +197,19 @@ delete/shift ownership, but can delay typing when a finger rests on the keyboard
 retargeting, cancellation, duplicate ends, row rebuild/dismissal, commands,
 delete order, iPad flicks and the real composer. These do not establish comfortable
 human interaction. The pilot contained no observed candidate overlaps.
-Committing an unfinished earlier contact on the next touchdown, or separate
-per-contact feedback, are unimplemented alternatives requiring modifier/flick
-and cancellation tests. Do not infer absent physical overlap from baseline logs:
-UIKit may suppress the second contact before that handler records it.
+Do not infer absent physical overlap from baseline logs: UIKit may suppress the
+second contact before that handler records it.
+
+**2026-11-04, iPhone (branch `feature/typing-feel`):** adopted the native rule
+read from iOS 26.5 UIKitCore (`UIKeyboardLayout touchesBegan` force-commits
+preceding touches). When a new finger lands, every earlier unfinished contact is
+committed at once at its current position, in touch-down order, so the new
+finger gets its highlight, preview and feedback at touchdown. The commit stops
+at the first held Shift, Caps Lock, 123, emoji or globe key, so a letter typed
+under a held Shift keeps waiting as before. Docked iPad keeps the queue (native
+does not force-commit there). Seven new `KeyboardTouchAccuracyTests` cover
+order, late lifts, moved fingers, same-batch landings, held delete, held Shift
+and a pending space hold.
 
 **Acceptance:** Hardware overlap and resting-finger tasks plus natural one-thumb
 and two-thumb typing, evaluating input order, latency, previews, correction burden

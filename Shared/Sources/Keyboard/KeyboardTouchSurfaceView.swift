@@ -46,6 +46,14 @@ class KeyboardTouchSurfaceView: UIView {
     /// has a secondary, so a flick there would be a mystery keystroke.
     var flickThreshold: CGFloat = 0
     var cursorDragHoldDuration: TimeInterval = 0.38
+    /// Native iPhone rollover: when a new finger lands, every earlier unfinished
+    /// contact is committed at once, as if it had lifted, in touch-down order
+    /// (UIKeyboardLayout touchesBegan force-commits preceding touches). The new
+    /// finger then gets its highlight, preview and feedback immediately instead
+    /// of waiting for the first finger to lift. It stops at the first held
+    /// modifier (see `isForceCommittable`), so holding Shift while tapping a
+    /// letter still works. Docked iPad keeps true rollover, so this is off there.
+    var forceCommitsOnNewContact = false
     private final class Contact {
         let touch: UITouch
         let beganLocation: CGPoint
@@ -117,6 +125,11 @@ class KeyboardTouchSurfaceView: UIView {
             return a.x != b.x ? a.x < b.x : a.y < b.y
         }
         for touch in ordered where !contacts.contains(where: { $0.touch === touch }) {
+            // Native processes each landing finger in turn, so a finger also
+            // commits one that landed earlier in the same event. A commit may
+            // replace the layout or dismiss the keyboard (cancelling tracking);
+            // the new finger then resolves against whatever is current.
+            if forceCommitsOnNewContact, !contacts.isEmpty { commitPrecedingContacts() }
             let point = touch.location(in: self)
             guard let region = resolve(point) else { continue }
             contacts.append(Contact(touch: touch, location: point, region: region))
@@ -232,6 +245,27 @@ class KeyboardTouchSurfaceView: UIView {
         )
         guard translation != .zero else { return }
         delegate?.keyboardTouchSurface(self, didDragCursorBy: translation)
+    }
+
+    /// Ends the leading run of unfinished contacts at their current positions and
+    /// commits them in order, stopping at the first one that must stay held.
+    private func commitPrecedingContacts() {
+        for contact in contacts where !contact.ended {
+            guard Self.isForceCommittable(contact.region?.key ?? contact.beganKey) else { break }
+            update(contact)
+            contact.ended = true
+            cancelCursorDragHold(contact)
+        }
+        drainContacts()
+    }
+
+    /// Keys that change the layout (native `modifiesKeyplane`) stay held so a
+    /// letter typed under them keeps today's behaviour.
+    static func isForceCommittable(_ key: KeyboardKey) -> Bool {
+        switch key {
+        case .shift, .capsLock, .modeSwitch, .emoji, .globe: false
+        default: true
+        }
     }
 
     private func drainContacts() {

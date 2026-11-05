@@ -301,6 +301,99 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         XCTAssertEqual(recorder.keys, [.character("b")])
     }
 
+    // MARK: - Native iPhone rollover (forceCommitsOnNewContact)
+
+    private func rolloverSurface(_ recorder: Recorder) -> KeyboardTouchSurfaceView {
+        let view = surface(recorder)
+        view.forceCommitsOnNewContact = true
+        return view
+    }
+
+    func testRolloverCommitsTheHeldLetterTheMomentTheNextFingerLands() {
+        let recorder = Recorder(), view = rolloverSurface(recorder)
+        let a = Finger(x: 25, time: 1), b = Finger(x: 75, time: 1.03)
+        view.touchesBegan([a], with: nil)
+        view.touchesBegan([b], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a")])
+        XCTAssertEqual(recorder.beginnings, [.character("a"), .character("b")], "b gets its feedback at touch-down")
+        view.touchesEnded([b], with: nil)
+        view.touchesEnded([a], with: nil) // The late lift of a committed finger types nothing.
+        XCTAssertEqual(recorder.keys, [.character("a"), .character("b")])
+    }
+
+    func testRolloverKeepsTouchDownOrderWhenTheSecondFingerLiftsFirst() {
+        let recorder = Recorder(), view = rolloverSurface(recorder)
+        let a = Finger(x: 25, time: 1), b = Finger(x: 75, time: 1.03)
+        view.touchesBegan([a], with: nil)
+        view.touchesBegan([b], with: nil)
+        view.touchesEnded([b], with: nil)
+        view.touchesEnded([a], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a"), .character("b")])
+    }
+
+    func testRolloverCommitsWhereTheFirstFingerIsNowNotWhereItLanded() {
+        let recorder = Recorder(), view = rolloverSurface(recorder)
+        let a = Finger(x: 25, time: 1), c = Finger(x: 125, time: 1.1)
+        view.touchesBegan([a], with: nil)
+        a.point.x = 75
+        view.touchesBegan([c], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("b")])
+    }
+
+    func testRolloverAlsoAppliesWithinOneBatchOfLandingFingers() {
+        let recorder = Recorder(), view = rolloverSurface(recorder)
+        let a = Finger(x: 25, time: 1), b = Finger(x: 75, time: 1.01)
+        view.touchesBegan([b, a], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a")])
+        XCTAssertEqual(recorder.beginnings, [.character("a"), .character("b")])
+        view.touchesEnded([a, b], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a"), .character("b")])
+    }
+
+    func testRolloverEndsAHeldDeleteWhenALetterLands() {
+        let recorder = Recorder(), view = rolloverSurface(recorder)
+        let delete = Finger(x: 125, time: 1), a = Finger(x: 25, time: 1.2)
+        view.touchesBegan([delete], with: nil)
+        view.touchesBegan([a], with: nil)
+        XCTAssertEqual(recorder.keys, [.backspace])
+        XCTAssertEqual(recorder.beginnings, [.backspace, .character("a")])
+    }
+
+    func testRolloverLeavesAHeldShiftHeldSoShiftedTypingStillWorks() {
+        let recorder = Recorder()
+        let view = rolloverSurface(recorder)
+        view.keyRows = [[
+            .init(key: .shift, visualFrame: CGRect(x: 0, y: 0, width: 50, height: 50)),
+            .init(key: .character("a"), visualFrame: CGRect(x: 50, y: 0, width: 50, height: 50)),
+            .init(key: .character("b"), visualFrame: CGRect(x: 100, y: 0, width: 50, height: 50))
+        ]]
+        let shift = Finger(x: 25, time: 1), a = Finger(x: 75, time: 1.1)
+        view.touchesBegan([shift], with: nil)
+        view.touchesBegan([a], with: nil)
+        view.touchesEnded([a], with: nil)
+        XCTAssertTrue(recorder.keys.isEmpty, "Unchanged: the letter waits behind the held Shift")
+        view.touchesEnded([shift], with: nil)
+        XCTAssertEqual(recorder.keys, [.shift, .character("a")])
+    }
+
+    func testRolloverCommitsAPendingSpaceHoldAsASpace() async throws {
+        let recorder = Recorder()
+        let view = rolloverSurface(recorder)
+        view.keyRows = [[
+            .init(key: .space, visualFrame: CGRect(x: 0, y: 0, width: 75, height: 50)),
+            .init(key: .character("a"), visualFrame: CGRect(x: 75, y: 0, width: 75, height: 50))
+        ]]
+        view.cursorDragHoldDuration = 0.02
+        let space = Finger(x: 40, time: 1), letter = Finger(x: 110, time: 1.1)
+        view.touchesBegan([space], with: nil)
+        view.touchesBegan([letter], with: nil)
+        XCTAssertEqual(recorder.keys, [.space])
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(recorder.cursorDragBeginnings, 0)
+        view.touchesEnded([letter, space], with: nil)
+        XCTAssertEqual(recorder.keys, [.space, .character("a")])
+    }
+
     func testOverlappingLettersReachRealComposerInOrder() throws {
         try checkControllerOverlap(first: .character("a"), expected: "ab")
     }

@@ -2868,6 +2868,9 @@ class KeyboardViewController: UIInputViewController {
         keyboardTouchSurface.flickThreshold = isPadIdiom && keyboardMode == .letters
             ? currentMetrics.minimumKeyHeight / 6
             : 0
+        // Native iPhone commits a held key the moment the next finger lands;
+        // docked iPad keeps true rollover (UIKeyboardLayout touchesBegan).
+        keyboardTouchSurface.forceCommitsOnNewContact = !isPadIdiom
     }
 }
 
