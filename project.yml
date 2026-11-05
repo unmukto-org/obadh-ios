@@ -165,6 +165,8 @@ targets:
         INFOPLIST_FILE: ObadhKeyboard/Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/ObadhKeyboard.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
+        # Temporary workarounds (Config/Workarounds.xcconfig) become compilation conditions.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(OBADH_WORKAROUND_CONDITIONS)
     configFiles:
       Debug: Config/Signing.xcconfig
       Debug-Legacy: Config/Signing.xcconfig

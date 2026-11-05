@@ -1690,6 +1690,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(OBADH_APP_BUNDLE_ID).keyboard";
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(OBADH_WORKAROUND_CONDITIONS)";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -1766,6 +1767,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(OBADH_APP_BUNDLE_ID).keyboard";
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(OBADH_WORKAROUND_CONDITIONS)";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = "Debug-Legacy";
@@ -2088,6 +2090,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(OBADH_APP_BUNDLE_ID).keyboard";
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(OBADH_WORKAROUND_CONDITIONS)";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;

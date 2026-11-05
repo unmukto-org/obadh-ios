@@ -178,16 +178,18 @@ class KeyboardViewController: UIInputViewController {
     private var emojiPanelBottomToKeyboardConstraint: NSLayoutConstraint?
     private var keyboardHeightConstraint: NSLayoutConstraint?
     private var viewWillAppearWasCalled = false
-    /// EXPERIMENT (KI-001): the system band above us is the HOST's
+    /// WORKAROUND (KI-001): the system band above us is the HOST's
     /// `+[UIKeyboardImpl additionalTopPaddingForRoundedKeyboard]`, i.e. 24 minus
     /// the top keyplane padding of whatever native layout the host last built. A
     /// cold host has built none, so the band is 0. Posting the keyboard-settings
     /// Darwin notification makes the host refresh its keyboard defaults, which
     /// builds a native layout (padding 17); a real height change then makes the
-    /// host re-place us with the band. Undocumented notification name: research
-    /// build only, not App Store-safe as is.
-    private static let hostBandNudgeEnabled = true
+    /// host re-place us with the band. The notification name is undocumented, so
+    /// the whole workaround compiles only under `HOST_BAND_NUDGE`, switched by
+    /// `OBADH_HOST_BAND_NUDGE` in Config/Workarounds.xcconfig.
+    #if HOST_BAND_NUDGE
     private static let keyboardSettingsChangedNotification = "AppleKeyboardsSettingsChangedNotification"
+    #endif
     /// Added to the asked height for one beat to force the host to re-place us.
     private var hostBandNudgeExtra: CGFloat = 0
     private var lastAppliedMetricSize: CGSize = .zero
@@ -2647,15 +2649,16 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func requestHostNativeLayout() {
-        guard Self.hostBandNudgeEnabled else { return }
+        #if HOST_BAND_NUDGE
         let status = notify_post(Self.keyboardSettingsChangedNotification)
         lifecycleLog.notice("OBADH-BAND notify status=\(status, privacy: .public)")
+        #endif
     }
 
     /// One 1pt beat up and back. A no-change invalidation does not make the host
     /// re-place us (measured), so the height has to actually change.
     private func nudgeHostPlacement() {
-        guard Self.hostBandNudgeEnabled else { return }
+        #if HOST_BAND_NUDGE
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self, self.isPresentationActive else { return }
             self.hostBandNudgeExtra = 1
@@ -2669,6 +2672,7 @@ class KeyboardViewController: UIInputViewController {
                 self.lifecycleLog.notice("OBADH-BAND nudge done height=\(self.view.bounds.height, privacy: .public)")
             }
         }
+        #endif
     }
 
     private func updateKeyboardHeightConstraintIfReady() {

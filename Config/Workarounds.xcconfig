@@ -1,0 +1,14 @@
+// Temporary workarounds for system bugs. Each is built in by default. Set one to
+// NO to build Obadh without it, for example an App Store build while App Review
+// has not approved it. Either edit the value here, put the same line in the
+// git-ignored Signing.local.xcconfig, or pass it to xcodebuild:
+//   xcodebuild ... OBADH_HOST_BAND_NUDGE=NO
+
+// KI-001 top margin in cold-launched hosts (commit 9b1d810). Posts an
+// undocumented Darwin notification name; see KNOWN-ISSUES.md.
+OBADH_HOST_BAND_NUDGE = YES
+
+// Maps each switch to a Swift compilation condition for the keyboard target.
+OBADH_CONDITION_HOST_BAND_NUDGE_YES = HOST_BAND_NUDGE
+OBADH_CONDITION_HOST_BAND_NUDGE_NO =
+OBADH_WORKAROUND_CONDITIONS = $(OBADH_CONDITION_HOST_BAND_NUDGE_$(OBADH_HOST_BAND_NUDGE))

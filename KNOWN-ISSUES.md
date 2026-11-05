@@ -20,7 +20,7 @@ is explicitly dated. Local evidence under `build/` is git-ignored.
 
 | ID | Open issue | Status |
 | --- | --- | --- |
-| [KI-001](#ki-001) | Suggestion-zone height changes | High priority; private-name workaround on main, **excluded from releases** (see release gate) |
+| [KI-001](#ki-001) | Suggestion-zone height changes | High priority; workaround on main, switchable per release |
 | [KI-002](#ki-002) | Foreground input fails to reach host | High priority; controlled device reproduction |
 | [KI-003](#ki-003) | Remaining switching flashes/overlays | Exact cause and frequency not established |
 | [KI-004](#ki-004) | Overlap candidate can delay input/feedback | Hardware acceptance pending |
@@ -98,8 +98,8 @@ padding of the native layout the host last built; a cold host has built none.
 Commit `9b1d810` posts `notify_post("AppleKeyboardsSettingsChangedNotification")`
 in `viewDidLoad` so the host refreshes its keyboard defaults and builds one, then
 raises the height 1 pt for 50 ms so the host places the keyboard again with the
-band. It restores the band on iOS 27.0.1 hardware. It is switched by
-`KeyboardViewController.hostBandNudgeEnabled`. See the release gate below.
+band. It restores the band on iOS 27.0.1 hardware. It is built in by default
+and compiles only under the `HOST_BAND_NUDGE` condition; see the switch below.
 
 **Reports:** FB25352769 (public-API sample attached). DTS Case-ID 23178951
 answered 2026-11-04: the keyboard team knows the issue and is working on it;
@@ -107,11 +107,13 @@ the notification name is not a public API, and whether it may ship is App
 Review's decision. App Review case 30000005534507 was asked on 2026-11-04;
 awaiting a reply, which would not be binding for later builds.
 
-**Release gate:** keep the workaround out of App Store builds unless App Review
-approves it. Before archiving a release, either set `hostBandNudgeEnabled` to
-`false` or revert `9b1d810` (it only touches `KeyboardViewController.swift`),
-and confirm `AppleKeyboardsSettingsChangedNotification` is absent from the
-Release extension binary.
+**Release switch:** decide per release whether to ship the workaround. To build
+without it, set `OBADH_HOST_BAND_NUDGE = NO` in `Config/Workarounds.xcconfig`
+(or in the git-ignored `Config/Signing.local.xcconfig`, or pass
+`OBADH_HOST_BAND_NUDGE=NO` to `xcodebuild`). The code is then compiled out
+entirely: verified 2026-11-04, a Release keyboard binary contains the
+notification name twice with the switch on and not at all with it off
+(`strings -a ObadhKeyboard.appex/ObadhKeyboard | grep -c AppleKeyboardsSettingsChangedNotification`).
 
 **Acceptance:** Repeat cold/warm launch, English/Emoji switching and foregrounding
 on hardware, including Messenger and controlled accessory hosts. Require stable
