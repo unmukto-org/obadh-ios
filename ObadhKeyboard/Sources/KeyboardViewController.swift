@@ -149,6 +149,9 @@ class KeyboardViewController: UIInputViewController {
         isPadIdiom && layoutWidth > min(screenSize.width, screenSize.height) + 1
     }
     private var keyboardMode: KeyboardMode = .letters
+    /// Whether anything was typed since switching to the 123 or #+= page; native
+    /// returns to letters after "something, then space" (UIKeyboardLayoutStar).
+    private var typedSincePageSwitch = false
     private var fieldPolicy = KeyboardFieldPolicy()
     private var hostDocumentIdentifier: UUID?
     private var hostKeyboardType: UIKeyboardType?
@@ -1868,6 +1871,14 @@ class KeyboardViewController: UIInputViewController {
         guard keyIsEnabled(key) else { return }
         // Only two Shift taps in a row make Caps Lock.
         if key != .shift { lastShiftTapAt = nil }
+        // Deferred so it also runs after the early returns below (an apostrophe
+        // can start an emoticon and return early).
+        let pageToLeave = pageReturnsToLetters(after: key)
+        defer { if pageToLeave { returnToLetters() } }
+        switch key {
+        case .character, .symbol: typedSincePageSwitch = true
+        default: break
+        }
         voice.finishBeforeTyping()
         if isEmojiSearchActive {
             if key == .backspace {
@@ -2000,9 +2011,10 @@ class KeyboardViewController: UIInputViewController {
             default:
                 keyboardMode = .letters
             }
-            shifted = false
-            capsLocked = false
+            // Caps Lock survives page switches, as native's does.
+            shifted = capsLocked
             manualShiftOverride = nil
+            typedSincePageSwitch = false
             reloadKeyboardRows()
         case .emoji:
             showEmojiPanel()
@@ -2029,6 +2041,27 @@ class KeyboardViewController: UIInputViewController {
         }
         previousKeyWasSpace = key == .space
         refreshKeyboard()
+    }
+
+    private func returnToLetters() {
+        guard keyboardMode != .letters else { return }
+        keyboardMode = .letters
+        shifted = capsLocked
+        manualShiftOverride = nil
+        reloadKeyboardRows()
+        refreshKeyboard()
+    }
+
+    /// Native returns from the 123 and #+= pages to letters after space or
+    /// return once something was typed there, and at once after an apostrophe,
+    /// but never in a field that starts on the numbers page.
+    private func pageReturnsToLetters(after key: KeyboardKey) -> Bool {
+        guard keyboardMode != .letters, fieldPolicy.initialMode == .letters else { return false }
+        switch key {
+        case .space, .returnKey: return typedSincePageSwitch
+        case let .symbol(symbol): return symbol.output == "'" || symbol.output == "\u{2019}"
+        default: return false
+        }
     }
 
     private func showEmojiPanel() {

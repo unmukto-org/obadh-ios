@@ -143,6 +143,8 @@ final class KeyboardFieldContextUITests: XCTestCase {
         XCTAssertEqual(prose.value as? String, ":)")
         press("Space", app)
         XCTAssertEqual(prose.value as? String, ":) ")
+        // Space after typing on the numbers page returns to letters, as native does.
+        press("123", app)
         for key in [":", "-", ")"] { press(key, app) }
         XCTAssertEqual(prose.value as? String, ":) :-)")
         XCTAssertTrue(app.buttons["😃"].waitForExistence(timeout: 5), app.debugDescription)
@@ -151,9 +153,11 @@ final class KeyboardFieldContextUITests: XCTestCase {
         // Accept the exact literal through the real suggestion control.
         app.buttons[":-)"].tap()
         XCTAssertEqual(prose.value as? String, ":) :-) ")
+        // Accepting a suggestion keeps the numbers page.
         for key in [":", "-", ")"] { press(key, app) }
         press("Space", app)
         XCTAssertEqual(prose.value as? String, ":) :-) 😃 ")
+        press("123", app)
         for key in [":", ")"] { press(key, app) }
         app.buttons["😃"].tap()
         XCTAssertEqual(prose.value as? String, ":) :-) 😃 😃 ")

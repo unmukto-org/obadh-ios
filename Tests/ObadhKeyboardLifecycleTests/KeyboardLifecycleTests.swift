@@ -229,6 +229,42 @@ final class KeyboardLifecycleTests: XCTestCase {
         XCTAssertEqual(a.titleLabel?.alpha ?? 0, 1, accuracy: 0.001)
     }
 
+    private func press(_ key: KeyboardKey, _ controller: KeyboardViewController) throws {
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        controller.keyboardTouchSurface(surface, didEnd: key, flickedDown: false)
+    }
+
+    private func mode(_ controller: KeyboardViewController) throws -> KeyboardMode {
+        try stored("keyboardMode", in: controller)
+    }
+
+    func testSpaceAfterTypingOnTheNumbersPageReturnsToLetters() throws {
+        let controller = makeController()
+        try press(.modeSwitch("123"), controller)
+        try press(.space, controller)
+        XCTAssertEqual(try mode(controller), .numbers, "Nothing was typed on the page yet")
+        try press(.symbol(.literal("-")), controller)
+        try press(.space, controller)
+        XCTAssertEqual(try mode(controller), .letters)
+    }
+
+    func testAnApostropheReturnsToLettersAtOnce() throws {
+        let controller = makeController()
+        try press(.modeSwitch("123"), controller)
+        try press(.symbol(.literal("'")), controller)
+        XCTAssertEqual(try mode(controller), .letters)
+    }
+
+    func testCapsLockSurvivesAVisitToTheNumbersPage() throws {
+        let controller = makeController()
+        try press(.shift, controller)
+        try press(.shift, controller)
+        try press(.modeSwitch("123"), controller)
+        try press(.modeSwitch("ABC"), controller)
+        XCTAssertTrue(try stored("capsLocked", in: controller, as: Bool.self))
+        XCTAssertTrue(try stored("shifted", in: controller, as: Bool.self))
+    }
+
     func testCapsLockSurvivesConsecutiveLetters() throws {
         let controller = makeController()
         let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
