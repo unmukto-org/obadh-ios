@@ -81,6 +81,11 @@ class KeyboardViewController: UIInputViewController {
     private var timingPreviewOrigin: TypingTiming.Origin?
     #endif
     private let keyPreviewCallout = KeyboardKeyPreviewCallout()
+    private let variantPopup = KeyboardVariantPopupView()
+    /// Long-press Bangla choices per Roman key, built from Obadh's own rules.
+    private lazy var longPressCatalog: LongPressCatalog? = Bundle(for: KeyboardViewController.self)
+        .url(forResource: "longpress-options-v1", withExtension: "json", subdirectory: "ObadhModels/longpress")
+        .flatMap(LongPressCatalog.load(from:))
     /// iOS 26+ Liquid Glass group hosting `keyboardStack`, so all per-key glass
     /// views render in a single merged pass instead of ~33 separate ones. nil
     /// below iOS 26, where keys use the solid fill and the stack lives directly
@@ -1335,6 +1340,8 @@ class KeyboardViewController: UIInputViewController {
         keyPreviewCallout.alpha = 0
         keyPreviewCallout.isHidden = true
         view.addSubview(keyPreviewCallout)
+        variantPopup.isHidden = true
+        view.addSubview(variantPopup)
 
         let insets = metrics.keyboardInsets
         let leadingConstraint = keyLayoutAnchor.leadingAnchor.constraint(equalTo: view.leadingAnchor)
@@ -3072,6 +3079,60 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         guard proxy.documentContextBeforeInput != nil
                 || proxy.documentContextAfterInput != nil else { return false }
         return true
+    }
+
+    // MARK: Long-press choices
+
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, shouldBeginLongPressOn key: KeyboardKey) -> Bool {
+        guard case let .character(value) = key, fieldPolicy.usesBanglaComposition, keyboardMode == .letters,
+              !isEmojiSearchActive, let catalog = longPressCatalog,
+              let button = keyButtons.first(where: { $0.key == key }) else { return false }
+        let choices = catalog.choices(forKey: value, buffer: composer.romanBuffer, transliterate: engine.transliterate)
+        guard !choices.isEmpty else { return false }
+        hideKeyPreview(animated: false)
+        variantPopup.present(
+            choices: choices,
+            above: button.convert(button.bounds, to: view),
+            in: view.bounds,
+            metrics: currentMetrics,
+            traitCollection: traitCollection,
+            themePalette: themePalette
+        )
+        view.bringSubviewToFront(variantPopup)
+        feedbackController.selectionChanged()
+        return true
+    }
+
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didMoveLongPressTo point: CGPoint) {
+        if variantPopup.track(view.convert(point, to: variantPopup)) {
+            feedbackController.selectionChanged()
+        }
+    }
+
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndLongPressAt point: CGPoint) {
+        variantPopup.track(view.convert(point, to: variantPopup))
+        let choice = variantPopup.selectedChoice
+        variantPopup.dismiss()
+        cancelTouch()
+        if let choice { insertLongPressChoice(choice) }
+        refreshKeyboard()
+    }
+
+    func keyboardTouchSurfaceDidCancelLongPress(_ view: KeyboardTouchSurfaceView) {
+        variantPopup.dismiss()
+    }
+
+    /// Appends the choice's Roman sequence to the word being typed, so the
+    /// composer and the engine stay the single source of the Bangla text.
+    private func insertLongPressChoice(_ choice: LongPressChoice) {
+        guard fieldPolicy.usesBanglaComposition, !choice.sequence.isEmpty else { return }
+        carriedEmojis = []
+        prepareComposerInput(for: String(choice.sequence.prefix(1)))
+        composer.append(choice.sequence)
+        shifted = capsLocked
+        manualShiftOverride = nil
+        previousKeyWasSpace = false
+        refreshCompositionPreview()
     }
 
     func keyboardTouchSurfaceDidBeginCursorDrag(_ view: KeyboardTouchSurfaceView) {

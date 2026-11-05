@@ -53,6 +53,24 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         func keyboardTouchSurfaceShouldBeginCursorDrag(_ view: KeyboardTouchSurfaceView) -> Bool {
             allowsCursorDrag
         }
+        var allowsLongPress = false
+        var longPressKeys: [KeyboardKey] = []
+        var longPressMoves: [CGPoint] = []
+        var longPressEnds: [CGPoint] = []
+        var longPressCancellations = 0
+        func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, shouldBeginLongPressOn key: KeyboardKey) -> Bool {
+            longPressKeys.append(key)
+            return allowsLongPress
+        }
+        func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didMoveLongPressTo point: CGPoint) {
+            longPressMoves.append(point)
+        }
+        func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndLongPressAt point: CGPoint) {
+            longPressEnds.append(point)
+        }
+        func keyboardTouchSurfaceDidCancelLongPress(_ view: KeyboardTouchSurfaceView) {
+            longPressCancellations += 1
+        }
     }
 
     private func surface(_ recorder: Recorder) -> KeyboardTouchSurfaceView {
@@ -392,6 +410,62 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         XCTAssertEqual(recorder.cursorDragBeginnings, 0)
         view.touchesEnded([letter, space], with: nil)
         XCTAssertEqual(recorder.keys, [.space, .character("a")])
+    }
+
+    // MARK: - Long press
+
+    func testAHeldLetterHandsItsMovesAndLiftToTheLongPressInsteadOfTyping() async throws {
+        let recorder = Recorder()
+        recorder.allowsLongPress = true
+        let view = surface(recorder)
+        view.longPressDuration = 0.02
+        let finger = Finger(x: 25, time: 1)
+        view.touchesBegan([finger], with: nil)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(recorder.longPressKeys, [.character("a")])
+        finger.point.x = 75
+        view.touchesMoved([finger], with: nil)
+        view.touchesEnded([finger], with: nil)
+        XCTAssertTrue(recorder.keys.isEmpty, "A long press does not also type the key")
+        XCTAssertEqual(recorder.longPressMoves.map(\.x), [75])
+        XCTAssertEqual(recorder.longPressEnds.map(\.x), [75])
+    }
+
+    func testADeclinedLongPressStillTypesTheKey() async throws {
+        let recorder = Recorder()
+        let view = surface(recorder)
+        view.longPressDuration = 0.02
+        let finger = Finger(x: 25, time: 1)
+        view.touchesBegan([finger], with: nil)
+        try await Task.sleep(for: .milliseconds(60))
+        view.touchesEnded([finger], with: nil)
+        XCTAssertEqual(recorder.longPressKeys, [.character("a")])
+        XCTAssertEqual(recorder.keys, [.character("a")])
+    }
+
+    func testAQuickTapNeverAsksForALongPress() async throws {
+        let recorder = Recorder()
+        recorder.allowsLongPress = true
+        let view = surface(recorder)
+        view.longPressDuration = 0.05
+        let finger = Finger(x: 25, time: 1)
+        view.touchesBegan([finger], with: nil)
+        view.touchesEnded([finger], with: nil)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(recorder.longPressKeys.isEmpty)
+        XCTAssertEqual(recorder.keys, [.character("a")])
+    }
+
+    func testCancellingTrackingClosesAnOpenLongPress() async throws {
+        let recorder = Recorder()
+        recorder.allowsLongPress = true
+        let view = surface(recorder)
+        view.longPressDuration = 0.02
+        view.touchesBegan([Finger(x: 25, time: 1)], with: nil)
+        try await Task.sleep(for: .milliseconds(60))
+        view.cancelTracking()
+        XCTAssertEqual(recorder.longPressCancellations, 1)
+        XCTAssertTrue(recorder.longPressEnds.isEmpty)
     }
 
     // MARK: - Native fast-typing buffer

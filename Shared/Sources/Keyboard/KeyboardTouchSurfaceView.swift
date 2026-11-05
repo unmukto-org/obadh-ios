@@ -29,6 +29,13 @@ protocol KeyboardTouchSurfaceViewDelegate: AnyObject {
     func keyboardTouchSurfaceDidEndCursorDrag(_ view: KeyboardTouchSurfaceView)
     func keyboardTouchSurfaceDidCancelCursorDrag(_ view: KeyboardTouchSurfaceView)
     func keyboardTouchSurfaceShouldBeginCursorDrag(_ view: KeyboardTouchSurfaceView) -> Bool
+    /// A letter was held for `longPressDuration`. Return true to take over the
+    /// touch for a long-press popup; its movement and lift are then reported
+    /// below instead of as key changes and a key press.
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, shouldBeginLongPressOn key: KeyboardKey) -> Bool
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didMoveLongPressTo point: CGPoint)
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndLongPressAt point: CGPoint)
+    func keyboardTouchSurfaceDidCancelLongPress(_ view: KeyboardTouchSurfaceView)
 }
 
 extension KeyboardTouchSurfaceViewDelegate {
@@ -37,6 +44,10 @@ extension KeyboardTouchSurfaceViewDelegate {
     func keyboardTouchSurfaceDidEndCursorDrag(_ view: KeyboardTouchSurfaceView) {}
     func keyboardTouchSurfaceDidCancelCursorDrag(_ view: KeyboardTouchSurfaceView) {}
     func keyboardTouchSurfaceShouldBeginCursorDrag(_ view: KeyboardTouchSurfaceView) -> Bool { true }
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, shouldBeginLongPressOn key: KeyboardKey) -> Bool { false }
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didMoveLongPressTo point: CGPoint) {}
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndLongPressAt point: CGPoint) {}
+    func keyboardTouchSurfaceDidCancelLongPress(_ view: KeyboardTouchSurfaceView) {}
 }
 
 class KeyboardTouchSurfaceView: UIView {
@@ -49,6 +60,8 @@ class KeyboardTouchSurfaceView: UIView {
     /// has a secondary, so a flick there would be a mystery keystroke.
     var flickThreshold: CGFloat = 0
     var cursorDragHoldDuration: TimeInterval = 0.38
+    /// Native long-press delay for a key's variants (UIKitCore touchLongPressTimer).
+    var longPressDuration: TimeInterval = 0.375
     /// Native iPhone rollover: when a new finger lands, every earlier unfinished
     /// contact is committed at once, as if it had lifted, in touch-down order
     /// (UIKeyboardLayout touchesBegan force-commits preceding touches). The new
@@ -81,6 +94,8 @@ class KeyboardTouchSurfaceView: UIView {
         var announced = false
         var cursorDragActive = false
         var cursorDragHold: DispatchWorkItem?
+        var longPressActive = false
+        var longPressHold: DispatchWorkItem?
 
         init(touch: UITouch, location: CGPoint, region: KeyboardTouchResolvedRegion) {
             self.touch = touch
@@ -163,6 +178,10 @@ class KeyboardTouchSurfaceView: UIView {
             // keystrokes in touch-down order instead of entering cursor mode.
             cancelCursorDragHold(contacts[0])
         }
+        if let first = contacts.first, first.longPressHold != nil,
+           touches.contains(where: { touch in !contacts.contains(where: { $0.touch === touch }) }) {
+            cancelLongPressHold(first)
+        }
         // Set iteration is not chronological. Exact timestamp ties have no
         // observable intended order; position provides a reproducible tie break.
         let ordered = touches.sorted { lhs, rhs in
@@ -201,7 +220,12 @@ class KeyboardTouchSurfaceView: UIView {
                 reportCursorDrag(contact, from: previousLocation)
                 continue
             }
+            if contact.longPressActive {
+                delegate?.keyboardTouchSurface(self, didMoveLongPressTo: contact.location)
+                continue
+            }
             if contact.region?.key != .space { cancelCursorDragHold(contact) }
+            if contact.region?.key != contact.beganKey { cancelLongPressHold(contact) }
             reportFlick(contact)
             guard contact === contacts.first else { return }
             if let region = contact.region, region.key != previousKey {
@@ -232,6 +256,7 @@ class KeyboardTouchSurfaceView: UIView {
             }
             contact.ended = true
             cancelCursorDragHold(contact)
+            cancelLongPressHold(contact)
         }
         drainContacts()
     }
@@ -246,6 +271,7 @@ class KeyboardTouchSurfaceView: UIView {
         let first = contacts.first
         for contact in contacts where touches.contains(contact.touch) {
             cancelCursorDragHold(contact)
+            cancelLongPressHold(contact)
         }
         contacts.removeAll { touches.contains($0.touch) }
         if let first, touches.contains(first.touch) {
@@ -254,6 +280,7 @@ class KeyboardTouchSurfaceView: UIView {
             // A system interruption can cancel a touch while the keyboard stays
             // visible. Reconcile the caret just as for a normal finger lift.
             if first.cursorDragActive { delegate?.keyboardTouchSurfaceDidEndCursorDrag(self) }
+            if first.longPressActive { delegate?.keyboardTouchSurfaceDidCancelLongPress(self) }
             delegate?.keyboardTouchSurfaceDidCancel(self)
         }
         drainContacts()
@@ -265,6 +292,7 @@ class KeyboardTouchSurfaceView: UIView {
         let first = contacts.first
         for contact in contacts {
             cancelCursorDragHold(contact)
+            cancelLongPressHold(contact)
             #if DEBUG
             TypingTiming.shared.cancelTracked(ObjectIdentifier(contact.touch), origin: contact.timingOrigin)
             #endif
@@ -273,6 +301,7 @@ class KeyboardTouchSurfaceView: UIView {
         activeTouch = nil
         if let first { resetFlick(first) }
         if first?.cursorDragActive == true { delegate?.keyboardTouchSurfaceDidCancelCursorDrag(self) }
+        if first?.longPressActive == true { delegate?.keyboardTouchSurfaceDidCancelLongPress(self) }
         delegate?.keyboardTouchSurfaceDidCancel(self)
     }
 
@@ -335,6 +364,25 @@ class KeyboardTouchSurfaceView: UIView {
         contact.cursorDragHold = nil
     }
 
+    private func startLongPressHold(_ contact: Contact) {
+        guard contacts.count == 1, case .character = contact.beganKey else { return }
+        let hold = DispatchWorkItem { [weak self, weak contact] in
+            guard let self, let contact,
+                  self.contacts.first === contact, !contact.ended,
+                  contact.region?.key == contact.beganKey else { return }
+            contact.longPressHold = nil
+            contact.longPressActive = self.delegate?.keyboardTouchSurface(
+                self, shouldBeginLongPressOn: contact.beganKey) == true
+        }
+        contact.longPressHold = hold
+        DispatchQueue.main.asyncAfter(deadline: .now() + longPressDuration, execute: hold)
+    }
+
+    private func cancelLongPressHold(_ contact: Contact) {
+        contact.longPressHold?.cancel()
+        contact.longPressHold = nil
+    }
+
     private func reportCursorDrag(_ contact: Contact, from previousLocation: CGPoint) {
         let translation = CGPoint(
             x: contact.location.x - previousLocation.x,
@@ -352,6 +400,7 @@ class KeyboardTouchSurfaceView: UIView {
             update(contact)
             contact.ended = true
             cancelCursorDragHold(contact)
+            cancelLongPressHold(contact)
         }
         drainContacts()
     }
@@ -381,9 +430,11 @@ class KeyboardTouchSurfaceView: UIView {
                 // A delegate may replace the layout or dismiss the keyboard.
                 guard contact === contacts.first else { return }
                 startCursorDragHold(contact)
+                startLongPressHold(contact)
             }
             guard contact.ended else { return }
             cancelCursorDragHold(contact)
+            cancelLongPressHold(contact)
             let flicked = flickThreshold > 0
                 && contact.location.y - contact.beganLocation.y >= flickThreshold
             contacts.removeFirst()
@@ -391,6 +442,10 @@ class KeyboardTouchSurfaceView: UIView {
             resetFlick(contact)
             if contact.cursorDragActive {
                 delegate?.keyboardTouchSurfaceDidEndCursorDrag(self)
+                continue
+            }
+            if contact.longPressActive {
+                delegate?.keyboardTouchSurface(self, didEndLongPressAt: contact.location)
                 continue
             }
             #if DEBUG

@@ -101,6 +101,31 @@ final class KeyboardFieldContextTests: XCTestCase {
         try XCTUnwrap(Mirror(reflecting: bar).children.first { $0.label == name }?.value as? T)
     }
 
+    func testLongPressAppendsTheChosenBanglaCharacterToTheWordBeingTyped() throws {
+        let proxy = FieldDocumentProxy()
+        let controller = make(proxy)
+        type("k", controller)
+        XCTAssertEqual(proxy.text, "ক")
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        XCTAssertTrue(controller.keyboardTouchSurface(surface, shouldBeginLongPressOn: .character("t")))
+        let popup: KeyboardVariantPopupView = try stored("variantPopup", controller)
+        let first = try XCTUnwrap(popup.choices.first)
+        XCTAssertEqual(popup.selectedChoice, first, "The first choice starts selected")
+        let firstCell = try XCTUnwrap(popup.subviews.compactMap { $0 as? UILabel }.first)
+        let lift = popup.convert(CGPoint(x: firstCell.frame.midX, y: firstCell.frame.midY), to: surface)
+        controller.keyboardTouchSurface(surface, didEndLongPressAt: lift)
+        XCTAssertTrue(popup.isHidden)
+        XCTAssertEqual(proxy.text, "ক" + first.character)
+    }
+
+    func testLongPressOffersNothingInLiteralFields() throws {
+        let proxy = FieldDocumentProxy()
+        proxy.keyboardType = .emailAddress
+        let controller = make(proxy)
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        XCTAssertFalse(controller.keyboardTouchSurface(surface, shouldBeginLongPressOn: .character("t")))
+    }
+
     func testFaceReplacesBeforeReturnAndSentencePunctuation() {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)

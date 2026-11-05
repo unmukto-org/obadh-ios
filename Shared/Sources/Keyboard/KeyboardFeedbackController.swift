@@ -105,6 +105,10 @@ final class KeyboardFeedbackController {
     /// cursor (trackpad) mode.
     static let cursorModeTick = Tick(0.925, 0.188, fallback: 0.9)
 
+    /// UISelectionFeedbackGenerator's default pattern, which the native long-press
+    /// popup plays when it opens and whenever the selected choice changes.
+    static let selectionTick = Tick(0.4, 0.271, fallback: 0.45)
+
     /// Native gives every key the letter feedback in a secure text field, so
     /// key classes cannot be told apart by feel or sound.
     var secureEntry = false
@@ -236,6 +240,13 @@ final class KeyboardFeedbackController {
         #endif
         if hapticFeedbackEnabled {
             emit(Self.cursorModeTick)
+        }
+    }
+
+    /// The long-press popup opened or its selected choice changed.
+    func selectionChanged() {
+        if hapticFeedbackEnabled {
+            emit(Self.selectionTick)
         }
     }
 
