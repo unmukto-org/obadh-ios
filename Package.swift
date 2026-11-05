@@ -32,6 +32,7 @@ let package = Package(
                 "Keyboard/KeyboardKeyPreviewCallout.swift",
                 "Keyboard/KeyboardRowView.swift",
                 "Keyboard/KeyboardTouchSurfaceView.swift",
+                "Keyboard/KeyboardVariantPopupView.swift",
                 "Keyboard/SuggestionBarView.swift",
                 "Keyboard/VoiceStripIndicatorView.swift",
                 "Engine/ObadhBridgeClient.swift"
