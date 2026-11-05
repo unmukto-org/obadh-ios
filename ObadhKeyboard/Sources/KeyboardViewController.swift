@@ -149,7 +149,10 @@ class KeyboardViewController: UIInputViewController {
     /// Our own bounds are always wider than tall, so orientation comes from the
     /// layout width against the device's portrait width — never from our aspect.
     private var padIsLandscape: Bool {
-        isPadIdiom && layoutWidth > min(screenSize.width, screenSize.height) + 1
+        isPadIdiom && isLandscapeLayout
+    }
+    private var isLandscapeLayout: Bool {
+        layoutWidth > min(screenSize.width, screenSize.height) + 1
     }
     private var keyboardMode: KeyboardMode = .letters
     /// Whether anything was typed since switching to the 123 or #+= page; native
@@ -1450,7 +1453,7 @@ class KeyboardViewController: UIInputViewController {
             isPad: isPadIdiom,
             width: Double(layoutWidth),
             family: padFamily,
-            landscape: padIsLandscape,
+            landscape: isLandscapeLayout,
             margin: Double(metrics.keyboardInsets.left),
             gap: Double(metrics.keySpacing),
             field: layoutField
@@ -2837,7 +2840,7 @@ class KeyboardViewController: UIInputViewController {
             isPad: isPadIdiom,
             width: Double(layoutWidth),
             family: padFamily,
-            landscape: padIsLandscape,
+            landscape: isLandscapeLayout,
             margin: Double(metrics.keyboardInsets.left),
             gap: Double(metrics.keySpacing),
             field: layoutField

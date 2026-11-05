@@ -205,4 +205,26 @@ final class KeyboardLayoutProviderTests: XCTestCase {
             XCTAssertEqual(frames[2].x - frames[1].x - frames[1].width, 6.0, accuracy: 0.01)
         }
     }
+
+    /// Native's bound layout objects on a 440pt phone in landscape (722pt view,
+    /// 4pt sides, 6pt gaps): leading 138, space 426, return 138.
+    func testPhoneLandscapeCommandRowMatchesNative() throws {
+        for mode: KeyboardMode in [.letters, .numbers, .symbols] {
+            let row = try XCTUnwrap(KeyboardLayoutProvider.rows(for: mode, landscape: true).last)
+            let frames = KeyboardLayoutGeometry.keyFrames(for: row, availableWidth: 722 - 8, keySpacing: 6)
+            let space = try XCTUnwrap(frames.first { $0.key == .space })
+            let returnKey = try XCTUnwrap(frames.first { $0.key == .returnKey })
+            let leadingEnd = try XCTUnwrap(frames.last { $0.key != .space && $0.key != .returnKey && $0.x < space.x })
+            XCTAssertEqual(space.width, 426, accuracy: 0.5, "\(mode)")
+            XCTAssertEqual(returnKey.width, 138, accuracy: 0.5, "\(mode)")
+            XCTAssertEqual(leadingEnd.x + leadingEnd.width, 138, accuracy: 0.5, "\(mode): the leading block ends where native's single key does")
+        }
+    }
+
+    func testPhonePortraitCommandRowIsUnchanged() throws {
+        let row = try XCTUnwrap(KeyboardLayoutProvider.rows(for: .letters).last)
+        let frames = KeyboardLayoutGeometry.keyFrames(for: row, availableWidth: 440 - 13.34, keySpacing: 6)
+        XCTAssertEqual(try XCTUnwrap(frames.first { $0.key == .returnKey }).width, 102.33, accuracy: 0.5)
+    }
+
 }

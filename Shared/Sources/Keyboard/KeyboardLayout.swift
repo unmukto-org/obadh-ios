@@ -189,6 +189,14 @@ enum KeyboardLayoutProvider {
         /// The gap between keys inside that block, at the 440pt reference.
         static let commandBlockGap = 6.0
 
+        /// Phone landscape bottom row, from native's bound layout objects on a 440pt
+        /// phone (722pt keyboard view, iOS 26.5): one 138pt leading key, a 426pt
+        /// space bar and a 138pt return. Portrait proportions there gave space
+        /// 67pt too little and return 36pt too much.
+        static let landscapeLeadingCommandBlockWidth = 138.0
+        static let landscapeSpaceKeyWidth = 426.0
+        static let landscapeReturnKeyWidth = 138.0
+
         static let lowerRowWeights = [edgeCommandKeyWidth / standardKeyWidth]
             + Array(repeating: 1.0, count: 7)
             + [edgeBackspaceKeyWidth / standardKeyWidth]
@@ -226,14 +234,16 @@ enum KeyboardLayoutProvider {
     /// the row would re-proportion itself around the extra key. It does, but not
     /// onto native's numbers: measured on the simulator that put space at 209.6
     /// and shrank return to 94.3 against native's 102.3, on every iPhone width.
-    private static func commandRow(leading: [KeyboardKey], includesGlobeKey: Bool) -> KeyboardRow {
+    private static func commandRow(leading: [KeyboardKey], includesGlobeKey: Bool, landscape: Bool) -> KeyboardRow {
         let leadingKeys = leading + (includesGlobeKey ? [.globe] : [])
+        let block = landscape ? NativeGeometry.landscapeLeadingCommandBlockWidth : NativeGeometry.leadingCommandBlockWidth
         let interiorGaps = Double(leadingKeys.count - 1) * NativeGeometry.commandBlockGap
-        let each = (NativeGeometry.leadingCommandBlockWidth - interiorGaps) / Double(leadingKeys.count)
+        let each = (block - interiorGaps) / Double(leadingKeys.count)
         return KeyboardRow(
             keys: leadingKeys + [.space, .returnKey],
-            keyWeights: Array(repeating: each, count: leadingKeys.count)
-                + [NativeGeometry.spaceKeyWidth, NativeGeometry.returnKeyWidth]
+            keyWeights: Array(repeating: each, count: leadingKeys.count) + (landscape
+                ? [NativeGeometry.landscapeSpaceKeyWidth, NativeGeometry.landscapeReturnKeyWidth]
+                : [NativeGeometry.spaceKeyWidth, NativeGeometry.returnKeyWidth])
         )
     }
 
@@ -684,13 +694,13 @@ enum KeyboardLayoutProvider {
                 includesGlobeKey: includesGlobeKey
             )
         } else {
-            rows = phoneRows(for: mode, includesGlobeKey: includesGlobeKey)
+            rows = phoneRows(for: mode, includesGlobeKey: includesGlobeKey, landscape: landscape)
         }
         return KeyboardFieldLayout.adapt(rows, mode: mode, field: field, isPad: isPad,
                                          includesGlobeKey: includesGlobeKey)
     }
 
-    private static func phoneRows(for mode: KeyboardMode, includesGlobeKey: Bool) -> [KeyboardRow] {
+    private static func phoneRows(for mode: KeyboardMode, includesGlobeKey: Bool, landscape: Bool) -> [KeyboardRow] {
         switch mode {
         case .letters:
             [
@@ -705,7 +715,7 @@ enum KeyboardLayoutProvider {
                     keyWeights: NativeGeometry.lowerRowWeights,
                     customSpacingAfterKeyIndex: NativeGeometry.lowerRowSpacingAfterKeyIndex
                 ),
-                commandRow(leading: [.modeSwitch("123"), .emoji], includesGlobeKey: includesGlobeKey)
+                commandRow(leading: [.modeSwitch("123"), .emoji], includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         case .numbers:
             [
@@ -721,7 +731,7 @@ enum KeyboardLayoutProvider {
                     keyWeights: NativeGeometry.punctuationLowerRowWeights,
                     customSpacingAfterKeyIndex: NativeGeometry.punctuationLowerRowSpacingAfterKeyIndex
                 ),
-                commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey)
+                commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         case .symbols:
             [
@@ -737,7 +747,7 @@ enum KeyboardLayoutProvider {
                     keyWeights: NativeGeometry.punctuationLowerRowWeights,
                     customSpacingAfterKeyIndex: NativeGeometry.punctuationLowerRowSpacingAfterKeyIndex
                 ),
-                commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey)
+                commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         }
     }
