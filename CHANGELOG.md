@@ -49,10 +49,10 @@ Obadh's code. Nothing of Apple's is bundled.
   0.5 s of typing.
 - Tooling: DEBUG-only per-contact timing (`timing:on|off|dump`,
   `scripts/analyze-typing-timing.py`, docs/typing-timing.md).
-- Verification: 227 SwiftPM tests, 156 UIKit lifecycle tests and the
-  field-context UI tests pass on the iOS 26.5 simulator. Two appearance UI
-  tests (colour/mesh brightness, photo import) already fail on main and are
-  unrelated. Not yet accepted on hardware.
+- Verification: 227 SwiftPM tests, 159 UIKit lifecycle tests and the whole UI
+  suite pass on the iOS 26.5 simulator (the appearance UI tests need the
+  ad-hoc signed run described in docs/testing.md). A Release build installs
+  and launches on iPad. Not yet accepted on hardware (KI-013).
 
 ### 2026-10-09 — Theme names
 
