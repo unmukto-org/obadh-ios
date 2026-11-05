@@ -144,6 +144,7 @@ final class ObadhSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // its icon must make that recovery copy reachable, not hide it at home.
         let session = VoiceSessionController.shared
         session.refreshAcknowledgement()
+        if !voiceScreenIsCurrent { session.offersCopy = true }
         if session.phase == .idle, !session.transcript.text.isEmpty {
             presentVoiceScreen()
         }
@@ -158,6 +159,7 @@ final class ObadhSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard url.scheme == VoiceSessionChannel.urlScheme, url.host == VoiceSessionChannel.urlHost else { return }
         presentVoiceScreen()
         voiceScreenIsCurrent = true
+        VoiceSessionController.shared.offersCopy = false
         VoiceSessionController.shared.handleVoiceURL(url)
     }
 

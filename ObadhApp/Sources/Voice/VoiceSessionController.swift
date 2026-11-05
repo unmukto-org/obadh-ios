@@ -29,12 +29,24 @@ final class VoiceSessionController: ObservableObject {
     }
     /// Audio buffers are arriving right now (watchdog-measured, not assumed).
     @Published private(set) var isAudioFlowing = false
+    /// What the screen shows and the keyboard inserts: the recognized words with
+    /// the user's punctuation merged in.
     @Published private(set) var transcript = VoiceTranscript.empty
+    /// Punctuation tapped in during this dictation, oldest first.
+    @Published private(set) var marks: [VoicePunctuation.Placed] = []
+    /// The recognizer's words alone.
+    private var recognized = VoiceTranscript.empty
+    private var nextMarkID = 0
     @Published private(set) var failure: VoiceSessionFailure?
     @Published private(set) var dictationID: String?
 
     /// The finished text is waiting for the keyboard to insert it.
     var hasFinalText: Bool { transcript.isFinal && dictationID != nil && failure == nil }
+    /// Copy is for recovery only. Right after a normal dictation the keyboard is
+    /// about to insert the text itself, and a Copy there invites pasting it a
+    /// second time. It is offered once the app is opened some other way (text the
+    /// keyboard did not insert) and whenever the dictation failed.
+    @Published var offersCopy = true
 
     let levels = VoiceLevelFeed()
 
@@ -100,6 +112,7 @@ final class VoiceSessionController: ObservableObject {
         if let directory,
            let saved = VoiceMessageFile.read(VoiceSessionSnapshot.self, from: VoiceSessionChannel.snapshotURL(in: directory)),
            saved.transcript.isFinal, saved.dictationID != nil {
+            recognized = saved.transcript
             transcript = saved.transcript
             dictationID = saved.dictationID
             failure = saved.failure
@@ -125,7 +138,7 @@ final class VoiceSessionController: ObservableObject {
         release()
         let attempt = generation
         dictationID = id
-        transcript = .empty
+        clearTranscript()
         failure = nil
         phase = .starting
         guard publishNow() else { fail(.deliveryUnavailable); return }
@@ -209,7 +222,7 @@ final class VoiceSessionController: ObservableObject {
         let cancelledID = dictationID
         release()
         dictationID = nil
-        transcript = .empty
+        clearTranscript()
         failure = nil
         publishNow(dictationID: cancelledID)
     }
@@ -249,7 +262,18 @@ final class VoiceSessionController: ObservableObject {
                     guard let self, self.generation == attempt, self.dictationID == id else { return }
                     // Shown on the voice screen directly; nothing crosses to the
                     // keyboard until the text is final.
-                    self.transcript = transcript
+                    self.recognized = transcript
+                    self.mergeMarks()
+                }
+            }
+        }
+        pipeline.onMarkAnchored = { [weak self] id, markID, afterWord in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == attempt, self.dictationID == id,
+                          let index = self.marks.firstIndex(where: { $0.id == markID }) else { return }
+                    self.marks[index].afterWord = afterWord
+                    self.mergeMarks()
                 }
             }
         }
@@ -303,6 +327,61 @@ final class VoiceSessionController: ObservableObject {
         }
     }
 
+    // MARK: Punctuation
+
+    /// Whether the punctuation row can add a mark now: while dictating, and after
+    /// it, until the text goes to the keyboard.
+    var acceptsPunctuation: Bool {
+        switch phase {
+        case .starting, .listening, .finishing: true
+        default: hasFinalText && !transcript.text.isEmpty
+        }
+    }
+
+    /// The mark `key` would type now, or nil when it would open a pair with nothing
+    /// left to follow (the dictation is over).
+    func nextMark(for key: VoicePunctuation.Key) -> String? {
+        let mark = key.mark(after: marks.map(\.mark))
+        if phase == .idle, VoicePunctuation.attachment(of: mark) != .left { return nil }
+        return mark
+    }
+
+    func insertPunctuation(_ key: VoicePunctuation.Key) {
+        guard acceptsPunctuation, let mark = nextMark(for: key) else { return }
+        nextMarkID += 1
+        if phase == .idle {
+            // Finished: everything is committed, so it simply goes at the end.
+            marks.append(VoicePunctuation.Placed(id: nextMarkID, mark: mark,
+                                                 afterWord: VoiceTranscriptBuilder.words(recognized.text).count))
+        } else if let pipeline {
+            marks.append(VoicePunctuation.Placed(id: nextMarkID, mark: mark, afterWord: nil))
+            pipeline.anchorMark(id: nextMarkID)
+        } else {
+            // Still asking for the microphone: nothing has been said yet.
+            marks.append(VoicePunctuation.Placed(id: nextMarkID, mark: mark, afterWord: 0))
+        }
+        mergeMarks()
+    }
+
+    /// Takes back the most recently tapped mark.
+    func removeLastPunctuation() {
+        guard acceptsPunctuation, !marks.isEmpty else { return }
+        marks.removeLast()
+        mergeMarks()
+    }
+
+    private func mergeMarks() {
+        transcript = VoicePunctuation.merge(recognized, marks: marks)
+        // After the dictation the keyboard reads the snapshot: keep it current.
+        if phase == .idle, transcript.isFinal { publishNow() }
+    }
+
+    private func clearTranscript() {
+        recognized = .empty
+        marks = []
+        transcript = .empty
+    }
+
     // MARK: The keyboard's side
 
     private func observeCommands() {
@@ -322,7 +401,7 @@ final class VoiceSessionController: ObservableObject {
             // Inserted: the text is forgotten here.
             guard dictationID == command.dictationID, phase == .idle, transcript.isFinal else { return }
             dictationID = nil
-            transcript = .empty
+            clearTranscript()
             publishNow()
         case .cancel:
             guard Date().timeIntervalSince(command.issuedAt) < 60 else { return }

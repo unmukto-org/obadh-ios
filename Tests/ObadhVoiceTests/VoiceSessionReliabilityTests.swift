@@ -62,6 +62,46 @@ final class VoiceSessionReliabilityTests: XCTestCase {
         controller.cancelDictation()
     }
 
+    func testPunctuationIsPinnedByThePipelineAndAppendedAfterTheDictation() async throws {
+        let pipes = PipelineFactory()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let controller = session(pipelines: pipes, directory: directory)
+        await controller.startDictation("marks")
+        let pipe = pipes.items[0]
+        pipe.emit("আমি ভাত খাই", final: false)
+        await drain()
+
+        controller.insertPunctuation(.daari)
+        XCTAssertEqual(pipe.anchored.count, 1)
+        // Pending: shown at the end until the pipeline pins it.
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই।")
+        pipe.emit("আমি ভাত খাই তুমি", final: false)
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই তুমি।")
+        pipe.onMarkAnchored?("marks", pipe.anchored[0], 3)
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই। তুমি")
+
+        pipe.emit("আমি ভাত খাই তুমি কি খাবে", final: true)
+        pipe.onFinished?("marks")
+        await drain()
+        XCTAssertEqual(controller.phase, .idle)
+        XCTAssertNil(controller.nextMark(for: .quote), "Nothing can follow an opening quote now")
+        controller.insertPunctuation(.question)
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই। তুমি কি খাবে?")
+        XCTAssertEqual(pipe.anchored.count, 1, "Finished: appended directly, not through the pipeline")
+        controller.removeLastPunctuation()
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই। তুমি কি খাবে")
+        controller.insertPunctuation(.question)
+
+        // The keyboard reads the merged text from the snapshot.
+        let snapshot = try XCTUnwrap(VoiceMessageFile.read(VoiceSessionSnapshot.self,
+                                                           from: VoiceSessionChannel.snapshotURL(in: directory)))
+        XCTAssertEqual(snapshot.transcript.text, "আমি ভাত খাই। তুমি কি খাবে?")
+    }
+
     func testSupersededPermissionRequestCannotReplaceNewTrip() async {
         let gate = PermissionGate()
         var requests = 0
@@ -281,8 +321,11 @@ private final class FakePipeline: VoiceRecognizing, @unchecked Sendable {
     var onFinished: (@Sendable (String) -> Void)?
     var onVoiceActivity: (@Sendable () -> Void)?
     var onFailure: (@Sendable (String, VoiceSessionFailure) -> Void)?
+    var onMarkAnchored: (@Sendable (String, Int, Int) -> Void)?
     var id = ""
     var finishes: [Bool] = []
+    var anchored: [Int] = []
+    func anchorMark(id: Int) { anchored.append(id) }
     func load(streaming: VoiceRecognitionPipeline.StreamingConfiguration) { onStreamingReady?(true) }
     func begin(dictationID: String) { id = dictationID }
     func append(_ samples: UnsafeBufferPointer<Float>) {}

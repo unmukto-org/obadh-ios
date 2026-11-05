@@ -65,6 +65,10 @@ struct VoiceTranscriptBuilder: Equatable {
         isFinal = true
     }
 
+    /// Words in `transcript`. After `commitAll`, every one of them is committed,
+    /// so this is a stable position to pin a punctuation mark at.
+    var wordCount: Int { max(frozen.count, closed.count + open.count) }
+
     var transcript: VoiceTranscript {
         let current = closed + open
         let tail = current.count > frozen.count ? Array(current[frozen.count...]) : []

@@ -28,6 +28,13 @@ struct VoiceDraftReconciler: Equatable, Codable {
     private(set) var dictationID: String?
     /// Optional for compatibility with pending trips saved before field binding.
     private(set) var documentIdentifier: UUID?
+    /// The end of what preceded the cursor at `begin` (at most
+    /// `contextAnchorScalars`). iOS can hand the same field a new
+    /// document identifier across the trip to the app (seen on iOS 27), so this
+    /// recognizes the field by its text instead. Nil for trips saved before it.
+    private(set) var contextAnchor: String?
+    /// Same length as `VoiceDraftWriter.anchorScalars`.
+    static let contextAnchorScalars = 48
     /// Separator before the first word, decided at `begin` from what precedes the
     /// cursor.
     private(set) var leadingSeparator = ""
@@ -43,7 +50,26 @@ struct VoiceDraftReconciler: Equatable, Codable {
         self = VoiceDraftReconciler()
         self.dictationID = dictationID
         self.documentIdentifier = documentIdentifier
+        contextAnchor = String(String.UnicodeScalarView((contextBefore ?? "").unicodeScalars.suffix(Self.contextAnchorScalars)))
         leadingSeparator = Self.separator(after: contextBefore ?? "")
+    }
+
+    /// Whether the host's current field is the one the dictation began in: the
+    /// same document identifier, or, when only the identifier changed, the same
+    /// text before the cursor. Nothing is written while the user speaks, so the
+    /// same field still reads exactly as it did at `begin`.
+    func isSameDestination(documentIdentifier current: UUID?, contextBefore: String?) -> Bool {
+        if documentIdentifier == nil || documentIdentifier == current { return true }
+        guard let contextAnchor else { return false }
+        let context = contextBefore ?? ""
+        if contextAnchor.isEmpty { return context.isEmpty }
+        return context.unicodeScalars.suffix(contextAnchor.unicodeScalars.count).elementsEqual(contextAnchor.unicodeScalars)
+    }
+
+    /// Adopts the host's new identifier once `isSameDestination` has matched the
+    /// field by its text, so later edits are checked against it.
+    mutating func rebind(documentIdentifier current: UUID?) {
+        documentIdentifier = current
     }
 
     mutating func end() {
@@ -93,7 +119,9 @@ struct VoiceDraftReconciler: Equatable, Codable {
     }
 
     private func render(_ text: String) -> String {
-        text.isEmpty ? "" : leadingSeparator + text
+        guard !text.isEmpty else { return "" }
+        // A mark tapped before any word closes what was already in the field.
+        return VoicePunctuation.startsAttachedLeft(text) ? text : leadingSeparator + text
     }
 
     /// A space when the cursor follows a word; nothing at the start of the field or

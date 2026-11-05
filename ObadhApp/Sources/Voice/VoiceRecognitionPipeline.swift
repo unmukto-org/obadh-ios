@@ -32,6 +32,10 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     /// Called on `queue`, at most four times a second, while the audio holds voice.
     var onVoiceActivity: (@Sendable () -> Void)?
     var onFailure: (@Sendable (String, VoiceSessionFailure) -> Void)?
+    /// Called on `queue` when a tapped punctuation mark is pinned after
+    /// `afterWord` words (see `anchorMark`). Always before the transcript that
+    /// commits those words.
+    var onMarkAnchored: (@Sendable (_ dictationID: String, _ markID: Int, _ afterWord: Int) -> Void)?
 
     /// Audio kept from before the tap: the first syllable often starts with it.
     static let preRollSamples = 16_000 * 35 / 100
@@ -39,6 +43,11 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     static let postRollSamples = 16_000 * 45 / 100
     /// While not dictating, only this much audio is kept (enough for pre-roll).
     static let idleRetainedSamples = 16_000
+    /// Silence after a punctuation tap long enough for the recognizer to have
+    /// emitted the words spoken before it.
+    static let anchorSettleSamples = 16_000 * 8 / 10
+    /// A mark tapped during continuous speech is pinned no later than this.
+    static let anchorGiveUpSamples = 16_000 * 4
 
     private let log = Logger(subsystem: "org.unmukto.obadh", category: "voice")
     private let queue = DispatchQueue(label: "org.unmukto.obadh.voice.recognition", qos: .userInteractive)
@@ -74,6 +83,10 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     private var builder = VoiceTranscriptBuilder()
     private var lastHypothesis = ""
     private var lastPublished = VoiceTranscript.empty
+    /// Punctuation tapped but not yet pinned to a word position.
+    private var pendingAnchors: [PendingAnchor] = []
+    /// Where the latest stretch of voice began (audio sample index).
+    private var voiceOnsetAt: Int64 = -1
     private var noiseFloor: Float = 0.004
     private var lastVoiceReport: CFAbsoluteTime = 0
     /// Hysteresis: voice starts above `onsetFactor` × floor and continues until the
@@ -150,6 +163,8 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
             builder = VoiceTranscriptBuilder()
             lastHypothesis = ""
             lastPublished = .empty
+            pendingAnchors = []
+            voiceOnsetAt = -1
             streaming?.reset()
             publish(force: true)
             pump()
@@ -178,7 +193,23 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
             dictationID = nil
             stopAt = nil
             builder = VoiceTranscriptBuilder()
+            pendingAnchors = []
             streaming?.reset()
+        }
+    }
+
+    /// The user tapped a punctuation mark. It belongs after the words spoken before
+    /// the tap, but the recognizer emits a word a moment after it is said, so the
+    /// position is decided from the audio: once the speech the tap followed has
+    /// ended and the recognizer has caught up (a pause, new speech starting, or
+    /// `anchorSettleSamples` of quiet), every word so far is committed and the mark
+    /// is pinned after them. The end of the dictation pins whatever is left.
+    func anchorMark(id: Int) {
+        let tappedAt = ring.writeIndex
+        queue.async { [self] in
+            guard dictationID != nil else { return }
+            pendingAnchors.append(PendingAnchor(id: id, tappedAt: tappedAt))
+            resolveAnchors(endpoint: false)
         }
     }
 
@@ -218,18 +249,21 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
                 lastHypothesis = hypothesis
                 builder.setOpenPhrase(hypothesis)
             }
-            if streaming.isEndpoint {
+            let endpoint = streaming.isEndpoint
+            if endpoint {
                 // A pause: commit everything so far; the stream keeps its context.
                 builder.commitAll()
                 if hypothesis.count > Self.resetAfterCharacters {
                     closePhrase(streaming)
                 }
             }
+            resolveAnchors(endpoint: endpoint)
             publish(force: false)
         }
         if let stopAt, cursor >= stopAt {
             builder.closeOpenPhrase(final: streaming.finishPhrase())
             builder.finish()
+            resolveAnchors(endpoint: true, finishing: true)
             publish(force: true)
             self.dictationID = nil
             self.stopAt = nil
@@ -261,6 +295,43 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
         onTranscript?(dictationID, transcript)
     }
 
+    private struct PendingAnchor {
+        let id: Int
+        /// Audio sample index at the tap.
+        let tappedAt: Int64
+        /// Where quiet began after the tap: set once the speech the tap interrupted
+        /// (if any) has ended.
+        var quietFrom: Int64?
+    }
+
+    private func resolveAnchors(endpoint: Bool, finishing: Bool = false) {
+        guard let dictationID, !pendingAnchors.isEmpty else { return }
+        var index = 0
+        while index < pendingAnchors.count {
+            var anchor = pendingAnchors[index]
+            if finishing || isSettled(&anchor, endpoint: endpoint) {
+                builder.commitAll()
+                pendingAnchors.remove(at: index)
+                onMarkAnchored?(dictationID, anchor.id, builder.wordCount)
+            } else {
+                pendingAnchors[index] = anchor
+                index += 1
+            }
+        }
+    }
+
+    private func isSettled(_ anchor: inout PendingAnchor, endpoint: Bool) -> Bool {
+        guard cursor >= anchor.tappedAt else { return false }
+        if cursor - anchor.tappedAt >= Self.anchorGiveUpSamples { return true }
+        if anchor.quietFrom == nil {
+            // Tapped mid-phrase: the mark goes after the phrase.
+            guard !inVoice else { return false }
+            anchor.quietFrom = cursor
+        }
+        let quietFrom = anchor.quietFrom ?? cursor
+        return endpoint || voiceOnsetAt > quietFrom || cursor - quietFrom >= Self.anchorSettleSamples
+    }
+
     /// Voice activity detection: energy against an adaptive noise floor, with
     /// hysteresis (separate onset and offset thresholds, plus a hangover) so a word's
     /// quiet ending is not cut off and room noise does not flicker in and out.
@@ -277,6 +348,7 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
         }
         let now = CFAbsoluteTimeGetCurrent()
         if rms > max(noiseFloor * Self.onsetFactor, 0.006) {
+            if !inVoice { voiceOnsetAt = cursor }
             inVoice = true
             belowOffsetSince = 0
         } else if inVoice, rms < noiseFloor * Self.offsetFactor {

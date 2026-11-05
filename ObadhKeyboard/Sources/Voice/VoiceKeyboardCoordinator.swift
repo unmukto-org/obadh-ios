@@ -80,6 +80,7 @@ final class VoiceKeyboardCoordinator {
             }
         }
         restorePending()
+        log.notice("OBADH-VOICE return: pending=\(self.reconciler.isActive, privacy: .public) idMatch=\(self.reconciler.documentIdentifier == nil || self.reconciler.documentIdentifier == self.host?.voiceDocumentIdentifier, privacy: .public)")
         guard reconciler.isActive else { return }
         // Back from the voice screen: the text is usually final already; if the user
         // left mid-dictation it arrives within a moment.
@@ -137,6 +138,7 @@ final class VoiceKeyboardCoordinator {
         guard isPresented, Self.presented === self else { return }
         restorePending()
         guard reconciler.isActive else { return }
+        log.notice("OBADH-VOICE skip: host input changed before delivery")
         clearPending()
         showProblem("ভয়েস লেখা অবাধ অ্যাপে আছে। সেখান থেকে কপি করুন।")
     }
@@ -155,19 +157,26 @@ final class VoiceKeyboardCoordinator {
         restorePending()
         guard reconciler.isActive, let host else { return }
         guard host.voiceInputAllowed,
-              reconciler.documentIdentifier == nil || reconciler.documentIdentifier == host.voiceDocumentIdentifier else {
+              reconciler.isSameDestination(documentIdentifier: host.voiceDocumentIdentifier,
+                                           contextBefore: host.voiceDocument.contextBeforeInput) else {
+            log.notice("OBADH-VOICE skip: allowed=\(host.voiceInputAllowed, privacy: .public) not the field the dictation began in")
             clearPending()
             showProblem("ভয়েস লেখা অবাধ অ্যাপে আছে। সেখান থেকে কপি করুন।")
             return
         }
         guard
-              let snapshot = readSnapshot(), snapshot.dictationID == reconciler.dictationID else { return }
+              let snapshot = readSnapshot(), snapshot.dictationID == reconciler.dictationID else {
+            log.notice("OBADH-VOICE wait: no snapshot for this dictation yet")
+            return
+        }
         if let failure = snapshot.failure {
+            log.notice("OBADH-VOICE skip: dictation failed")
             showProblem(Self.message(for: failure))
             clearPending()
             return
         }
         guard snapshot.transcript.isFinal else {
+            log.notice("OBADH-VOICE wait: transcript not final, phase=\(String(describing: snapshot.phase), privacy: .public)")
             // Cancel publishes an idle, empty tombstone for this exact trip.
             if snapshot.phase == .idle { clearPending() }
             return
@@ -178,6 +187,10 @@ final class VoiceKeyboardCoordinator {
         // Consume before proxy callbacks can reenter or a successor can restore it.
         // The app retains its copy until acknowledgement (including if we crash).
         persistence.removeObject(forKey: Self.persistedKey)
+        if reconciler.documentIdentifier != host.voiceDocumentIdentifier {
+            log.notice("OBADH-VOICE same field under a new document identifier")
+            reconciler.rebind(documentIdentifier: host.voiceDocumentIdentifier)
+        }
         if let step = reconciler.step(for: snapshot) {
             let applied = host.voicePerformTextUpdate(in: reconciler.documentIdentifier) {
                 if VoiceDraftWriter().apply(step, in: host.voiceDocument) == .stale {
@@ -188,6 +201,7 @@ final class VoiceKeyboardCoordinator {
                 }
             }
             guard applied else {
+                log.notice("OBADH-VOICE skip: text update not applied")
                 clearPending()
                 showProblem("ভয়েস লেখা অবাধ অ্যাপে আছে। সেখান থেকে কপি করুন।")
                 return

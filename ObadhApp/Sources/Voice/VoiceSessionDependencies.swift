@@ -19,6 +19,8 @@ protocol VoiceRecognizing: AnyObject, Sendable {
     var onFinished: (@Sendable (String) -> Void)? { get set }
     var onVoiceActivity: (@Sendable () -> Void)? { get set }
     var onFailure: (@Sendable (String, VoiceSessionFailure) -> Void)? { get set }
+    var onMarkAnchored: (@Sendable (String, Int, Int) -> Void)? { get set }
+    func anchorMark(id: Int)
     func load(streaming: VoiceRecognitionPipeline.StreamingConfiguration)
     func begin(dictationID: String)
     func append(_ samples: UnsafeBufferPointer<Float>)
