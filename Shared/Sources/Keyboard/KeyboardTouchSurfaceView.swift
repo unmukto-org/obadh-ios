@@ -105,6 +105,28 @@ class KeyboardTouchSurfaceView: UIView {
     /// Lets the surface be full-bleed (uniform, no rectangle) while only owning
     /// the key area.
     var keyAreaTop: CGFloat = 0
+    /// Native fast-typing buffer (UIKeyboardLayoutStar hitBuffer): for 0.2 s after
+    /// a touch-down, touches up to this far above the keys still count as key
+    /// touches, fading to nothing at 0.35 s. A quick top-row tap that lands a
+    /// little high then types its key instead of accepting a suggestion. Native
+    /// uses 0.6 x the bar height.
+    var fastTypingBuffer: CGFloat = 0
+    private var lastTouchDownTimestamp: TimeInterval?
+
+    /// The top of the key area for a touch at `timestamp`.
+    func effectiveKeyAreaTop(at timestamp: TimeInterval?) -> CGFloat {
+        guard fastTypingBuffer > 0, let timestamp, let lastTouchDownTimestamp else { return keyAreaTop }
+        let elapsed = timestamp - lastTouchDownTimestamp
+        let factor: CGFloat
+        if elapsed < 0 || elapsed >= 0.35 {
+            factor = 0
+        } else if elapsed < 0.2 {
+            factor = 1
+        } else {
+            factor = CGFloat((0.35 - elapsed) / 0.15)
+        }
+        return keyAreaTop - fastTypingBuffer * factor
+    }
 
     private weak var activeTouch: UITouch?
 
@@ -135,6 +157,9 @@ class KeyboardTouchSurfaceView: UIView {
             if lhs.timestamp != rhs.timestamp { return lhs.timestamp < rhs.timestamp }
             let a = lhs.location(in: self), b = rhs.location(in: self)
             return a.x != b.x ? a.x < b.x : a.y < b.y
+        }
+        if let latest = ordered.last?.timestamp {
+            lastTouchDownTimestamp = max(lastTouchDownTimestamp ?? latest, latest)
         }
         for touch in ordered where !contacts.contains(where: { $0.touch === touch }) {
             // Native processes each landing finger in turn, so a finger also
@@ -331,14 +356,14 @@ class KeyboardTouchSurfaceView: UIView {
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01, !keyRows.isEmpty else {
             return false
         }
-        return point.y >= keyAreaTop && bounds.contains(point)
+        return point.y >= effectiveKeyAreaTop(at: event?.timestamp) && bounds.contains(point)
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01, !keyRows.isEmpty else {
             return nil
         }
-        return (point.y >= keyAreaTop && bounds.contains(point)) ? self : nil
+        return (point.y >= effectiveKeyAreaTop(at: event?.timestamp) && bounds.contains(point)) ? self : nil
     }
 
     private func configure() {

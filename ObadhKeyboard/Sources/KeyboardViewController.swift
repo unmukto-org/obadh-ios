@@ -2892,6 +2892,10 @@ class KeyboardViewController: UIInputViewController {
         keyboardTouchSurface.keyRows = rows
         // The full-bleed surface must not eat suggestion-bar taps.
         keyboardTouchSurface.keyAreaTop = suggestionBar.frame.maxY
+        // Native accepts fast-typing touches up to 0.6 x the bar height above
+        // the keys for a moment after each touch-down (UIKeyboardLayoutStar
+        // hitBuffer), so a hurried top-row tap does not pick a suggestion.
+        keyboardTouchSurface.fastTypingBuffer = suggestionBar.isHidden ? 0 : suggestionBar.bounds.height * 0.6
         // Flick-down is an iPad affordance only, and only where a secondary is
         // actually drawn — see `showsSecondaryLabel`. A third of the key height
         // is far enough to be deliberate and short enough to stay on the key.

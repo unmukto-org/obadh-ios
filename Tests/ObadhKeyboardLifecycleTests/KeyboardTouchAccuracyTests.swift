@@ -394,6 +394,22 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         XCTAssertEqual(recorder.keys, [.space, .character("a")])
     }
 
+    // MARK: - Native fast-typing buffer
+
+    func testAHurriedTapJustAboveTheKeysCountsAsAKeyOnlyRightAfterTyping() {
+        let view = surface(Recorder())
+        view.keyAreaTop = 40
+        view.fastTypingBuffer = 24
+        // Before any typing, the area above the keys belongs to the bar.
+        XCTAssertEqual(view.effectiveKeyAreaTop(at: 10), 40)
+        let a = Finger(x: 25, time: 10)
+        view.touchesBegan([a], with: nil)
+        view.touchesEnded([a], with: nil)
+        XCTAssertEqual(view.effectiveKeyAreaTop(at: 10.1), 16, "Full buffer within 0.2 s")
+        XCTAssertEqual(view.effectiveKeyAreaTop(at: 10.275), 28, accuracy: 0.001, "Fading between 0.2 and 0.35 s")
+        XCTAssertEqual(view.effectiveKeyAreaTop(at: 10.4), 40, "Gone after 0.35 s")
+    }
+
     // MARK: - Native drag thresholds
 
     func testAFingertipRollAcrossABoundaryKeepsTheKeyItLandedOn() {
