@@ -1,0 +1,635 @@
+{
+ "version": 1,
+ "source": "Generated from Obadh's own rule tables with the engine as oracle (obadh_engine 0.9.5 core); options and signals only",
+ "keys": {
+  "m": [
+   {
+    "char": "ং",
+    "signals": [
+     "M"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ম",
+    "signals": [
+     "m"
+    ],
+    "dependent": false
+   }
+  ],
+  "n": [
+   {
+    "char": "ং",
+    "signals": [
+     "ng"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঙ",
+    "signals": [
+     "Ng"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঞ",
+    "signals": [
+     "NG"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ণ",
+    "signals": [
+     "N"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ন",
+    "signals": [
+     "n"
+    ],
+    "dependent": false
+   }
+  ],
+  "g": [
+   {
+    "char": "জ্ঞ",
+    "signals": [
+     "gg"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "গ",
+    "signals": [
+     "g"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঘ",
+    "signals": [
+     "gh",
+     "Gh",
+     "GH"
+    ],
+    "dependent": false
+   }
+  ],
+  "j": [
+   {
+    "char": "জ্ঞ",
+    "signals": [
+     "jn"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "জ",
+    "signals": [
+     "j",
+     "J"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঝ",
+    "signals": [
+     "jh",
+     "Jh",
+     "JH"
+    ],
+    "dependent": false
+   }
+  ],
+  "k": [
+   {
+    "char": "ক্ষ",
+    "signals": [
+     "ksh",
+     "kkh"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ক",
+    "signals": [
+     "k"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "খ",
+    "signals": [
+     "kh",
+     "Kh",
+     "KH"
+    ],
+    "dependent": false
+   }
+  ],
+  "x": [
+   {
+    "char": "ক্স",
+    "signals": [
+     "x"
+    ],
+    "dependent": false
+   }
+  ],
+  "q": [
+   {
+    "char": "ক",
+    "signals": [
+     "q"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঁ",
+    "signals": [
+     "qq"
+    ],
+    "dependent": false
+   }
+  ],
+  "^": [
+   {
+    "char": "ঁ",
+    "signals": [
+     "^"
+    ],
+    "dependent": false
+   }
+  ],
+  ":": [
+   {
+    "char": "ঃ",
+    "signals": [
+     ":"
+    ],
+    "dependent": false
+   }
+  ],
+  ",": [
+   {
+    "char": "্",
+    "signals": [
+     ",,"
+    ],
+    "dependent": true
+   }
+  ],
+  "t": [
+   {
+    "char": "ৎ",
+    "signals": [
+     "t``"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ট",
+    "signals": [
+     "T"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঠ",
+    "signals": [
+     "Th",
+     "TH"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ত",
+    "signals": [
+     "t"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "থ",
+    "signals": [
+     "th"
+    ],
+    "dependent": false
+   }
+  ],
+  "y": [
+   {
+    "char": "্য",
+    "signals": [
+     "y",
+     ",,z"
+    ],
+    "dependent": true
+   },
+   {
+    "char": "য়",
+    "signals": [
+     "y",
+     "Y"
+    ],
+    "dependent": false
+   }
+  ],
+  "w": [
+   {
+    "char": "্ব",
+    "signals": [
+     "w",
+     ",,b"
+    ],
+    "dependent": true
+   },
+   {
+    "char": "ওয়",
+    "signals": [
+     "w"
+    ],
+    "dependent": false
+   }
+  ],
+  "r": [
+   {
+    "char": "র্",
+    "signals": [
+     "rr"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "র‍্য",
+    "signals": [
+     "rY"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "র",
+    "signals": [
+     "r"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ড়",
+    "signals": [
+     "R"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঢ়",
+    "signals": [
+     "Rh"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঋ",
+    "signals": [
+     "rri"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ৃ",
+    "signals": [
+     "rri"
+    ],
+    "dependent": true
+   }
+  ],
+  "c": [
+   {
+    "char": "চ",
+    "signals": [
+     "c"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ছ",
+    "signals": [
+     "ch",
+     "chh",
+     "C",
+     "Ch",
+     "Chh",
+     "CH",
+     "CHH"
+    ],
+    "dependent": false
+   }
+  ],
+  "d": [
+   {
+    "char": "ড",
+    "signals": [
+     "D"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঢ",
+    "signals": [
+     "Dh",
+     "DH"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "দ",
+    "signals": [
+     "d"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ধ",
+    "signals": [
+     "dh"
+    ],
+    "dependent": false
+   }
+  ],
+  "p": [
+   {
+    "char": "প",
+    "signals": [
+     "p"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ফ",
+    "signals": [
+     "ph",
+     "Ph",
+     "PH"
+    ],
+    "dependent": false
+   }
+  ],
+  "f": [
+   {
+    "char": "ফ",
+    "signals": [
+     "f"
+    ],
+    "dependent": false
+   }
+  ],
+  "b": [
+   {
+    "char": "ব",
+    "signals": [
+     "b"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ভ",
+    "signals": [
+     "bh",
+     "Bh",
+     "BH"
+    ],
+    "dependent": false
+   }
+  ],
+  "v": [
+   {
+    "char": "ভ",
+    "signals": [
+     "v"
+    ],
+    "dependent": false
+   }
+  ],
+  "z": [
+   {
+    "char": "য",
+    "signals": [
+     "z"
+    ],
+    "dependent": false
+   }
+  ],
+  "l": [
+   {
+    "char": "ল",
+    "signals": [
+     "l"
+    ],
+    "dependent": false
+   }
+  ],
+  "s": [
+   {
+    "char": "শ",
+    "signals": [
+     "sh",
+     "S"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ষ",
+    "signals": [
+     "Sh",
+     "SH"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "স",
+    "signals": [
+     "s"
+    ],
+    "dependent": false
+   }
+  ],
+  "h": [
+   {
+    "char": "হ",
+    "signals": [
+     "h"
+    ],
+    "dependent": false
+   }
+  ],
+  "o": [
+   {
+    "char": "অ",
+    "signals": [
+     "o"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ঐ",
+    "signals": [
+     "OI"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ৈ",
+    "signals": [
+     "OI"
+    ],
+    "dependent": true
+   },
+   {
+    "char": "ও",
+    "signals": [
+     "O"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ো",
+    "signals": [
+     "O"
+    ],
+    "dependent": true
+   },
+   {
+    "char": "ঔ",
+    "signals": [
+     "OU"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ৌ",
+    "signals": [
+     "OU"
+    ],
+    "dependent": true
+   }
+  ],
+  "a": [
+   {
+    "char": "আ",
+    "signals": [
+     "a",
+     "A"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "া",
+    "signals": [
+     "a",
+     "A"
+    ],
+    "dependent": true
+   },
+   {
+    "char": "অ্যা",
+    "signals": [
+     "aY",
+     "AY"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "্যা",
+    "signals": [
+     "aY",
+     "AY",
+     ",,za"
+    ],
+    "dependent": true
+   }
+  ],
+  "i": [
+   {
+    "char": "ই",
+    "signals": [
+     "i"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ি",
+    "signals": [
+     "i"
+    ],
+    "dependent": true
+   },
+   {
+    "char": "ঈ",
+    "signals": [
+     "I"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ী",
+    "signals": [
+     "I"
+    ],
+    "dependent": true
+   }
+  ],
+  "u": [
+   {
+    "char": "উ",
+    "signals": [
+     "u"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ু",
+    "signals": [
+     "u"
+    ],
+    "dependent": true
+   },
+   {
+    "char": "ঊ",
+    "signals": [
+     "U"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ূ",
+    "signals": [
+     "U"
+    ],
+    "dependent": true
+   }
+  ],
+  "e": [
+   {
+    "char": "এ",
+    "signals": [
+     "e",
+     "E"
+    ],
+    "dependent": false
+   },
+   {
+    "char": "ে",
+    "signals": [
+     "e",
+     "E"
+    ],
+    "dependent": true
+   }
+  ]
+ }
+}

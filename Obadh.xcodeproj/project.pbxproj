@@ -52,6 +52,7 @@
 		279B9B151BBF9959862DAE01 /* ThemePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = C374CCFA26F04010AE6FF258 /* ThemePreview.swift */; };
 		27DCAD14BD0E9ECEDD53FE5D /* VoicePhraseArbiter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0DC7B9415143828336D824D /* VoicePhraseArbiter.swift */; };
 		27E17BC7CD3C83289FF7293A /* ObadhIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A511810E19849BD6B9BE166E /* ObadhIdentity.swift */; };
+		28597B374901D4808AE27ACD /* LongPressOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859537E5D1A8A467521D4110 /* LongPressOptions.swift */; };
 		29EFD401BBD8D4D554504091 /* KeyboardKeyPreviewCallout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85E848AE01B636BE2F743371 /* KeyboardKeyPreviewCallout.swift */; };
 		2A00711A40148437E3B9C247 /* EmojiGridMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 413422FB16F61F3C4CEE3424 /* EmojiGridMetrics.swift */; };
 		2A349223A6F87CA10A88D189 /* ObadhBridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A140FAB27D1F3192798424FA /* ObadhBridge.xcframework */; };
@@ -218,6 +219,7 @@
 		AF5C07DA637C7FFF9E24DD28 /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1E50431B09FA409A06E116 /* PrivacyView.swift */; };
 		AFBE28DCA5BEE23E22F67060 /* KeyboardKeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61724397185A8DA236054BCD /* KeyboardKeyButton.swift */; };
 		B04A5723A73B265F25E9AD90 /* KeyboardPresentationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0673DAFA943618DBEB8473 /* KeyboardPresentationUITests.swift */; };
+		B1B067233DE42990B242ADD5 /* LongPressOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859537E5D1A8A467521D4110 /* LongPressOptions.swift */; };
 		B354C5E4789BD502A4CB7733 /* KeyboardClickSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F687023BF5DFB6BC66B69E7 /* KeyboardClickSound.swift */; };
 		B418D1F63C863DA414DFFFF1 /* EmojiPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F17B39BFA64FEDB13A98224 /* EmojiPanelView.swift */; };
 		B530D9B4CB91EF4690A6CBDD /* KeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22CFF9E5FDDBFC923C946FF4 /* KeyboardLayout.swift */; };
@@ -248,6 +250,7 @@
 		C7996BB582989EF4E5F970CA /* VoicePipelineReliabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C91563884E109E0F949BF89 /* VoicePipelineReliabilityTests.swift */; };
 		C81FA0BE1D4BB10FA5B42FBA /* ObadhBridgeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27E6F87259C943124981B64B /* ObadhBridgeClient.swift */; };
 		C86D36C84F4DA755CBF08F1E /* EmoticonRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 847C634A2A6F8307FF01AEDD /* EmoticonRules.swift */; };
+		C951243A80BCAE0CE6B20BB5 /* LongPressOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859537E5D1A8A467521D4110 /* LongPressOptions.swift */; };
 		C952C82B709CF91A8D09941E /* MemoryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9190B22D2BF999398F6F6597 /* MemoryProbe.swift */; };
 		CA2CC44F410B4B5AA86BBD7E /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78C9F77251F3803865E9E7A5 /* KeyboardViewController.swift */; };
 		CC855833F14F542E48ECFB0A /* KeyboardAppearanceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 818C996838ADA2B67BE3BA31 /* KeyboardAppearanceUITests.swift */; };
@@ -297,6 +300,7 @@
 		EFCA43011A9CCDF6E2677957 /* PersonalAutosuggestStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DD0D70EB7425ABE2D8E949A /* PersonalAutosuggestStore.swift */; };
 		F0DC104698DCC75ED181ED27 /* AutoInsertGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A8EBB58A044767CE0E43CF8 /* AutoInsertGate.swift */; };
 		F2C0D034E6CA90C096936B2D /* KeyboardFieldPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190D17F6799707B64EE60CE6 /* KeyboardFieldPolicy.swift */; };
+		F2ECD30B620DBEA77D49219A /* LongPressOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859537E5D1A8A467521D4110 /* LongPressOptions.swift */; };
 		F3B4AFC45E75A449D6908145 /* VoiceSessionProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 908489CAD992A57FB442C9D5 /* VoiceSessionProtocol.swift */; };
 		F48717A0D0905C31EF08E755 /* VoiceAudioRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A051D334F966296FB7C3668 /* VoiceAudioRing.swift */; };
 		F4BB4142503FBA7B4715B1E7 /* CursorWordDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4540941392FAC03316773EE5 /* CursorWordDetector.swift */; };
@@ -310,6 +314,7 @@
 		FC096C9BCC5AC63BB29CAA72 /* SetupWalkthrough.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D96907C8D5CDAF8E2CAAE32 /* SetupWalkthrough.swift */; };
 		FC446A8E30C3DB65CCAA9BCC /* VoiceModelLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 367724CCB4F768177D98D505 /* VoiceModelLibrary.swift */; };
 		FC795F649BAD1AD0CCD4496A /* KeyboardTestViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6E31FCBD5AF7A602623C33 /* KeyboardTestViewController.swift */; };
+		FCB2F5D344F74C598A3D804C /* LongPressOptionsIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C621D3D5A186437B84F4BC26 /* LongPressOptionsIntegrationTests.swift */; };
 		FCE154A59AE45B8E1F42F77C /* VoicePunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B8F8332C53D2E7366ADE7D /* VoicePunctuation.swift */; };
 		FE12A7039253018807417ECE /* KeyboardSizingLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A54E6808E9AB6949BF32A08 /* KeyboardSizingLog.swift */; };
 		FE2B5AEABCDE89B321640685 /* EmoticonRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 847C634A2A6F8307FF01AEDD /* EmoticonRules.swift */; };
@@ -464,6 +469,7 @@
 		823506CDCE3CC47B4525E0AC /* KeyboardComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardComposer.swift; sourceTree = "<group>"; };
 		847C634A2A6F8307FF01AEDD /* EmoticonRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmoticonRules.swift; sourceTree = "<group>"; };
 		84EC7B58627A9182C9E41655 /* VoiceModelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModelCatalog.swift; sourceTree = "<group>"; };
+		859537E5D1A8A467521D4110 /* LongPressOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongPressOptions.swift; sourceTree = "<group>"; };
 		85E848AE01B636BE2F743371 /* KeyboardKeyPreviewCallout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardKeyPreviewCallout.swift; sourceTree = "<group>"; };
 		86492A9D653BD7ADC7768E20 /* KeyboardFeedbackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardFeedbackController.swift; sourceTree = "<group>"; };
 		8D1E50431B09FA409A06E116 /* PrivacyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyView.swift; sourceTree = "<group>"; };
@@ -501,6 +507,7 @@
 		C374CCFA26F04010AE6FF258 /* ThemePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemePreview.swift; sourceTree = "<group>"; };
 		C3D7A56F1118C735EAD938B1 /* VoiceStripIndicatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceStripIndicatorView.swift; sourceTree = "<group>"; };
 		C5776134AFF34A8CF7FDB7D8 /* VoicePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePreferences.swift; sourceTree = "<group>"; };
+		C621D3D5A186437B84F4BC26 /* LongPressOptionsIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongPressOptionsIntegrationTests.swift; sourceTree = "<group>"; };
 		C981F478F4742648FD165C0F /* ThemePhotoProcessingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemePhotoProcessingTests.swift; sourceTree = "<group>"; };
 		CA25B6E6AA69340048CEEE76 /* KeyboardControllerReleaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardControllerReleaseTests.swift; sourceTree = "<group>"; };
 		CE02F649AF24D3536F0F37C8 /* VoiceGlowSwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGlowSwiftUI.swift; sourceTree = "<group>"; };
@@ -698,6 +705,7 @@
 				4540941392FAC03316773EE5 /* CursorWordDetector.swift */,
 				847C634A2A6F8307FF01AEDD /* EmoticonRules.swift */,
 				823506CDCE3CC47B4525E0AC /* KeyboardComposer.swift */,
+				859537E5D1A8A467521D4110 /* LongPressOptions.swift */,
 				27E6F87259C943124981B64B /* ObadhBridgeClient.swift */,
 				3DD0D70EB7425ABE2D8E949A /* PersonalAutosuggestStore.swift */,
 				A08118AF11C65C61B57AA1DA /* SmartPunctuation.swift */,
@@ -855,6 +863,7 @@
 			children = (
 				9A52704B5167E0CA0199DD32 /* EngineContentionTests.swift */,
 				A89772E8E7EF78DA65F08EB0 /* LexiconKeepTests.swift */,
+				C621D3D5A186437B84F4BC26 /* LongPressOptionsIntegrationTests.swift */,
 				A59039DE8C56C0B58461FC9C /* ObadhEngineIntegrationTests.swift */,
 			);
 			name = ObadhEngineTests;
@@ -1281,6 +1290,7 @@
 				F59A2A75D634654654869983 /* KeyboardTouchSurfaceView.swift in Sources */,
 				D0B942AFF8DFB89E48D5B957 /* KeystrokeProfile.swift in Sources */,
 				364FBFDECA6E02BFCEE0C8D7 /* LearnedWordStore.swift in Sources */,
+				F2ECD30B620DBEA77D49219A /* LongPressOptions.swift in Sources */,
 				14EAD11E2FA823FCDA209C17 /* ObadhBridgeClient.swift in Sources */,
 				689DCAC5388528CFA0DCC69D /* ObadhIdentity.swift in Sources */,
 				EFCA43011A9CCDF6E2677957 /* PersonalAutosuggestStore.swift in Sources */,
@@ -1344,6 +1354,7 @@
 				CA2CC44F410B4B5AA86BBD7E /* KeyboardViewController.swift in Sources */,
 				82B24D2169B92E97FB63BF21 /* KeystrokeProfile.swift in Sources */,
 				4E738FFD5303B413000562DA /* LearnedWordStore.swift in Sources */,
+				28597B374901D4808AE27ACD /* LongPressOptions.swift in Sources */,
 				AAA19CC7E06E98EF4778D5CF /* MemoryProbe.swift in Sources */,
 				D860BD2B5831772819AA47F3 /* ObadhBridgeClient.swift in Sources */,
 				27E17BC7CD3C83289FF7293A /* ObadhIdentity.swift in Sources */,
@@ -1389,6 +1400,8 @@
 				C86D36C84F4DA755CBF08F1E /* EmoticonRules.swift in Sources */,
 				D9898295627BD68B1CEE24AD /* EngineContentionTests.swift in Sources */,
 				4F65984C21604C7C16DB0884 /* LexiconKeepTests.swift in Sources */,
+				C951243A80BCAE0CE6B20BB5 /* LongPressOptions.swift in Sources */,
+				FCB2F5D344F74C598A3D804C /* LongPressOptionsIntegrationTests.swift in Sources */,
 				C81FA0BE1D4BB10FA5B42FBA /* ObadhBridgeClient.swift in Sources */,
 				1211B381465DA94D85B78236 /* ObadhEngineIntegrationTests.swift in Sources */,
 			);
@@ -1468,6 +1481,7 @@
 				941817F68AB83BC7F7D3916A /* KeyboardViewController.swift in Sources */,
 				DB93D0B37B7F02015A566993 /* KeystrokeProfile.swift in Sources */,
 				481C5D5182D365577AD02F4B /* LearnedWordStore.swift in Sources */,
+				B1B067233DE42990B242ADD5 /* LongPressOptions.swift in Sources */,
 				C952C82B709CF91A8D09941E /* MemoryProbe.swift in Sources */,
 				7E1F901129F899DD5156868E /* ObadhBridgeClient.swift in Sources */,
 				D2E89C69F2E938738E19D8B9 /* ObadhIdentity.swift in Sources */,
