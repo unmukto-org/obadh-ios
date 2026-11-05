@@ -7,14 +7,15 @@ import XCTest
 final class KeyboardTouchAccuracyTests: XCTestCase {
     private final class Finger: UITouch {
         var point: CGPoint
-        let beganAt: TimeInterval
+        /// The event time; advance it to model how fast a finger moves.
+        var time: TimeInterval
         init(x: CGFloat, time: TimeInterval) {
             point = CGPoint(x: x, y: 25)
-            beganAt = time
+            self.time = time
             super.init()
         }
         override func location(in view: UIView?) -> CGPoint { point }
-        override var timestamp: TimeInterval { beganAt }
+        override var timestamp: TimeInterval { time }
     }
 
     private final class Recorder: KeyboardTouchSurfaceViewDelegate {
@@ -103,14 +104,74 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         view.touchesBegan([drag], with: nil)
         try await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(recorder.cursorDragBeginnings, 1)
+        // Slow movement (seconds apart), so acceleration stays negligible.
         drag.point.x = 100
+        drag.time += 1
         view.touchesMoved([drag], with: nil)
         drag.point.x = 175 // Continue tracking beyond the key and surface.
+        drag.time += 1
         view.touchesMoved([drag], with: nil)
         view.touchesEnded([drag], with: nil)
         XCTAssertEqual(recorder.keys, [.space])
-        XCTAssertEqual(recorder.cursorTranslations.map(\.x), [50, 75])
+        let moves = recorder.cursorTranslations.map(\.x)
+        XCTAssertEqual(moves.count, 2)
+        XCTAssertEqual(moves.first ?? 0, 50, accuracy: 1)
+        XCTAssertEqual(moves.last ?? 0, 75, accuracy: 1.5)
         XCTAssertEqual(recorder.cursorDragEndings, 1)
+    }
+
+    func testAQuickSweepAcceleratesTheCursorButASlowDragDoesNot() async throws {
+        let recorder = Recorder()
+        let view = surface(recorder)
+        view.keyRows = [[.init(key: .space, visualFrame: CGRect(x: 0, y: 0, width: 150, height: 50))]]
+        view.cursorDragHoldDuration = 0.02
+        let finger = Finger(x: 100, time: 5)
+        view.touchesBegan([finger], with: nil)
+        try await Task.sleep(for: .milliseconds(60))
+        finger.point.x = 90
+        finger.time += 1.0 / 120 // 10 pt in one frame: a sweep.
+        view.touchesMoved([finger], with: nil)
+        finger.point.x = 80
+        finger.time += 1 // 10 pt over a second: a slow drag.
+        view.touchesMoved([finger], with: nil)
+        view.touchesEnded([finger], with: nil)
+        let moves = recorder.cursorTranslations.map(\.x)
+        XCTAssertEqual(moves.count, 2)
+        XCTAssertLessThan(moves[0], -20, "Native g(10) is about 1.2, so a 10 pt sweep moves over twice as far")
+        XCTAssertEqual(moves[1], -10, accuracy: 0.1)
+    }
+
+    func testMovingBeforeTheHoldEndsKeepsItATapNotACursorDrag() async throws {
+        let recorder = Recorder()
+        let view = surface(recorder)
+        view.keyRows = [[.init(key: .space, visualFrame: CGRect(x: 0, y: 0, width: 150, height: 50))]]
+        view.cursorDragHoldDuration = 0.03
+        let finger = Finger(x: 50, time: 1)
+        view.touchesBegan([finger], with: nil)
+        finger.point.x = 70 // 20 pt: past native's 16 pt tolerance.
+        view.touchesMoved([finger], with: nil)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(recorder.cursorDragBeginnings, 0)
+        view.touchesEnded([finger], with: nil)
+        XCTAssertEqual(recorder.keys, [.space])
+    }
+
+    func testAHoldRightAfterTypingWaitsLongerForCursorMode() async throws {
+        let recorder = Recorder()
+        let view = surface(recorder)
+        view.keyRows = [[.init(key: .space, visualFrame: CGRect(x: 0, y: 0, width: 150, height: 50))]]
+        view.cursorDragHoldDuration = 0.05
+        view.cursorDragRecentTypingExtension = 0.2
+        let tap = Finger(x: 50, time: 10)
+        view.touchesBegan([tap], with: nil)
+        view.touchesEnded([tap], with: nil)
+        let hold = Finger(x: 50, time: 10.02) // Within 0.05 s of the last lift.
+        view.touchesBegan([hold], with: nil)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(recorder.cursorDragBeginnings, 0, "Still inside the extension")
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(recorder.cursorDragBeginnings, 1)
+        view.cancelTracking()
     }
 
     func testCancelledSpaceHoldCannotStartCursorDrag() async throws {
@@ -141,9 +202,11 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         view.touchesBegan([later], with: nil)
         view.touchesEnded([later], with: nil)
         space.point.x = 60
+        space.time += 1
         view.touchesEnded([space], with: nil)
 
-        XCTAssertEqual(recorder.cursorTranslations.map(\.x), [20])
+        XCTAssertEqual(recorder.cursorTranslations.count, 1)
+        XCTAssertEqual(recorder.cursorTranslations.first?.x ?? 0, 20, accuracy: 0.1)
         XCTAssertEqual(recorder.cursorDragEndings, 1)
         XCTAssertTrue(recorder.keys.isEmpty)
     }

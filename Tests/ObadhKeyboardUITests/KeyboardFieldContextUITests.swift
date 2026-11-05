@@ -45,6 +45,9 @@ final class KeyboardFieldContextUITests: XCTestCase {
         key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
+    /// Points per second for cursor drags that should not accelerate.
+    private static let slowDrag = XCUIGestureVelocity(30)
+
     private func capture(_ name: String, _ app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -91,7 +94,9 @@ final class KeyboardFieldContextUITests: XCTestCase {
         XCTAssertTrue(space.waitForExistence(timeout: 5), app.debugDescription)
         let start = space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let end = start.withOffset(CGVector(dx: -30, dy: 0))
-        start.press(forDuration: 0.6, thenDragTo: end)
+        // Slowly, so native cursor acceleration stays negligible and each 10 pt
+        // is one character.
+        start.press(forDuration: 0.6, thenDragTo: end, withVelocity: Self.slowDrag, thenHoldForDuration: 0.1)
 
         XCTAssertEqual(email.value as? String, "abcd", "A cursor drag must not insert a space")
         press("x", app)
@@ -116,7 +121,8 @@ final class KeyboardFieldContextUITests: XCTestCase {
             let space = app.buttons["Space"].firstMatch
             XCTAssertTrue(space.waitForExistence(timeout: 5), app.debugDescription)
             let start = space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.6, thenDragTo: start.withOffset(CGVector(dx: -20, dy: 0)))
+            start.press(forDuration: 0.6, thenDragTo: start.withOffset(CGVector(dx: -20, dy: 0)),
+                        withVelocity: Self.slowDrag, thenHoldForDuration: 0.1)
             XCTAssertEqual(field.value as? String, original)
             press("q", app)
             XCTAssertEqual(field.value as? String, expected)

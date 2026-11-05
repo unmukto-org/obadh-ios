@@ -553,6 +553,14 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertTrue(proxy.text.isEmpty)
     }
 
+    /// Drags in 1 pt steps. The controller maps points to characters linearly;
+    /// acceleration is applied by the touch surface, which these tests bypass.
+    private func slowDrag(_ controller: KeyboardViewController, _ surface: KeyboardTouchSurfaceView, by points: Int) {
+        for _ in 0..<abs(points) {
+            controller.keyboardTouchSurface(surface, didDragCursorBy: CGPoint(x: points < 0 ? -1 : 1, y: 0))
+        }
+    }
+
     func testSpacebarCursorDragMovesCaretWithoutTypingSpace() {
         let proxy = FieldDocumentProxy()
         proxy.keyboardType = .asciiCapable
@@ -564,7 +572,7 @@ final class KeyboardFieldContextTests: XCTestCase {
         controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
         controller.keyboardTouchSurface(surface, didBegin: .space)
         controller.keyboardTouchSurfaceDidBeginCursorDrag(surface)
-        controller.keyboardTouchSurface(surface, didDragCursorBy: CGPoint(x: -25, y: 0))
+        slowDrag(controller, surface, by: -25)
         controller.keyboardTouchSurfaceDidEndCursorDrag(surface)
 
         XCTAssertEqual(proxy.cursor, 2)
@@ -584,8 +592,8 @@ final class KeyboardFieldContextTests: XCTestCase {
 
             controller.keyboardTouchSurface(surface, didBegin: .space)
             controller.keyboardTouchSurfaceDidBeginCursorDrag(surface)
-            controller.keyboardTouchSurface(surface, didDragCursorBy: CGPoint(x: -10, y: 0))
-            controller.keyboardTouchSurface(surface, didDragCursorBy: CGPoint(x: -10, y: 0))
+            slowDrag(controller, surface, by: -10)
+            slowDrag(controller, surface, by: -10)
             controller.keyboardTouchSurfaceDidEndCursorDrag(surface)
 
             XCTAssertEqual(proxy.adjustedOffsets, [-1, -cluster.utf16.count])
@@ -604,12 +612,12 @@ final class KeyboardFieldContextTests: XCTestCase {
         let surface = KeyboardTouchSurfaceView()
         controller.keyboardTouchSurface(surface, didBegin: .space)
         controller.keyboardTouchSurfaceDidBeginCursorDrag(surface)
-        controller.keyboardTouchSurface(surface, didDragCursorBy: CGPoint(x: -10, y: 0))
+        slowDrag(controller, surface, by: -10)
         controller.selectionWillChange(nil)
         controller.selectionDidChange(nil)
         controller.textWillChange(nil)
         controller.textDidChange(nil)
-        controller.keyboardTouchSurface(surface, didDragCursorBy: CGPoint(x: -10, y: 0))
+        slowDrag(controller, surface, by: -10)
         controller.keyboardTouchSurfaceDidEndCursorDrag(surface)
         XCTAssertEqual(proxy.cursor, 2)
         XCTAssertEqual(proxy.adjustedOffsets, [-1, -1])

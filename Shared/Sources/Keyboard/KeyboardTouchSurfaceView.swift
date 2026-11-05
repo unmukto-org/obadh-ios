@@ -59,7 +59,13 @@ class KeyboardTouchSurfaceView: UIView {
     /// disables the gesture entirely, which is what iPhone uses — no iPhone key
     /// has a secondary, so a flick there would be a mystery keystroke.
     var flickThreshold: CGFloat = 0
-    var cursorDragHoldDuration: TimeInterval = 0.38
+    /// Native space-bar cursor (trackpad) entry, UIKitCore 26.5: a 0.375 s hold
+    /// with at most 16 pt of movement, extended by 0.4 s when a key was released
+    /// within the previous 0.375 s, so fast typing never drops into cursor mode.
+    var cursorDragHoldDuration: TimeInterval = 0.375
+    var cursorDragMovementTolerance: CGFloat = 16
+    var cursorDragRecentTypingExtension: TimeInterval = 0.4
+    private var lastTouchUpTimestamp: TimeInterval?
     /// Native long-press delay for a key's variants (UIKitCore touchLongPressTimer).
     var longPressDuration: TimeInterval = 0.375
     /// Native iPhone rollover: when a new finger lands, every earlier unfinished
@@ -90,6 +96,8 @@ class KeyboardTouchSurfaceView: UIView {
         /// passed (native `initialDragPoint`).
         var dragAnchor: CGPoint
         var dragged = false
+        /// When the touch last moved, for cursor acceleration.
+        var lastMoveTimestamp: TimeInterval
         var ended = false
         var announced = false
         var cursorDragActive = false
@@ -103,6 +111,7 @@ class KeyboardTouchSurfaceView: UIView {
             beganKey = region.key
             self.location = location
             dragAnchor = location
+            lastMoveTimestamp = touch.timestamp
             self.region = region
         }
     }
@@ -224,7 +233,8 @@ class KeyboardTouchSurfaceView: UIView {
                 delegate?.keyboardTouchSurface(self, didMoveLongPressTo: contact.location)
                 continue
             }
-            if contact.region?.key != .space { cancelCursorDragHold(contact) }
+            let travel = hypot(contact.location.x - contact.beganLocation.x, contact.location.y - contact.beganLocation.y)
+            if contact.region?.key != .space || travel > cursorDragMovementTolerance { cancelCursorDragHold(contact) }
             if contact.region?.key != contact.beganKey { cancelLongPressHold(contact) }
             reportFlick(contact)
             guard contact === contacts.first else { return }
@@ -247,6 +257,9 @@ class KeyboardTouchSurfaceView: UIView {
             for touch in touches { TypingTiming.shared.receiveEnd(ObjectIdentifier(touch), hardwareTime: touch.timestamp, cancelled: false, receiptTime: receipt) }
         }
         #endif
+        if let latest = touches.map(\.timestamp).max() {
+            lastTouchUpTimestamp = max(lastTouchUpTimestamp ?? latest, latest)
+        }
         for contact in contacts where !contact.ended && touches.contains(contact.touch) {
             let previousLocation = contact.location
             update(contact)
@@ -356,7 +369,9 @@ class KeyboardTouchSurfaceView: UIView {
             self.delegate?.keyboardTouchSurfaceDidBeginCursorDrag(self)
         }
         contact.cursorDragHold = hold
-        DispatchQueue.main.asyncAfter(deadline: .now() + cursorDragHoldDuration, execute: hold)
+        let typedJustBefore = lastTouchUpTimestamp.map { contact.touch.timestamp - $0 < cursorDragHoldDuration } ?? false
+        let delay = cursorDragHoldDuration + (typedJustBefore ? cursorDragRecentTypingExtension : 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: hold)
     }
 
     private func cancelCursorDragHold(_ contact: Contact) {
@@ -383,9 +398,13 @@ class KeyboardTouchSurfaceView: UIView {
         contact.longPressHold = nil
     }
 
+    /// Reports cursor movement with native acceleration applied horizontally.
     private func reportCursorDrag(_ contact: Contact, from previousLocation: CGPoint) {
+        let interval = contact.touch.timestamp - contact.lastMoveTimestamp
+        contact.lastMoveTimestamp = contact.touch.timestamp
+        let dx = contact.location.x - previousLocation.x
         let translation = CGPoint(
-            x: contact.location.x - previousLocation.x,
+            x: KeyboardCursorAcceleration.accelerated(dx, over: interval),
             y: contact.location.y - previousLocation.y
         )
         guard translation != .zero else { return }
