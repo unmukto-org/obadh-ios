@@ -119,6 +119,9 @@ class KeyboardViewController: UIInputViewController {
     /// When Shift was last tapped, for the native double-tap Caps Lock (a second
     /// tap within `shiftDoubleTapWindow`; UIKitCore `_shiftLockFirstTapTime`).
     private var lastShiftTapAt: CFTimeInterval?
+    /// Shift engages at touch-down, as native's does (downActionShift), so the
+    /// keycaps change the moment the finger lands; the lift then keeps it on.
+    private var shiftEngagedAtTouchDown = false
     private static let shiftDoubleTapWindow: CFTimeInterval = 0.3
 
     private var isPadIdiom: Bool {
@@ -1852,6 +1855,12 @@ class KeyboardViewController: UIInputViewController {
         } else {
             feedbackController.keyTouched(key)
         }
+        if key == .shift, !isEmojiSearchActive, !shifted, !capsLocked {
+            shifted = true
+            manualShiftOverride = true
+            shiftEngagedAtTouchDown = true
+            refreshKeyboard()
+        }
     }
 
     private func handleKeyRelease(_ key: KeyboardKey) {
@@ -1873,7 +1882,10 @@ class KeyboardViewController: UIInputViewController {
         }
         guard keyIsEnabled(key) else { return }
         // Only two Shift taps in a row make Caps Lock.
-        if key != .shift { lastShiftTapAt = nil }
+        if key != .shift {
+            lastShiftTapAt = nil
+            shiftEngagedAtTouchDown = false
+        }
         // Deferred so it also runs after the early returns below (an apostrophe
         // can start an emoticon and return early).
         let pageToLeave = pageReturnsToLetters(after: key)
@@ -1988,6 +2000,8 @@ class KeyboardViewController: UIInputViewController {
             backspaceRepeater.end()
         case .shift:
             let now = CACurrentMediaTime()
+            let engagedAtTouchDown = shiftEngagedAtTouchDown
+            shiftEngagedAtTouchDown = false
             if capsLocked {
                 // A tap releases Caps Lock.
                 capsLocked = false
@@ -2001,7 +2015,8 @@ class KeyboardViewController: UIInputViewController {
                 manualShiftOverride = true
                 self.lastShiftTapAt = nil
             } else {
-                shifted.toggle()
+                // Shift already came on at touch-down; a tap otherwise toggles.
+                shifted = engagedAtTouchDown ? true : !shifted
                 manualShiftOverride = shifted
                 lastShiftTapAt = now
             }
@@ -2910,6 +2925,13 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func cancelTouch() {
+        if activeTouchKey == .shift, shiftEngagedAtTouchDown {
+            // A cancelled Shift press leaves Shift as it was.
+            shiftEngagedAtTouchDown = false
+            shifted = false
+            manualShiftOverride = nil
+            refreshKeyboard()
+        }
         if let activeTouchKey {
             handleKeyRelease(activeTouchKey)
         }

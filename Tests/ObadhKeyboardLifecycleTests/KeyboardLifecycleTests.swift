@@ -195,6 +195,36 @@ final class KeyboardLifecycleTests: XCTestCase {
         XCTAssertFalse(try stored("shifted", in: controller, as: Bool.self))
     }
 
+    private func tapWithTouchDown(_ key: KeyboardKey, _ controller: KeyboardViewController) throws {
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        controller.keyboardTouchSurface(surface, didBegin: key)
+        controller.keyboardTouchSurface(surface, didEnd: key, flickedDown: false)
+    }
+
+    func testShiftComesOnAtTouchDownAndALiftKeepsIt() throws {
+        let controller = makeController()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        controller.keyboardTouchSurface(surface, didBegin: .shift)
+        XCTAssertTrue(try stored("shifted", in: controller, as: Bool.self), "Keycaps change as the finger lands")
+        controller.keyboardTouchSurface(surface, didEnd: .shift, flickedDown: false)
+        XCTAssertTrue(try stored("shifted", in: controller, as: Bool.self))
+        XCTAssertFalse(try stored("capsLocked", in: controller, as: Bool.self))
+        // A second quick tap still locks caps; a third releases everything.
+        try tapWithTouchDown(.shift, controller)
+        XCTAssertTrue(try stored("capsLocked", in: controller, as: Bool.self))
+        try tapWithTouchDown(.shift, controller)
+        XCTAssertFalse(try stored("capsLocked", in: controller, as: Bool.self))
+        XCTAssertFalse(try stored("shifted", in: controller, as: Bool.self))
+    }
+
+    func testACancelledShiftPressLeavesShiftOff() throws {
+        let controller = makeController()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        controller.keyboardTouchSurface(surface, didBegin: .shift)
+        controller.keyboardTouchSurfaceDidCancel(surface)
+        XCTAssertFalse(try stored("shifted", in: controller, as: Bool.self))
+    }
+
     func testSlowShiftTapsOnlyToggleShift() async throws {
         let controller = makeController()
         let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
