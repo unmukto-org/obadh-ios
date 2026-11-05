@@ -47,6 +47,17 @@ Obadh's code. Nothing of Apple's is bundled.
   being composed.
 - A disabled Return ignores touches; the iPad dismiss key ignores taps within
   0.5 s of typing.
+- Layout, from native's bound layout objects:
+  - Phone landscape: the bottom row uses native's widths (leading block 138,
+    space 426, return 138 at a 722 pt keyboard).
+  - Home-button phones: the bottom row has native's five cells on every page
+    (mode, globe, emoji in dictation's place, space, return).
+  - iPad 123 and #+= pages follow native's structure and reuse the letter
+    page's geometry cell for cell, so switching pages never moves a key edge
+    (within 0.5 pt of native at 744, 834 and 1032). The 13-inch has one
+    combined page. Bangla digits, ৳ on the numbers page; native's undo and
+    redo cells are left empty.
+  - Email, URL and social fields keep each page's own bottom-row geometry.
 - Tooling: DEBUG-only per-contact timing (`timing:on|off|dump`,
   `scripts/analyze-typing-timing.py`, docs/typing-timing.md).
 - Verification: 227 SwiftPM tests, 159 UIKit lifecycle tests and the whole UI

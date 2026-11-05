@@ -197,6 +197,10 @@ enum KeyboardLayoutProvider {
         static let landscapeSpaceKeyWidth = 426.0
         static let landscapeReturnKeyWidth = 138.0
 
+        /// Home-button phones (375pt, 6pt gaps): mode, globe, dictation, space, return.
+        static let homeButtonCommandWidths = [40.0, 40, 31, 141, 86]
+        static let homeButtonLandscapeCommandWidths = [47.0, 47, 36, 269, 100]
+
         static let lowerRowWeights = [edgeCommandKeyWidth / standardKeyWidth]
             + Array(repeating: 1.0, count: 7)
             + [edgeBackspaceKeyWidth / standardKeyWidth]
@@ -217,33 +221,39 @@ enum KeyboardLayoutProvider {
     }
 
 
-    /// The bottom command row. When the system does not supply a next-keyboard key
-    /// we add our own (see `KeyboardKey.globe`). No explicit weights: each key's own
-    /// `weight` applies, so space keeps its 5.0 share and the row re-proportions
-    /// itself around the extra key instead of being hand-tuned per variant.
     /// The bottom command row, on native's measured widths.
     ///
-    /// Native's row is one leading key, then space, then return. We put more than
-    /// one key in that leading position — the emoji key always, and our own globe
-    /// key when the system withholds its next-keyboard key — so the block is
-    /// SUBDIVIDED rather than allowed to push the others aside. Space and return
-    /// are the two widths actually measured off native (210.67 / 102.33 at the
-    /// 440pt reference), and they stay put no matter how many keys lead.
-    ///
-    /// This used to fall back to each key's intrinsic `weight` on the theory that
-    /// the row would re-proportion itself around the extra key. It does, but not
-    /// onto native's numbers: measured on the simulator that put space at 209.6
-    /// and shrank return to 94.3 against native's 102.3, on every iPhone width.
+    /// Native's row is one leading key, then space, then return. Obadh's letter
+    /// page puts two keys in that leading position (mode and emoji), so the block
+    /// is SUBDIVIDED rather than allowed to push the others aside, and space and
+    /// return keep native's widths (210.67 / 102.33 at the 440pt portrait
+    /// reference; 426 / 138 in landscape). When the system withholds its
+    /// next-keyboard key, the row follows native's home-button layout instead.
     private static func commandRow(leading: [KeyboardKey], includesGlobeKey: Bool, landscape: Bool) -> KeyboardRow {
-        let leadingKeys = leading + (includesGlobeKey ? [.globe] : [])
+        if includesGlobeKey, let mode = leading.first {
+            return homeButtonCommandRow(mode: mode, landscape: landscape)
+        }
         let block = landscape ? NativeGeometry.landscapeLeadingCommandBlockWidth : NativeGeometry.leadingCommandBlockWidth
-        let interiorGaps = Double(leadingKeys.count - 1) * NativeGeometry.commandBlockGap
-        let each = (block - interiorGaps) / Double(leadingKeys.count)
+        let interiorGaps = Double(leading.count - 1) * NativeGeometry.commandBlockGap
+        let each = (block - interiorGaps) / Double(leading.count)
         return KeyboardRow(
-            keys: leadingKeys + [.space, .returnKey],
-            keyWeights: Array(repeating: each, count: leadingKeys.count) + (landscape
+            keys: leading + [.space, .returnKey],
+            keyWeights: Array(repeating: each, count: leading.count) + (landscape
                 ? [NativeGeometry.landscapeSpaceKeyWidth, NativeGeometry.landscapeReturnKeyWidth]
                 : [NativeGeometry.spaceKeyWidth, NativeGeometry.returnKeyWidth])
+        )
+    }
+
+    /// The bottom row when the system withholds its next-keyboard key, which on
+    /// iPhone means a home-button phone with no system row below the keyboard.
+    /// Native draws five cells there on every page (bound layout objects, 375pt,
+    /// iOS 26.5): mode, globe, dictation, space, return. Obadh puts emoji in
+    /// dictation's cell, so the row is identical on every page.
+    private static func homeButtonCommandRow(mode: KeyboardKey, landscape: Bool) -> KeyboardRow {
+        KeyboardRow(
+            keys: [mode, .globe, .emoji, .space, .returnKey],
+            keyWeights: landscape ? NativeGeometry.homeButtonLandscapeCommandWidths
+                                  : NativeGeometry.homeButtonCommandWidths
         )
     }
 
@@ -542,79 +552,78 @@ enum KeyboardLayoutProvider {
         )
     }
 
-    /// Numbers and symbols pages keep the family's frame — same row count, same
-    /// command row — so switching pages never resizes the keyboard. The content
-    /// rows are the existing phone sets; on the wider families they simply have
-    /// more room, and on `extended` the number row is already the digits so the
-    /// symbol pages inherit it unchanged.
-    private static func padSymbolRows(
+    /// The iPad numbers and symbols pages, on native's structure: bound native
+    /// layout objects (iOS 26.5, Medium 744 / Large 834 / Grand 1032) show these
+    /// pages reuse the letter page's geometry cell for cell, so only the content
+    /// changes and switching pages never moves a key edge. Native's undo and redo
+    /// cells have no extension equivalent and stay as inert spacers, keeping every
+    /// other key where native draws it.
+    ///
+    /// Obadh's substitutions, everywhere: Bangla digits, ৳ in place of $ on the
+    /// numbers page (with $ taking ¥'s cell on symbols), and plain ' and ".
+    /// দাঁড়ি is on the letter page, so these pages keep native's period.
+    /// The 13-inch has a single combined page, as native does.
+    private static func padAlternateRows(
+        page: KeyboardMode,
         family: PadFamily,
         width: Double,
         margin: Double,
         gap: Double,
         landscape: Bool,
-        includesGlobeKey: Bool,
-        modeLabel: String,
-        firstRow: [KeyboardKey],
-        secondRow: [KeyboardKey],
-        thirdRow: [KeyboardKey]
+        includesGlobeKey: Bool
     ) -> [KeyboardRow] {
-        let leading: [KeyboardKey] = family == .compact ? [] : [.tab]
-        let capsLeading: [KeyboardKey] = family == .compact ? [] : [.capsLock]
-        let edge: Double = switch family {
-        case .compact: PadWeight.Compact.backspace
-        case .standard: PadWeight.Standard.backspace
-        case .extended: PadWeight.Extended.backspace
+        let letters = padLetterRows(family: family, width: width, margin: margin, gap: gap,
+                                    landscape: landscape, includesGlobeKey: includesGlobeKey)
+        let content = padAlternateContent(page: page, family: family)
+        assert(content.count == letters.count - 1)
+        var rows = zip(letters.dropLast(), content).map { letterRow, keys in
+            assert(keys.count == letterRow.keys.count)
+            return KeyboardRow(
+                keys: keys,
+                keyWeights: letterRow.keyWeights,
+                customSpacingAfterKeyIndex: letterRow.customSpacingAfterKeyIndex,
+                leadingFlex: letterRow.leadingFlex,
+                trailingFlex: letterRow.trailingFlex
+            )
         }
-        let caps: Double = switch family {
-        case .compact: PadWeight.Compact.backspace
-        case .standard: PadWeight.Standard.capsLock
-        case .extended: PadWeight.Extended.capsLock
-        }
-        let ret: Double = switch family {
-        case .compact: PadWeight.Compact.returnKey
-        case .standard: PadWeight.Standard.returnKey
-        case .extended: PadWeight.Extended.returnKey
-        }
-        let shift: Double = switch family {
-        case .compact: PadWeight.Compact.leftShift
-        case .standard: PadWeight.Standard.leftShift
-        case .extended: PadWeight.Extended.shift
-        }
-        let shiftRight: Double = switch family {
-        case .compact: PadWeight.Compact.rightShift
-        case .standard: PadWeight.Standard.rightShift
-        case .extended: PadWeight.Extended.shift
-        }
-
-        var rows: [KeyboardRow] = []
-        if family == .extended {
-            rows.append(padNumberRow())
-        }
-        rows.append(KeyboardRow(
-            keys: leading + firstRow + [.backspace],
-            keyWeights: (leading.isEmpty ? [] : [edge])
-                + Array(repeating: 1.0, count: firstRow.count) + [edge]
-        ))
-        rows.append(KeyboardRow(
-            keys: capsLeading + secondRow + [.returnKey],
-            keyWeights: (capsLeading.isEmpty ? [] : [caps])
-                + Array(repeating: 1.0, count: secondRow.count) + [ret]
-        ))
-        rows.append(KeyboardRow(
-            keys: [.modeSwitch(modeLabel)] + thirdRow + [.modeSwitch(modeLabel)],
-            keyWeights: [shift] + Array(repeating: 1.0, count: thirdRow.count) + [shiftRight]
-        ))
-        rows.append(padCommandRow(
-            modeLabel: "ABC",
-            family: family,
-            width: width,
-            margin: margin,
-            gap: gap,
-            landscape: landscape,
-            includesGlobeKey: includesGlobeKey
-        ))
+        rows.append(padCommandRow(modeLabel: "ABC", family: family, width: width, margin: margin,
+                                  gap: gap, landscape: landscape, includesGlobeKey: includesGlobeKey))
         return rows
+    }
+
+    /// The content rows of an iPad alternate page, one entry per letter-page cell.
+    private static func padAlternateContent(page: KeyboardMode, family: PadFamily) -> [[KeyboardKey]] {
+        func symbols(_ text: String) -> [KeyboardKey] {
+            text.split(separator: " ").map { .symbol(.literal(String($0))) }
+        }
+        let digits = symbols("১ ২ ৩ ৪ ৫ ৬ ৭ ৮ ৯ ০")
+        let leading: [KeyboardKey] = family == .compact ? [] : [.tab]
+        let inert: [KeyboardKey] = family == .compact ? [] : [.spacer]
+
+        if family == .extended {
+            return [
+                symbols("`") + digits + symbols("< >") + [.backspace],
+                [.tab] + symbols("[ ] { } # % ^ * + = \\ | ~"),
+                [.spacer] + symbols("- / : ; ( ) $ & @ £ ৳") + [.returnKey],
+                [.spacer, .spacer] + symbols("… . ,")
+                    + [.symbol(.terminator("?")), .symbol(.terminator("!"))]
+                    + symbols("' \" _ €") + [.spacer]
+            ]
+        }
+        if page == .symbols {
+            return [
+                leading + digits + [.backspace],
+                inert + symbols("€ £ $ _ ^ [ ] { }") + [.returnKey],
+                [.modeSwitch("123")] + symbols("§ | ~ … \\ < >")
+                    + [.symbol(.terminator("!")), .symbol(.terminator("?"))]
+                    + [.modeSwitch("123")]
+            ]
+        }
+        return [
+            leading + digits + [.backspace],
+            inert + symbols("@ # ৳ & * ( ) ' \"") + [.returnKey],
+            [.modeSwitch("#+=")] + symbols("% - + = / ; : , .") + [.modeSwitch("#+=")]
+        ]
     }
 
     /// `width` is the CURRENT layout width (it sizes the keys); `family` comes from
@@ -632,38 +641,9 @@ enum KeyboardLayoutProvider {
         case .letters:
             return padLetterRows(family: family, width: width, margin: margin, gap: gap,
                                  landscape: landscape, includesGlobeKey: includesGlobeKey)
-        case .numbers:
-            return padSymbolRows(
-                family: family,
-                width: width,
-                margin: margin,
-                gap: gap,
-                landscape: landscape,
-                includesGlobeKey: includesGlobeKey,
-                modeLabel: "#+=",
-                firstRow: ["১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০"]
-                    .map { .symbol(.literal($0)) },
-                secondRow: ["-", "/", ":", ";", "(", ")", "৳", "'", "@", "\""]
-                    .map { .symbol(.literal($0)) },
-                thirdRow: [.symbol(.dari), .symbol(.literal(".")), .symbol(.literal(","))]
-                    + [.symbol(.terminator("?")), .symbol(.terminator("!"))]
-            )
-        case .symbols:
-            return padSymbolRows(
-                family: family,
-                width: width,
-                margin: margin,
-                gap: gap,
-                landscape: landscape,
-                includesGlobeKey: includesGlobeKey,
-                modeLabel: "123",
-                firstRow: ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]
-                    .map { .symbol(.literal($0)) },
-                secondRow: ["_", "\\", "|", "~", "<", ">", "&", "$", "€", "£"]
-                    .map { .symbol(.literal($0)) },
-                thirdRow: [.symbol(.dari), .symbol(.literal(".")), .symbol(.literal(","))]
-                    + [.symbol(.terminator("?")), .symbol(.terminator("!"))]
-            )
+        case .numbers, .symbols:
+            return padAlternateRows(page: mode, family: family, width: width, margin: margin, gap: gap,
+                                    landscape: landscape, includesGlobeKey: includesGlobeKey)
         }
     }
 

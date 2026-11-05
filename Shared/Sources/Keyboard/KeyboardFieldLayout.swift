@@ -39,27 +39,39 @@ enum KeyboardFieldLayout {
                                    customSpacingAfterKeyIndex: row.customSpacingAfterKeyIndex,
                                    leadingFlex: row.leadingFlex, trailingFlex: row.trailingFlex)
             }
-        } else {
-            // Keep the existing leading block and Return width. Each syntax key
-            // takes one standard key plus a gap out of the space/domain span.
-            var leading: [KeyboardKey] = [.modeSwitch("123")]
-            if field.allowsEmoji { leading.append(.emoji) }
-            if includesGlobeKey { leading.append(.globe) }
-            let eachLeading = (102.0 - Double(leading.count - 1) * 6.0) / Double(leading.count)
-            let centreWidth = 210.67 - Double(shortcuts.count) * (37.33 + 6.0)
-            let centre: KeyboardKey = field.layout == .url ? literal(".com") : .space
-            let keys: [KeyboardKey]
-            if shortcuts.count == 2 {
-                keys = leading + [shortcuts[0], centre, shortcuts[1], .returnKey]
-            } else {
-                keys = leading + [centre, shortcuts[0], .returnKey]
-            }
-            let weights = Array(repeating: eachLeading, count: leading.count)
-                + (shortcuts.count == 2 ? [37.33, centreWidth, 37.33] : [centreWidth, 37.33])
-                + [102.33]
-            rows[rows.count - 1] = KeyboardRow(keys: keys, keyWeights: weights)
+        } else if let commandRow = phoneFieldCommandRow(rows[rows.count - 1], shortcuts: shortcuts,
+                                                         centre: field.layout == .url ? literal(".com") : .space) {
+            rows[rows.count - 1] = commandRow
         }
         return rows
+    }
+
+    /// The phone command row of a syntax field, derived from the page's own row
+    /// so it keeps that row's geometry (portrait, landscape or home-button): the
+    /// leading block and return stay put, and each syntax key takes one letter
+    /// width plus a gap out of the space bar. An emoji cell the field disallows
+    /// is folded back into the leading block rather than left blank.
+    private static func phoneFieldCommandRow(_ row: KeyboardRow, shortcuts: [KeyboardKey],
+                                             centre: KeyboardKey) -> KeyboardRow? {
+        guard let weights = row.keyWeights, let spaceIndex = row.keys.firstIndex(of: .space) else { return nil }
+        // Row weights are points at the row's reference width, with 6pt gaps; a
+        // letter is a tenth of that width less the top row's nine gaps.
+        let gap = 6.0
+        let letter = (weights.reduce(0, +) + Double(weights.count - 1) * gap - 9 * gap) / 10
+        let leadingWeights = weights[..<spaceIndex]
+        let leadingSpan = leadingWeights.reduce(0, +) + Double(leadingWeights.count - 1) * gap
+        let leading = row.keys[..<spaceIndex].filter { $0 != .spacer }
+        let each = (leadingSpan - Double(leading.count - 1) * gap) / Double(leading.count)
+        let centreWidth = weights[spaceIndex] - Double(shortcuts.count) * (letter + gap)
+        let middle: [KeyboardKey] = shortcuts.count == 2
+            ? [shortcuts[0], centre, shortcuts[1]] : [centre] + shortcuts
+        let middleWeights = shortcuts.count == 2
+            ? [letter, centreWidth, letter] : [centreWidth] + Array(repeating: letter, count: shortcuts.count)
+        return KeyboardRow(
+            keys: Array(leading) + middle + row.keys[(spaceIndex + 1)...],
+            keyWeights: Array(repeating: each, count: leading.count) + middleWeights
+                + weights[(spaceIndex + 1)...]
+        )
     }
 
     static func numericRows(field: KeyboardFieldPolicy, includesGlobeKey: Bool,

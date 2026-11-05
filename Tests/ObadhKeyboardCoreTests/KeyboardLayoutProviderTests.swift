@@ -227,4 +227,44 @@ final class KeyboardLayoutProviderTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(frames.first { $0.key == .returnKey }).width, 102.33, accuracy: 0.5)
     }
 
+
+    /// Native's bound layout objects on a 375pt home-button phone: five cells on
+    /// every page (mode, globe, dictation, space, return); emoji takes dictation's.
+    func testHomeButtonPhoneCommandRowMatchesNative() throws {
+        let native: [(landscape: Bool, available: Double, cells: [[Double]])] = [
+            (false, 375 - 13, [[0, 40], [46, 40], [92, 31], [129, 141], [276, 86]]),
+            (true, 667 - 144, [[0, 47], [53, 47], [106, 36], [148, 269], [423, 100]])
+        ]
+        for page in native {
+            for mode: KeyboardMode in [.letters, .numbers, .symbols] {
+                let row = try XCTUnwrap(KeyboardLayoutProvider.rows(for: mode, includesGlobeKey: true,
+                                                                    landscape: page.landscape).last)
+                XCTAssertEqual(Array(row.keys.dropFirst()), [.globe, .emoji, .space, .returnKey], "\(mode)")
+                let frames = KeyboardLayoutGeometry.keyFrames(for: row, availableWidth: page.available, keySpacing: 6)
+                for (frame, expected) in zip(frames, page.cells) {
+                    XCTAssertEqual(frame.x, expected[0], accuracy: 0.5, "\(mode) \(frame.key)")
+                    XCTAssertEqual(frame.width, expected[1], accuracy: 0.5, "\(mode) \(frame.key)")
+                }
+            }
+        }
+    }
+
+    /// Syntax fields keep the page's own leading block and return, in every
+    /// orientation, and take each shortcut out of the space bar.
+    func testFieldShortcutsKeepTheCommandRowGeometry() throws {
+        let email = KeyboardFieldPolicy(traits: .init(kind: .email))
+        for (landscape, available, returnWidth, letter) in [(false, 440 - 13.34, 102.33, 37.33), (true, 722 - 8, 138, 66)] {
+            let plain = try XCTUnwrap(KeyboardLayoutProvider.rows(for: .letters, landscape: landscape).last)
+            let field = try XCTUnwrap(KeyboardLayoutProvider.rows(for: .letters, landscape: landscape, field: email).last)
+            let plainFrames = KeyboardLayoutGeometry.keyFrames(for: plain, availableWidth: available, keySpacing: 6)
+            let frames = KeyboardLayoutGeometry.keyFrames(for: field, availableWidth: available, keySpacing: 6)
+            XCTAssertEqual(frames.last?.key, KeyboardKey.returnKey)
+            XCTAssertEqual(try XCTUnwrap(frames.last).width, returnWidth, accuracy: 0.5)
+            let at = try XCTUnwrap(frames.first { $0.key == KeyboardKey.symbol(.literal("@")) })
+            XCTAssertEqual(at.width, letter, accuracy: 0.5)
+            let plainSpace = try XCTUnwrap(plainFrames.first { $0.key == .space })
+            XCTAssertEqual(at.x, plainSpace.x, accuracy: 0.01, "the first shortcut starts where space did")
+        }
+    }
+
 }
