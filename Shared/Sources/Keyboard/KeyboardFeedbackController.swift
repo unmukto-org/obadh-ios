@@ -8,8 +8,9 @@ import UIKit
 /// each is one transient at time 0, with a different intensity and sharpness per
 /// key class. Core Haptics is the public way to play the same transient; without
 /// it we fall back to a `.rigid` impact. The emoji key stays silent (checked by
-/// the owner against native), accepting a suggestion is a click without a
-/// vibration (native KeyboardInputCandidate has no haptic). Haptics require Full
+/// the owner against native). Accepting a suggestion plays the letter pattern
+/// (iOS 26 overrides the candidate type to KeyboardInputText), and in a secure
+/// field every key does, as native does. Haptics require Full
 /// Access and the user's system haptic setting; the controller degrades to
 /// silence when either is missing.
 @MainActor
@@ -100,6 +101,13 @@ final class KeyboardFeedbackController {
     static let deletionRapidTick = Tick(0.4, 0.313, fallback: 0.45)
     /// KeyboardOther: shift, return, 123 and the other function keys.
     static let otherTick = Tick(0.49, 0.229, fallback: 0.53)
+    /// UIStatesFeedbackGenerator HapticTouchPreview: entering space-bar
+    /// cursor (trackpad) mode.
+    static let cursorModeTick = Tick(0.925, 0.188, fallback: 0.9)
+
+    /// Native gives every key the letter feedback in a secure text field, so
+    /// key classes cannot be told apart by feel or sound.
+    var secureEntry = false
 
     static func tick(for key: KeyboardKey) -> Tick {
         switch key {
@@ -206,13 +214,19 @@ final class KeyboardFeedbackController {
         #endif
         // The native pattern for this key's class; the emoji key stays silent.
         if hapticFeedbackEnabled, key != .emoji {
-            emit(Self.tick(for: key))
+            emit(secureEntry ? Self.inputTextTick : Self.tick(for: key))
         }
-        playInputClick(KeyboardClickSound(key: key))
+        playInputClick(secureEntry ? .input : KeyboardClickSound(key: key))
     }
 
     func suggestionAccepted() {
-        // Native KeyboardInputCandidate is a click with no haptic event.
+        #if DEBUG
+        TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled))
+        #endif
+        // iOS 26 plays the KeyboardInputText pattern for a candidate.
+        if hapticFeedbackEnabled {
+            emit(Self.inputTextTick)
+        }
         playInputClick(.input)
     }
 
@@ -221,7 +235,7 @@ final class KeyboardFeedbackController {
         TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled))
         #endif
         if hapticFeedbackEnabled {
-            emit(Self.otherTick)
+            emit(Self.cursorModeTick)
         }
     }
 

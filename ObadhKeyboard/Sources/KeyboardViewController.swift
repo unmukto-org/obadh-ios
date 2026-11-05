@@ -1508,6 +1508,7 @@ class KeyboardViewController: UIInputViewController {
     private func refreshKeyboard() {
         guard !isContentSuspended else { return }
         synchronizeHostInputTraits()
+        feedbackController.secureEntry = fieldPolicy.traits.isSecure
         let scheme = currentThemeScheme
         if themePalette != nil, themePaletteScheme != scheme {
             let preset = KeyboardThemeCatalog.preset(themeAppearance.themeID)

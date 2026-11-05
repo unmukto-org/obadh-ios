@@ -145,7 +145,7 @@ final class KeyboardSoundTests: XCTestCase {
         XCTAssertEqual(F.deletionRapidTick, F.Tick(0.4, 0.313, fallback: 0.45))
     }
 
-    func testAcceptingASuggestionClicksWithoutAVibration() throws {
+    func testAcceptingASuggestionPlaysTheLetterFeedback() throws {
         let suite = "KeyboardCandidateFeedbackTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -157,10 +157,25 @@ final class KeyboardSoundTests: XCTestCase {
         )
         feedback.prepare(hasFullAccess: true)
         feedback.suggestionAccepted()
-        XCTAssertEqual(fallback.impacts, 0)
+        XCTAssertEqual(fallback.impacts, 1, "iOS 26 plays KeyboardInputText for a candidate")
         XCTAssertEqual(sounds, [.input])
-        feedback.keyTouched(.character("a"))
-        XCTAssertEqual(fallback.impacts, 1)
+    }
+
+    func testSecureFieldsGiveEveryKeyTheLetterFeedback() throws {
+        let suite = "KeyboardSecureFeedbackTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var sounds: [KeyboardClickSound] = []
+        let feedback = KeyboardFeedbackController(
+            preferences: KeyboardPreferences(defaults: defaults),
+            supportsHaptics: false, requestSystemClick: { sounds.append($0) }
+        )
+        feedback.prepare(hasFullAccess: true)
+        feedback.secureEntry = true
+        for key: KeyboardKey in [.character("a"), .space, .backspace, .shift, .returnKey] {
+            feedback.keyTouched(key)
+        }
+        XCTAssertEqual(sounds, Array(repeating: .input, count: 5))
     }
 
     func testFailedHapticEngineIsNotRetriedByKeystrokes() throws {
