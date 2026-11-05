@@ -413,11 +413,13 @@ enum KeyboardTheme {
             return 51
         }
         #endif
-        // zone − band, per OS: iOS 27 native zone 54 − band ~17; iOS 26 zone ~51 − 16.
+        // zone − band, per OS: iOS 27 native zone 54 − band ~17; iOS 26 zone
+        // 50.84 − band 15.84. The iOS 26 strip was 34 until a same-frame capture
+        // against native (402 and 440pt) put Obadh's zone 1pt short in both classes.
         if #available(iOS 27.0, *) {
             return 36
         }
-        return 34
+        return 35
     }
     private static let referenceLandscapeHeight: CGFloat = 220
 
@@ -544,7 +546,9 @@ enum KeyboardTheme {
                 max: 60
             )
             return KeyboardMetrics(
-                keyCornerRadius: 5.5,
+                // The same 8pt continuous corner as portrait (fitted on 375,
+                // 393, 402 and 440pt landscape captures; 5.5 was never measured).
+                keyCornerRadius: 8,
                 keyShadowOpacity: 0,
                 keyShadowRadius: 0,
                 keyShadowOffset: CGSize(width: 0, height: 0.5),
@@ -613,8 +617,11 @@ enum KeyboardTheme {
         let padTypeScale: CGFloat = padMetrics.map { $0.keyHeight / 45.0 } ?? 1
         let padType = padFamily.map { PadAxisMetrics.KeyType.of($0, landscape: padIsLandscape) }
         // The gap between keys is a per-family CONSTANT on iPad (12 / 10 / 7),
-        // measured off native — not a scaled version of the phone's 6pt.
-        let keySpacing = padMetrics?.gap ?? clamp(6 * scale, min: 5.25, max: 6)
+        // measured off native. On iPhone it is 6pt at every width: native's caps
+        // at 375, 393, 402 and 440pt all sit 6pt apart, 6.67pt from the edges.
+        // Scaling both with width (5.3 / 5.9 at 375pt) put every small-phone
+        // key up to 1.5pt off native's.
+        let keySpacing = padMetrics?.gap ?? 6
         // Portrait key geometry is CLASS-QUANTIZED, not proportional to width —
         // measured against native across 375/393/402/420/430/440pt (iOS 26.5 sim,
         // modern + legacy hosts): pitch 54 / key 43 below ~410pt, pitch 56 / key 45
@@ -631,10 +638,10 @@ enum KeyboardTheme {
         let rowSpacing: CGFloat = padMetrics?.rowSpacing ?? 11
         let keyRowCount = padFamily == .extended ? 5 : 4
         let topInset: CGFloat = 0
-        // Verified: with 6, class-B q-rows land exactly on native's (440: 663=663).
-        // Class A solves to 3 from the measured chain (q = screen − dock − keyblock
-        // − bottom + strip; native q 591 @ 402pt) — re-verified on-sim.
-        let bottomInset: CGFloat = padMetrics?.bottomInset ?? (compactWidthClass ? 3 : 6)
+        // Measured in the same frame as native (iOS 26.5 sim, sub-pixel edges):
+        // class A's rows sit 3pt above our view's bottom (402pt: q 590.83 on both)
+        // and class B's 5pt (440pt: 6 put every row 1pt above native's 662.83).
+        let bottomInset: CGFloat = padMetrics?.bottomInset ?? (compactWidthClass ? 3 : 5)
         // The strip takes the remainder of the actual bounds, so if a host hands us
         // a height other than the one we ask for, the strip flexes instead of the
         // keys drifting off native's rows.
@@ -648,9 +655,10 @@ enum KeyboardTheme {
             max: 96
         )
         return KeyboardMetrics(
-            // Native's corner arc spans ~7pt at 440pt (measured: the top-row edge
-            // inset decays 6.33 → 0 over 7 rows), drawn with a continuous curve.
-            keyCornerRadius: clamp(7 * scale, min: 6, max: 7) * padTypeScale,
+            // Native's phone keys use an 8pt continuous corner at every width
+            // (fitted to the arc's edge profile at 402 and 440pt, error under
+            // 0.05pt). The old 7pt came from counting rows of a decaying inset.
+            keyCornerRadius: isPad ? 7 * padTypeScale : 8,
             keyShadowOpacity: 0,
             keyShadowRadius: 0,
             keyShadowOffset: CGSize(width: 0, height: 0.5),
@@ -674,9 +682,9 @@ enum KeyboardTheme {
             keyboardInsets: UIEdgeInsets(
                 top: topInset,
                 // Side margin is a measured per-family constant on iPad (6 / 9 / 3.5).
-                left: padMetrics?.margin ?? clamp(6.67 * scale, min: 5.87, max: 6.67),
+                left: padMetrics?.margin ?? 6.67,
                 bottom: bottomInset,
-                right: padMetrics?.margin ?? clamp(6.67 * scale, min: 5.87, max: 6.67)
+                right: padMetrics?.margin ?? 6.67
             ),
             // iPad type comes from PadAxisMetrics.Type — measured constants per
             // orientation — not from scaling the phone's. See that type for why.
@@ -746,11 +754,11 @@ enum KeyboardTheme {
         }
 
         // Class-quantized like the metrics: key 43 / pitch 54 / bottom 3 below
-        // ~410pt, key 45 / pitch 56 / bottom 6 above (native-measured; see
+        // ~410pt, key 45 / pitch 56 / bottom 5 above (native-measured; see
         // metrics(for:)).
         let compact = shorterSide < 410
         let keyHeight: CGFloat = compact ? 43 : 45
-        let bottomInset: CGFloat = compact ? 3 : 6
+        let bottomInset: CGFloat = compact ? 3 : 5
         let classHeight = referenceSuggestionHeight + 4 * keyHeight + 3 * 11 + bottomInset
         let minimumHeight = shorterSide >= 600 ? min(longerSide * 0.20, 320) : 199
         return clamp(classHeight, min: minimumHeight, max: max(minimumHeight, classHeight))

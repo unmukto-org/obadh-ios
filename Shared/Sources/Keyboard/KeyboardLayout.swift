@@ -88,26 +88,51 @@ struct KeyboardSymbol: Equatable {
     static let dari = Self.terminator("\u{0964}")
 }
 
+/// A row of keys. Widths are in key units (the row's unit is solved from the
+/// available width); spacings are in points at a 6pt gap and scale with the
+/// actual gap. Native mixes the two: a phone's home row is indented half a key
+/// plus half a gap, so some widths and gaps carry a part of each.
 struct KeyboardRow: Equatable {
     let keys: [KeyboardKey]
     let keyWeights: [Double]?
+    /// Points (at a 6pt gap) added to each key's width, on top of its weight.
+    let keyExtraSpacing: [Double]?
     let customSpacingAfterKeyIndex: [Int: Double]
+    /// Key units added to the gap after a key, on top of its points.
+    let unitSpacingAfterKeyIndex: [Int: Double]
     let leadingFlex: Double
     let trailingFlex: Double
+    /// The gap (points at a 6pt gap) between a flex spacer and its key.
+    let flexSpacing: Double
 
     init(
         keys: [KeyboardKey],
         keyWeights: [Double]? = nil,
+        keyExtraSpacing: [Double]? = nil,
         customSpacingAfterKeyIndex: [Int: Double] = [:],
+        unitSpacingAfterKeyIndex: [Int: Double] = [:],
         leadingFlex: Double = 0,
-        trailingFlex: Double = 0
+        trailingFlex: Double = 0,
+        flexSpacing: Double = 0
     ) {
         assert(keyWeights == nil || keyWeights?.count == keys.count)
+        assert(keyExtraSpacing == nil || keyExtraSpacing?.count == keys.count)
         self.keys = keys
         self.keyWeights = keyWeights?.count == keys.count ? keyWeights : nil
+        self.keyExtraSpacing = keyExtraSpacing?.count == keys.count ? keyExtraSpacing : nil
         self.customSpacingAfterKeyIndex = customSpacingAfterKeyIndex
+        self.unitSpacingAfterKeyIndex = unitSpacingAfterKeyIndex
         self.leadingFlex = leadingFlex
         self.trailingFlex = trailingFlex
+        self.flexSpacing = flexSpacing
+    }
+
+    /// The same geometry with other keys in the same cells.
+    func withKeys(_ keys: [KeyboardKey]) -> KeyboardRow {
+        KeyboardRow(keys: keys, keyWeights: keyWeights, keyExtraSpacing: keyExtraSpacing,
+                    customSpacingAfterKeyIndex: customSpacingAfterKeyIndex,
+                    unitSpacingAfterKeyIndex: unitSpacingAfterKeyIndex,
+                    leadingFlex: leadingFlex, trailingFlex: trailingFlex, flexSpacing: flexSpacing)
     }
 }
 
@@ -168,92 +193,81 @@ enum KeyboardLayoutProvider {
     ]
 
     private enum NativeGeometry {
-        // iOS 26 phone portrait measurements from native keyboard screenshots
-        // on a 440 pt-wide device class.
-        static let standardKeyWidth = 37.33
-        static let keyboardSideInset = 6.67
-        static let homeRowScreenIndent = 28.0
-        static let homeRowInternalIndent = homeRowScreenIndent - keyboardSideInset
-        static let spaceKeyWidth = 210.67
-        static let returnKeyWidth = 102.33
-        static let edgeCommandKeyWidth = 50.33
-        static let edgeBackspaceKeyWidth = 50.33
-        static let rowThreeSideGap = 14.67
-        static let punctuationSymbolKeyWidth = 54.53
-        /// Native's single leading command key, measured 102.0 at 440pt against a
-        /// 102.33 return — the row is very nearly symmetric. Whatever we put there
-        /// (mode switch, emoji, our own globe) shares exactly this span including
-        /// the gaps between them, so the count of leading keys never reaches space
-        /// or return. Two keys therefore come out at exactly 48.0 each.
-        static let leadingCommandBlockWidth = 102.0
-        /// The gap between keys inside that block, at the 440pt reference.
-        static let commandBlockGap = 6.0
+        /// Shift and delete (and the page keys in their place), in letter widths.
+        /// Native's bound layout objects put them at 42 / 44 / 50pt on 375 /
+        /// 393 / 440pt portrait phones and 85 / 87.67pt on 393 / 440pt landscape
+        /// (63pt on a home-button phone): a ratio, not a fixed width.
+        static func edgeKeyWeight(landscape: Bool, homeButton: Bool) -> Double {
+            guard landscape else { return 1.352 }
+            return homeButton ? 1.34 : 1.328
+        }
+    }
 
-        /// Phone landscape bottom row, from native's bound layout objects on a 440pt
-        /// phone (722pt keyboard view, iOS 26.5): one 138pt leading key, a 426pt
-        /// space bar and a 138pt return. Portrait proportions there gave space
-        /// 67pt too little and return 36pt too much.
-        static let landscapeLeadingCommandBlockWidth = 138.0
-        static let landscapeSpaceKeyWidth = 426.0
-        static let landscapeReturnKeyWidth = 138.0
+    /// The home row: nine letters indented half a pitch (half a key and half a
+    /// gap) from each edge, as native's are at every phone width.
+    private static func phoneHomeRow(_ keys: [KeyboardKey]) -> KeyboardRow {
+        KeyboardRow(keys: keys, leadingFlex: 0.5, trailingFlex: 0.5, flexSpacing: 3)
+    }
 
-        /// Home-button phones (375pt, 6pt gaps): mode, globe, dictation, space, return.
-        static let homeButtonCommandWidths = [40.0, 40, 31, 141, 86]
-        static let homeButtonLandscapeCommandWidths = [47.0, 47, 36, 269, 100]
-
-        static let lowerRowWeights = [edgeCommandKeyWidth / standardKeyWidth]
-            + Array(repeating: 1.0, count: 7)
-            + [edgeBackspaceKeyWidth / standardKeyWidth]
-
-        static let lowerRowSpacingAfterKeyIndex = [
-            0: rowThreeSideGap,
-            7: rowThreeSideGap
-        ]
-
-        static let punctuationLowerRowWeights = [edgeCommandKeyWidth]
-            + Array(repeating: punctuationSymbolKeyWidth, count: 5)
-            + [edgeBackspaceKeyWidth]
-
-        static let punctuationLowerRowSpacingAfterKeyIndex = [
-            0: rowThreeSideGap,
-            5: rowThreeSideGap
-        ]
+    /// The row above the command row. Native puts its middle keys exactly under
+    /// the home row's s…k (1.5 pitches in): seven letters, or five wide keys
+    /// spanning the same seven letters and six gaps. The edge keys take their
+    /// ratio of a letter and the side gap takes the rest of the 1.5 pitches,
+    /// so the gap is 14.67pt on a 440pt phone and 13pt on a 375pt one.
+    private static func phoneLowerRow(
+        edge leading: KeyboardKey,
+        middle: [KeyboardKey],
+        landscape: Bool,
+        homeButton: Bool
+    ) -> KeyboardRow {
+        let edge = NativeGeometry.edgeKeyWeight(landscape: landscape, homeButton: homeButton)
+        let last = middle.count
+        // Five keys over seven letters: 1.4 letters and 0.4 gaps each.
+        let wide = middle.count == 5
+        return KeyboardRow(
+            keys: [leading] + middle + [.backspace],
+            keyWeights: [edge] + Array(repeating: wide ? 1.4 : 1, count: middle.count) + [edge],
+            keyExtraSpacing: wide ? [0] + Array(repeating: 2.4, count: middle.count) + [0] : nil,
+            customSpacingAfterKeyIndex: [0: 9, last: 9],
+            unitSpacingAfterKeyIndex: [0: 1.5 - edge, last: 1.5 - edge]
+        )
     }
 
 
-    /// The bottom command row, on native's measured widths.
-    ///
-    /// Native's row is one leading key, then space, then return. Obadh's letter
-    /// page puts two keys in that leading position (mode and emoji), so the block
-    /// is SUBDIVIDED rather than allowed to push the others aside, and space and
-    /// return keep native's widths (210.67 / 102.33 at the 440pt portrait
-    /// reference; 426 / 138 in landscape). When the system withholds its
-    /// next-keyboard key, the row follows native's home-button layout instead.
+    /// The bottom command row. Native's is one leading key, space and return,
+    /// and its space bar lines up with letters: on a notched phone it spans the
+    /// home row's d…j in portrait (five letters and four gaps: 210.67pt at 440,
+    /// 187 at 393) and six letters and five gaps in landscape (426 / 414), the
+    /// leading key and return taking the rest. Obadh's letter page puts two keys
+    /// (mode and emoji) in the leading cell, so that cell is SUBDIVIDED and space
+    /// and return never move. Widths are letters plus points at a 6pt gap.
+    /// When the system withholds its next-keyboard key, the row follows native's
+    /// home-button layout instead.
     private static func commandRow(leading: [KeyboardKey], includesGlobeKey: Bool, landscape: Bool) -> KeyboardRow {
         if includesGlobeKey, let mode = leading.first {
             return homeButtonCommandRow(mode: mode, landscape: landscape)
         }
-        let block = landscape ? NativeGeometry.landscapeLeadingCommandBlockWidth : NativeGeometry.leadingCommandBlockWidth
-        let interiorGaps = Double(leading.count - 1) * NativeGeometry.commandBlockGap
-        let each = (block - interiorGaps) / Double(leading.count)
+        let (block, blockPoints, space, spacePoints) = landscape ? (2.0, 6.0, 6.0, 30.0) : (2.5, 9.0, 5.0, 24.0)
+        let count = Double(leading.count)
         return KeyboardRow(
             keys: leading + [.space, .returnKey],
-            keyWeights: Array(repeating: each, count: leading.count) + (landscape
-                ? [NativeGeometry.landscapeSpaceKeyWidth, NativeGeometry.landscapeReturnKeyWidth]
-                : [NativeGeometry.spaceKeyWidth, NativeGeometry.returnKeyWidth])
+            keyWeights: Array(repeating: block / count, count: leading.count) + [space, block],
+            keyExtraSpacing: Array(repeating: (blockPoints - (count - 1) * 6) / count, count: leading.count)
+                + [spacePoints, blockPoints]
         )
     }
 
     /// The bottom row when the system withholds its next-keyboard key, which on
     /// iPhone means a home-button phone with no system row below the keyboard.
     /// Native draws five cells there on every page (bound layout objects, 375pt,
-    /// iOS 26.5): mode, globe, dictation, space, return. Obadh puts emoji in
+    /// iOS 26.5): mode, globe, dictation, space, return, at 40/40/31/141/86 in
+    /// portrait and 47/47/36/269/100 in landscape. Obadh puts emoji in
     /// dictation's cell, so the row is identical on every page.
     private static func homeButtonCommandRow(mode: KeyboardKey, landscape: Bool) -> KeyboardRow {
         KeyboardRow(
             keys: [mode, .globe, .emoji, .space, .returnKey],
-            keyWeights: landscape ? NativeGeometry.homeButtonLandscapeCommandWidths
-                                  : NativeGeometry.homeButtonCommandWidths
+            keyWeights: landscape ? [1, 1, 36.0 / 47, 5, 2] : [1.25, 1.25, 1, 4, 2.5],
+            keyExtraSpacing: landscape ? [0, 0, 0, 34, 6] : [1.5, 1.5, 0, 18, 9]
         )
     }
 
@@ -680,21 +694,19 @@ enum KeyboardLayoutProvider {
                                          includesGlobeKey: includesGlobeKey)
     }
 
+    private static let phonePunctuation: [KeyboardKey] = [
+        .symbol(.dari), .symbol(.literal(".")), .symbol(.literal(",")),
+        .symbol(.terminator("?")), .symbol(.terminator("!"))
+    ]
+
     private static func phoneRows(for mode: KeyboardMode, includesGlobeKey: Bool, landscape: Bool) -> [KeyboardRow] {
         switch mode {
         case .letters:
             [
                 KeyboardRow(keys: "qwertyuiop".map { .character(String($0)) }),
-                KeyboardRow(
-                    keys: "asdfghjkl".map { .character(String($0)) },
-                    leadingFlex: NativeGeometry.homeRowInternalIndent / NativeGeometry.standardKeyWidth,
-                    trailingFlex: NativeGeometry.homeRowInternalIndent / NativeGeometry.standardKeyWidth
-                ),
-                KeyboardRow(
-                    keys: [.shift] + "zxcvbnm".map { .character(String($0)) } + [.backspace],
-                    keyWeights: NativeGeometry.lowerRowWeights,
-                    customSpacingAfterKeyIndex: NativeGeometry.lowerRowSpacingAfterKeyIndex
-                ),
+                phoneHomeRow("asdfghjkl".map { .character(String($0)) }),
+                phoneLowerRow(edge: .shift, middle: "zxcvbnm".map { .character(String($0)) },
+                              landscape: landscape, homeButton: includesGlobeKey),
                 commandRow(leading: [.modeSwitch("123"), .emoji], includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         case .numbers:
@@ -703,14 +715,8 @@ enum KeyboardLayoutProvider {
                 KeyboardRow(
                     keys: ["-", "/", ":", ";", "(", ")", "৳", "'", "@", "\""].map { .symbol(.literal($0)) }
                 ),
-                KeyboardRow(
-                    keys: [.modeSwitch("#+=")]
-                        + [.symbol(.dari), .symbol(.literal(".")), .symbol(.literal(","))]
-                        + [.symbol(.terminator("?")), .symbol(.terminator("!"))]
-                        + [.backspace],
-                    keyWeights: NativeGeometry.punctuationLowerRowWeights,
-                    customSpacingAfterKeyIndex: NativeGeometry.punctuationLowerRowSpacingAfterKeyIndex
-                ),
+                phoneLowerRow(edge: .modeSwitch("#+="), middle: phonePunctuation,
+                              landscape: landscape, homeButton: includesGlobeKey),
                 commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         case .symbols:
@@ -719,14 +725,8 @@ enum KeyboardLayoutProvider {
                 KeyboardRow(
                     keys: ["_", "\\", "|", "~", "<", ">", "&", "$", "€", "£"].map { .symbol(.literal($0)) }
                 ),
-                KeyboardRow(
-                    keys: [.modeSwitch("123")]
-                        + [.symbol(.dari), .symbol(.literal(".")), .symbol(.literal(","))]
-                        + [.symbol(.terminator("?")), .symbol(.terminator("!"))]
-                        + [.backspace],
-                    keyWeights: NativeGeometry.punctuationLowerRowWeights,
-                    customSpacingAfterKeyIndex: NativeGeometry.punctuationLowerRowSpacingAfterKeyIndex
-                ),
+                phoneLowerRow(edge: .modeSwitch("123"), middle: phonePunctuation,
+                              landscape: landscape, homeButton: includesGlobeKey),
                 commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         }

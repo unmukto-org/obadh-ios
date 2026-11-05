@@ -6,12 +6,10 @@ enum KeyboardFieldLayout {
     static func adapt(_ rows: [KeyboardRow], mode: KeyboardMode, field: KeyboardFieldPolicy,
                       isPad: Bool, includesGlobeKey: Bool) -> [KeyboardRow] {
         var rows = rows.map { row in
-            KeyboardRow(keys: row.keys.map {
+            row.withKeys(row.keys.map {
                 if $0 == .emoji && !field.allowsEmoji { return .spacer }
                 return asciiKey($0, enabled: field.usesASCIISymbols)
-            },
-                        keyWeights: row.keyWeights, customSpacingAfterKeyIndex: row.customSpacingAfterKeyIndex,
-                        leadingFlex: row.leadingFlex, trailingFlex: row.trailingFlex)
+            })
         }
         guard mode == .letters else { return rows }
         let shortcuts: [KeyboardKey]
@@ -35,9 +33,7 @@ enum KeyboardFieldLayout {
                     defer { shortcutIndex += 1 }
                     return shortcuts[shortcutIndex]
                 }
-                return KeyboardRow(keys: keys, keyWeights: row.keyWeights,
-                                   customSpacingAfterKeyIndex: row.customSpacingAfterKeyIndex,
-                                   leadingFlex: row.leadingFlex, trailingFlex: row.trailingFlex)
+                return row.withKeys(keys)
             }
         } else if let commandRow = phoneFieldCommandRow(rows[rows.count - 1], shortcuts: shortcuts,
                                                          centre: field.layout == .url ? literal(".com") : .space) {
@@ -52,25 +48,31 @@ enum KeyboardFieldLayout {
     /// width plus a gap out of the space bar. An emoji cell the field disallows
     /// is folded back into the leading block rather than left blank.
     private static func phoneFieldCommandRow(_ row: KeyboardRow, shortcuts: [KeyboardKey],
-                                             centre: KeyboardKey) -> KeyboardRow? {
+                                             centre centreKey: KeyboardKey) -> KeyboardRow? {
         guard let weights = row.keyWeights, let spaceIndex = row.keys.firstIndex(of: .space) else { return nil }
-        // Row weights are points at the row's reference width, with 6pt gaps; a
-        // letter is a tenth of that width less the top row's nine gaps.
+        // Widths are letters plus points at a 6pt gap (see KeyboardRow).
+        let points = row.keyExtraSpacing ?? Array(repeating: 0, count: weights.count)
         let gap = 6.0
-        let letter = (weights.reduce(0, +) + Double(weights.count - 1) * gap - 9 * gap) / 10
-        let leadingWeights = weights[..<spaceIndex]
-        let leadingSpan = leadingWeights.reduce(0, +) + Double(leadingWeights.count - 1) * gap
         let leading = row.keys[..<spaceIndex].filter { $0 != .spacer }
-        let each = (leadingSpan - Double(leading.count - 1) * gap) / Double(leading.count)
-        let centreWidth = weights[spaceIndex] - Double(shortcuts.count) * (letter + gap)
+        let count = Double(leading.count)
+        let leadingUnits = weights[..<spaceIndex].reduce(0, +)
+        let leadingPoints = points[..<spaceIndex].reduce(0, +) + Double(spaceIndex - 1) * gap
+        let eachPoints = (leadingPoints - (count - 1) * gap) / count
+        // Each shortcut is one letter and takes a letter and a gap from space.
+        let n = Double(shortcuts.count)
+        let centre: (Double, Double) = (weights[spaceIndex] - n, points[spaceIndex] - n * gap)
         let middle: [KeyboardKey] = shortcuts.count == 2
-            ? [shortcuts[0], centre, shortcuts[1]] : [centre] + shortcuts
+            ? [shortcuts[0], centreKey, shortcuts[1]] : [centreKey] + shortcuts
         let middleWeights = shortcuts.count == 2
-            ? [letter, centreWidth, letter] : [centreWidth] + Array(repeating: letter, count: shortcuts.count)
+            ? [1, centre.0, 1] : [centre.0] + Array(repeating: 1.0, count: shortcuts.count)
+        let middlePoints = shortcuts.count == 2
+            ? [0, centre.1, 0] : [centre.1] + Array(repeating: 0.0, count: shortcuts.count)
         return KeyboardRow(
             keys: Array(leading) + middle + row.keys[(spaceIndex + 1)...],
-            keyWeights: Array(repeating: each, count: leading.count) + middleWeights
-                + weights[(spaceIndex + 1)...]
+            keyWeights: Array(repeating: leadingUnits / count, count: leading.count) + middleWeights
+                + weights[(spaceIndex + 1)...],
+            keyExtraSpacing: Array(repeating: eachPoints, count: leading.count) + middlePoints
+                + points[(spaceIndex + 1)...]
         )
     }
 
