@@ -215,6 +215,20 @@ final class KeyboardLifecycleTests: XCTestCase {
         XCTAssertFalse(try stored("capsLocked", in: controller, as: Bool.self))
     }
 
+    func testCursorModeDimsEveryKeyAndRestoresItAfterwards() throws {
+        let controller = makeController()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)
+        let buttons: [KeyboardKeyButton] = try stored("keyButtons", in: controller)
+        let a = try XCTUnwrap(buttons.first { $0.key == .character("a") })
+        controller.keyboardTouchSurfaceDidBeginCursorDrag(surface)
+        let dimmed = a.traitCollection.userInterfaceStyle == .dark ? 0.6 : 0.5
+        XCTAssertEqual(a.alpha, dimmed, accuracy: 0.001)
+        XCTAssertEqual(a.titleLabel?.alpha ?? 1, 0, accuracy: 0.001)
+        controller.keyboardTouchSurfaceDidEndCursorDrag(surface)
+        XCTAssertEqual(a.alpha, 1, accuracy: 0.001)
+        XCTAssertEqual(a.titleLabel?.alpha ?? 0, 1, accuracy: 0.001)
+    }
+
     func testCapsLockSurvivesConsecutiveLetters() throws {
         let controller = makeController()
         let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", in: controller)

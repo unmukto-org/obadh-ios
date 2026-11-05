@@ -1780,34 +1780,51 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// Native shows the language name on the space bar for 0.75 s, fades it over
+    /// 0.25 s, and removes it at once when any key is touched (UIKitCore 26.5).
+    private static let spaceIntroVisibleDuration: TimeInterval = 0.75
+    private static let spaceIntroFadeDuration: TimeInterval = 0.25
+
     private func showSpaceLanguageIntro() {
         spaceLanguageIntroDismissal?.cancel()
         showsSpaceLanguageIntro = true
         refreshKeyboard()
 
         let dismissal = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            showsSpaceLanguageIntro = false
-            for button in keyButtons where button.key == .space {
-                UIView.transition(
-                    with: button,
-                    duration: 0.22,
-                    options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]
-                ) {
-                    button.updateAppearance(
-                        shifted: self.shifted,
-                        traitCollection: self.traitCollection,
-                        metrics: self.currentMetrics,
-                        showsSpaceIntro: false,
-                        spaceCaption: self.spaceCaption,
-                        capsLocked: self.capsLocked,
-                        returnPresentation: self.returnPresentation
-                    )
-                }
-            }
+            self?.hideSpaceLanguageIntro(animated: true)
         }
         spaceLanguageIntroDismissal = dismissal
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35, execute: dismissal)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.spaceIntroVisibleDuration, execute: dismissal)
+    }
+
+    private func hideSpaceLanguageIntro(animated: Bool) {
+        spaceLanguageIntroDismissal?.cancel()
+        spaceLanguageIntroDismissal = nil
+        guard showsSpaceLanguageIntro else { return }
+        showsSpaceLanguageIntro = false
+        for button in keyButtons where button.key == .space {
+            let update = {
+                button.updateAppearance(
+                    shifted: self.shifted,
+                    traitCollection: self.traitCollection,
+                    metrics: self.currentMetrics,
+                    showsSpaceIntro: false,
+                    spaceCaption: self.spaceCaption,
+                    capsLocked: self.capsLocked,
+                    returnPresentation: self.returnPresentation
+                )
+            }
+            if animated {
+                UIView.transition(
+                    with: button,
+                    duration: Self.spaceIntroFadeDuration,
+                    options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState],
+                    animations: update
+                )
+            } else {
+                update()
+            }
+        }
     }
 
     private func handleKeyTouchDown(_ key: KeyboardKey) {
@@ -2805,6 +2822,8 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func beginTouch(on key: KeyboardKey) {
+        // Any touch removes the space-bar language name at once, as native does.
+        hideSpaceLanguageIntro(animated: false)
         activeTouchKey = key
         setHighlightedKey(key)
         handleKeyTouchDown(key)
@@ -3061,6 +3080,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         voice.finishBeforeTyping()
         setHighlightedKey(.space)
         feedbackController.cursorDragBegan()
+        keyButtons.forEach { $0.setCursorModeDimmed(true) }
         cursorDragRemainder = 0
         cursorDragSettleContext = nil
         cursorDragSettleUntil = 0
@@ -3105,6 +3125,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         isCursorDragging = false
         cursorDragRemainder = 0
         clearHighlightedKey()
+        keyButtons.forEach { $0.setCursorModeDimmed(false) }
         selectionDidChangeBody()
         cursorDragSettleContext = currentCursorDragContext()
         cursorDragSettleUntil = CACurrentMediaTime() + 0.22
@@ -3116,6 +3137,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         cursorDragSettleContext = nil
         cursorDragSettleUntil = 0
         clearHighlightedKey()
+        keyButtons.forEach { $0.setCursorModeDimmed(false) }
     }
 
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBegin key: KeyboardKey) {

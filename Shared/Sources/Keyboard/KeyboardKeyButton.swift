@@ -124,7 +124,7 @@ final class KeyboardKeyButton: UIButton {
         currentMetrics = metrics
         self.returnPresentation = returnPresentation
         isEnabled = key != .spacer && (key != .returnKey || returnPresentation.isEnabled)
-        alpha = key == .spacer ? 0 : (isEnabled ? 1 : 0.45)
+        alpha = restingAlpha
         characterTitleOffset = 0
         let typeScale = rowHeight > 0 && metrics.minimumKeyHeight > 0
             ? rowHeight / metrics.minimumKeyHeight
@@ -507,6 +507,34 @@ final class KeyboardKeyButton: UIButton {
 
     @objc private func accessibilityMaterialDidChange() {
         applyPressedState(animated: false)
+    }
+
+    private var isCursorModeDimmed = false
+
+    private var restingAlpha: CGFloat {
+        let normal: CGFloat = key == .spacer ? 0 : (isEnabled ? 1 : 0.45)
+        guard isCursorModeDimmed else { return normal }
+        // Native space-bar cursor mode drops key faces to 0.5 (light) or 0.6
+        // (dark) while their labels fade out (UIKitCore 26.5).
+        return min(normal, traitCollection.userInterfaceStyle == .dark ? 0.6 : 0.5)
+    }
+
+    /// Dims the key for space-bar cursor mode, or restores it, over native's
+    /// 0.2 s ease-in-out.
+    func setCursorModeDimmed(_ dimmed: Bool) {
+        guard dimmed != isCursorModeDimmed else { return }
+        isCursorModeDimmed = dimmed
+        UIView.animate(
+            withDuration: 0.2,
+            delay: 0,
+            options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction]
+        ) {
+            self.alpha = self.restingAlpha
+            let contentAlpha: CGFloat = dimmed ? 0 : 1
+            for label in [self.titleLabel, self.imageView, self.secondaryLabel, self.spaceLanguageLabel] as [UIView?] {
+                label?.alpha = contentAlpha
+            }
+        }
     }
 
     override var isHighlighted: Bool {
