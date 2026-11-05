@@ -118,6 +118,18 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertEqual(proxy.text, "ক" + first.character)
     }
 
+    func testADisabledReturnIgnoresTheTouch() throws {
+        let proxy = FieldDocumentProxy()
+        proxy.enablesReturnKeyAutomatically = true
+        let controller = make(proxy)
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        controller.keyboardTouchSurface(surface, didBegin: .returnKey)
+        let highlighted: KeyboardKeyButton? = Mirror(reflecting: controller).children
+            .first { $0.label == "highlightedKeyButton" }?.value as? KeyboardKeyButton
+        XCTAssertNil(highlighted, "An empty field's Return is disabled and must not highlight")
+        controller.keyboardTouchSurfaceDidCancel(surface)
+    }
+
     func testLongPressOffersNothingInLiteralFields() throws {
         let proxy = FieldDocumentProxy()
         proxy.keyboardType = .emailAddress

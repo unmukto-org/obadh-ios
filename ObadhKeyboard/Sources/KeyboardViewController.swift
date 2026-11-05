@@ -152,6 +152,9 @@ class KeyboardViewController: UIInputViewController {
     /// Whether anything was typed since switching to the 123 or #+= page; native
     /// returns to letters after "something, then space" (UIKeyboardLayoutStar).
     private var typedSincePageSwitch = false
+    /// When the previous key press committed; guards the iPad dismiss key.
+    private var lastKeyPressTime: CFTimeInterval = 0
+    private static let dismissGuardInterval: CFTimeInterval = 0.5
     private var fieldPolicy = KeyboardFieldPolicy()
     private var hostDocumentIdentifier: UUID?
     private var hostKeyboardType: UIKeyboardType?
@@ -2034,12 +2037,16 @@ class KeyboardViewController: UIInputViewController {
             shifted = capsLocked
             manualShiftOverride = capsLocked ? true : nil
         case .hideKeyboard:
+            // Native ignores the dismiss key within 0.5 s of the previous key lift,
+            // so a fast typist cannot hide the keyboard by grazing it.
+            guard CACurrentMediaTime() - lastKeyPressTime >= Self.dismissGuardInterval else { break }
             keyboardTouchSurface.cancelTracking()
             dismissKeyboard()
         case .spacer:
             break
         }
         previousKeyWasSpace = key == .space
+        lastKeyPressTime = CACurrentMediaTime()
         refreshKeyboard()
     }
 
@@ -2867,6 +2874,9 @@ class KeyboardViewController: UIInputViewController {
         // Any touch removes the space-bar language name at once, as native does.
         hideSpaceLanguageIntro(animated: false)
         activeTouchKey = key
+        // A disabled key (an automatically disabled Return) ignores the touch
+        // entirely: no highlight and no click, as native does.
+        guard keyIsEnabled(key) else { return }
         setHighlightedKey(key)
         handleKeyTouchDown(key)
     }
