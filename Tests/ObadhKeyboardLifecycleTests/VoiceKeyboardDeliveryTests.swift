@@ -171,13 +171,18 @@ final class VoiceKeyboardDeliveryTests: XCTestCase {
 
     func testReturningToADifferentDocumentLeavesFinalInAppWithoutAcknowledgement() throws {
         let host = DeliveryHost()
+        host.document.insertText("Dear team")
         host.voiceDocumentIdentifier = UUID()
         let voice = coordinator(host)
         voice.micTapped()
         try publish(host.id)
+        // A different field: new identifier and different text before the
+        // cursor. (A new identifier alone is not enough: iOS 27 gives the same
+        // field a new one on return, and it is matched by its text.)
         host.voiceDocumentIdentifier = UUID()
+        host.document.insertions = ["Shopping list"]
         voice.hostDidAppear()
-        XCTAssertTrue(host.document.insertions.isEmpty)
+        XCTAssertEqual(host.document.insertions, ["Shopping list"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: VoiceSessionChannel.commandURL(in: directory).path))
         voice.hostDidDisappear()
     }
