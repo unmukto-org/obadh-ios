@@ -2,29 +2,25 @@ import XCTest
 @testable import ObadhKeyboardCore
 
 final class BackspaceRepeatPolicyTests: XCTestCase {
-    func testPolicyWaitsBeforeRepeating() {
-        XCTAssertNil(BackspaceRepeatPolicy.nativeLike.stage(elapsed: 0.2))
+    private let policy = BackspaceRepeatPolicy.nativeLike
+
+    /// Native iOS 26.5 values (UIKitCore `_UIKeyboardStateManager`).
+    func testMatchesNativeTiming() {
+        XCTAssertEqual(policy.initialDelay, 0.5)
+        XCTAssertEqual(policy.stage(completedRepeats: 0), BackspaceRepeatStage(unit: .character, interval: 0.1))
     }
 
-    /// A short hold stays character-by-character, so small corrections are precise.
-    func testShortHoldDeletesCharacters() {
-        XCTAssertEqual(BackspaceRepeatPolicy.nativeLike.stage(elapsed: 0.5)?.unit, .character)
-        XCTAssertEqual(BackspaceRepeatPolicy.nativeLike.stage(elapsed: 1.4)?.unit, .character)
+    /// The first twenty repeats delete characters at an even pace, so short
+    /// corrections stay controllable.
+    func testShortHoldDeletesCharactersEvenly() {
+        for repeats in 0..<20 {
+            XCTAssertEqual(policy.stage(completedRepeats: repeats), BackspaceRepeatStage(unit: .character, interval: 0.1))
+        }
     }
 
-    /// A sustained hold graduates to whole-word deletion, native-style.
+    /// After twenty repeats (about 2.5 s) it graduates to whole words.
     func testSustainedHoldDeletesWords() {
-        XCTAssertEqual(BackspaceRepeatPolicy.nativeLike.stage(elapsed: 3.0)?.unit, .word)
-        XCTAssertEqual(BackspaceRepeatPolicy.nativeLike.stage(elapsed: 4.5)?.unit, .word)
-    }
-
-    /// Within the character phase, the interval tightens.
-    func testCharacterRepeatAcceleratesBeforeEscalating() {
-        let initial = BackspaceRepeatPolicy.nativeLike.stage(elapsed: 0.5)
-        let medium = BackspaceRepeatPolicy.nativeLike.stage(elapsed: 1.4)
-
-        XCTAssertEqual(initial?.unit, .character)
-        XCTAssertEqual(medium?.unit, .character)
-        XCTAssertLessThan(medium?.interval ?? 1, initial?.interval ?? 0)
+        XCTAssertEqual(policy.stage(completedRepeats: 20), BackspaceRepeatStage(unit: .word, interval: 0.35))
+        XCTAssertEqual(policy.stage(completedRepeats: 60).unit, .word)
     }
 }

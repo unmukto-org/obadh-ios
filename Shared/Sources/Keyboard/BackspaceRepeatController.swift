@@ -1,10 +1,13 @@
 import Foundation
 
+/// Drives held-delete repeats at the policy's exact times. Each repeat schedules
+/// the next one-shot timer (instead of polling a fast repeating timer, which
+/// rounded every interval up to its tick), in the run loop's common modes so a
+/// repeat is not held back while UIKit is tracking touches.
 final class BackspaceRepeatController: NSObject {
     private let policy: BackspaceRepeatPolicy
     private var timer: Timer?
-    private var startedAt: Date?
-    private var lastFireAt: Date?
+    private var completedRepeats = 0
     private var action: ((BackspaceDeletionUnit) -> Void)?
 
     init(policy: BackspaceRepeatPolicy = .nativeLike) {
@@ -21,7 +24,7 @@ final class BackspaceRepeatController: NSObject {
     private final class TimerTarget: NSObject {
         weak var owner: BackspaceRepeatController?
         init(owner: BackspaceRepeatController) { self.owner = owner }
-        @objc func timerFired(_ timer: Timer) { owner?.tick() }
+        @objc func timerFired(_ timer: Timer) { owner?.fire() }
     }
 
     var isActive: Bool {
@@ -30,38 +33,37 @@ final class BackspaceRepeatController: NSObject {
 
     func begin(action: @escaping (BackspaceDeletionUnit) -> Void) {
         guard !isActive else { return }
-
-        let now = Date()
-        startedAt = now
-        lastFireAt = now
+        completedRepeats = 0
         self.action = action
-
-        timer = Timer.scheduledTimer(
-            timeInterval: 0.03,
-            target: TimerTarget(owner: self),
-            selector: #selector(TimerTarget.timerFired(_:)),
-            userInfo: nil,
-            repeats: true
-        )
+        schedule(after: policy.initialDelay)
     }
 
     func end() {
         timer?.invalidate()
         timer = nil
-        startedAt = nil
-        lastFireAt = nil
+        completedRepeats = 0
         action = nil
     }
 
-    private func tick() {
-        guard let startedAt, let lastFireAt, let action else { return }
+    private func schedule(after delay: TimeInterval) {
+        let timer = Timer(
+            timeInterval: delay,
+            target: TimerTarget(owner: self),
+            selector: #selector(TimerTarget.timerFired(_:)),
+            userInfo: nil,
+            repeats: false
+        )
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
 
-        let now = Date()
-        let elapsed = now.timeIntervalSince(startedAt)
-        guard let stage = policy.stage(elapsed: elapsed) else { return }
-        guard now.timeIntervalSince(lastFireAt) >= stage.interval else { return }
-
-        self.lastFireAt = now
+    private func fire() {
+        guard let action else { return }
+        let stage = policy.stage(completedRepeats: completedRepeats)
+        completedRepeats += 1
+        // Schedule first: the action may end the repeat (for example at the
+        // start of the document), which must win.
+        schedule(after: policy.stage(completedRepeats: completedRepeats).interval)
         action(stage.unit)
     }
 }

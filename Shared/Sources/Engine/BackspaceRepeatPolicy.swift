@@ -5,34 +5,30 @@ struct BackspaceRepeatStage: Equatable {
     let interval: TimeInterval
 }
 
+/// Held-delete timing, read from iOS 26.5 UIKitCore (`_UIKeyboardStateManager`
+/// startAutoDeleteTimer / completeHandleAutoDelete): the first delete happens on
+/// touch-down (the caller does that), repeating starts after 0.5 s at one
+/// character every 0.1 s, and after 20 repeats it deletes a whole word every
+/// 0.35 s. A slow, even character repeat keeps short corrections controllable;
+/// word deletion takes over for clearing a phrase.
 struct BackspaceRepeatPolicy {
     static let nativeLike = Self(
-        initialDelay: 0.38,
-        mediumRepeatStart: 1.2,
-        fastRepeatStart: 2.8,
-        fastestRepeatStart: 4.2
+        initialDelay: 0.5,
+        characterInterval: 0.1,
+        characterRepeatsBeforeWords: 20,
+        wordInterval: 0.35
     )
 
     let initialDelay: TimeInterval
-    let mediumRepeatStart: TimeInterval
-    let fastRepeatStart: TimeInterval
-    let fastestRepeatStart: TimeInterval
+    let characterInterval: TimeInterval
+    let characterRepeatsBeforeWords: Int
+    let wordInterval: TimeInterval
 
-    func stage(elapsed: TimeInterval) -> BackspaceRepeatStage? {
-        guard elapsed >= initialDelay else { return nil }
-
-        // A brief hold accelerates character-by-character, so short corrections stay
-        // precise. A sustained hold graduates to whole-word deletion, the way the
-        // system keyboard does, so clearing a phrase doesn't take forever.
-        if elapsed < mediumRepeatStart {
-            return BackspaceRepeatStage(unit: .character, interval: 0.055)
-        }
-        if elapsed < fastRepeatStart {
-            return BackspaceRepeatStage(unit: .character, interval: 0.044)
-        }
-        if elapsed < fastestRepeatStart {
-            return BackspaceRepeatStage(unit: .word, interval: 0.12)
-        }
-        return BackspaceRepeatStage(unit: .word, interval: 0.09)
+    /// The repeat to perform after `completedRepeats` repeats have already run,
+    /// and the wait before the one after it.
+    func stage(completedRepeats: Int) -> BackspaceRepeatStage {
+        completedRepeats < characterRepeatsBeforeWords
+            ? BackspaceRepeatStage(unit: .character, interval: characterInterval)
+            : BackspaceRepeatStage(unit: .word, interval: wordInterval)
     }
 }

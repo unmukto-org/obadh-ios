@@ -29,7 +29,7 @@ final class KeyboardLifecycleTests: XCTestCase {
 
     func testRepeatStillFiresAndStops() async throws {
         let repeater = BackspaceRepeatController(policy: BackspaceRepeatPolicy(
-            initialDelay: 0, mediumRepeatStart: 1, fastRepeatStart: 2, fastestRepeatStart: 3))
+            initialDelay: 0, characterInterval: 0.01, characterRepeatsBeforeWords: 20, wordInterval: 0.01))
         defer { repeater.end() }
         var calls = 0
         let repeated = expectation(description: "Held delete repeats")
