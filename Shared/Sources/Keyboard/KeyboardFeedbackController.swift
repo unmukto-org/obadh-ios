@@ -184,6 +184,9 @@ final class KeyboardFeedbackController {
     // MARK: Public API
 
     func keyTouched(_ key: KeyboardKey) {
+        #if DEBUG
+        TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled && key != .emoji))
+        #endif
         // One uniform tick for every printing key; the emoji/globe language key
         // stays silent, matching Apple's own keyboard.
         if hapticFeedbackEnabled, key != .emoji {
@@ -193,6 +196,9 @@ final class KeyboardFeedbackController {
     }
 
     func suggestionAccepted() {
+        #if DEBUG
+        TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled))
+        #endif
         if hapticFeedbackEnabled {
             emit(Self.standardTick)
         }
@@ -200,12 +206,18 @@ final class KeyboardFeedbackController {
     }
 
     func cursorDragBegan() {
+        #if DEBUG
+        TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled))
+        #endif
         if hapticFeedbackEnabled {
             emit(Self.standardTick)
         }
     }
 
     func backspaceRepeated(unit: BackspaceDeletionUnit) {
+        #if DEBUG
+        TypingTiming.shared.record("feedback_request", detail: "haptic", suppressed: !(fullAccessGranted && hapticFeedbackEnabled))
+        #endif
         if hapticFeedbackEnabled {
             switch unit {
             case .character:
@@ -220,6 +232,9 @@ final class KeyboardFeedbackController {
     // MARK: Playback
 
     private func playInputClick(_ sound: KeyboardClickSound) {
+        #if DEBUG
+        TypingTiming.shared.record("feedback_request", detail: "click", suppressed: !inputClicksEnabled)
+        #endif
         guard inputClicksEnabled else { return }
         // No custom audio session, duplicate click or per-key volume adjustment.
         requestSystemClick(sound)

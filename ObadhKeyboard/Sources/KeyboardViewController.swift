@@ -77,6 +77,9 @@ class KeyboardViewController: UIInputViewController {
     private var themeNotificationToken: Int32?
     private var keyboardBackgroundView = UIInputView(frame: .zero, inputViewStyle: .keyboard)
     private let keyboardTouchSurface = KeyboardTouchSurfaceView()
+    #if DEBUG
+    private var timingPreviewOrigin: TypingTiming.Origin?
+    #endif
     private let keyPreviewCallout = KeyboardKeyPreviewCallout()
     /// iOS 26+ Liquid Glass group hosting `keyboardStack`, so all per-key glass
     /// views render in a single merged pass instead of ~33 separate ones. nil
@@ -816,6 +819,7 @@ class KeyboardViewController: UIInputViewController {
             return
         }
         let now = link.timestamp
+        TypingTiming.shared.record("frame_opportunity", frameTimestamp: now, targetTimestamp: link.targetTimestamp)
         // `targetTimestamp - timestamp` is the display's current frame budget, which
         // varies with ProMotion, so the threshold is derived rather than hardcoded.
         let expected = link.targetTimestamp - now
@@ -1619,6 +1623,15 @@ class KeyboardViewController: UIInputViewController {
     private func refreshSuggestionsBody() {
         suggestionGeneration &+= 1
         let generation = suggestionGeneration
+        #if DEBUG
+        let timingOrigin = TypingTiming.shared.captureOrigin()
+        var timingAsync = false
+        TypingTiming.shared.record("suggestion_generation_start", generation: generation)
+        defer {
+            TypingTiming.shared.record("suggestion_sync_end", generation: generation)
+            if !timingAsync { TypingTiming.shared.record("suggestion_generation_end", generation: generation, detail: "synchronous") }
+        }
+        #endif
         let engine = self.engine
         activeCursorWord = nil
 
@@ -1647,6 +1660,9 @@ class KeyboardViewController: UIInputViewController {
             let limit = composer.autocorrectFetchLimit
             let autoInsert = keyboardPreferences.autoInsertTopCorrection
             let shownWord = composer.preview
+            #if DEBUG
+            timingAsync = true
+            #endif
             scheduleSuggestionQuery { [weak self] in
                 // One traversal supplies both text and provenance, even with
                 // ordinary auto-insert off: exact loanwords are always defaults.
@@ -1657,6 +1673,10 @@ class KeyboardViewController: UIInputViewController {
                 // provenance, the auto-insert gate (when enabled).
                 let baselineFrequency = shownWord.isEmpty ? 0 : engine.wordFrequency(shownWord)
                 Task { @MainActor in
+                    #if DEBUG
+                    var timingApplied = false
+                    defer { TypingTiming.shared.finishSuggestion(origin: timingOrigin, generation: generation, applied: timingApplied) }
+                    #endif
                     guard let self, self.suggestionGeneration == generation else { return }
                     self.deterministicIsOOV = !shownWord.isEmpty && baselineFrequency == 0
                     self.composer.mergeAutocorrectCandidates(candidates, generation: composerGeneration)
@@ -1667,6 +1687,9 @@ class KeyboardViewController: UIInputViewController {
                         isProtectedWord: { self.learnedWordStore.isProtected($0) }
                     )
                     self.updateCompositionSuggestionBar()
+                    #if DEBUG
+                    timingApplied = true
+                    #endif
                 }
             }
             return
@@ -1688,6 +1711,9 @@ class KeyboardViewController: UIInputViewController {
             }
             activeCursorWord = cursorWord
             let slots = suggestionSlotCount
+            #if DEBUG
+            timingAsync = true
+            #endif
             scheduleSuggestionQuery { [weak self] in
                 let alternatives = engine
                     .wordAlternatives(for: cursorWord.word, limit: slots + 1)
@@ -1695,8 +1721,15 @@ class KeyboardViewController: UIInputViewController {
                     .prefix(slots)
                     .map { KeyboardSuggestion(text: $0, source: .autocorrect) }
                 Task { @MainActor in
+                    #if DEBUG
+                    var timingApplied = false
+                    defer { TypingTiming.shared.finishSuggestion(origin: timingOrigin, generation: generation, applied: timingApplied) }
+                    #endif
                     guard let self, self.suggestionGeneration == generation else { return }
                     self.suggestionBar.update(suggestions: alternatives, emojis: self.carriedEmojis)
+                    #if DEBUG
+                    timingApplied = true
+                    #endif
                 }
             }
             return
@@ -1711,6 +1744,9 @@ class KeyboardViewController: UIInputViewController {
         // Fetch a little deeper than the strip can show so dedup between the session
         // and context sources still leaves a full row.
         let fetchLimit = slots * 2
+        #if DEBUG
+        timingAsync = true
+        #endif
         scheduleSuggestionQuery { [weak self] in
             let contextSuggestions = engine
                 .autosuggestSuggestions(for: contextBeforeInput, limit: fetchLimit)
@@ -1730,8 +1766,15 @@ class KeyboardViewController: UIInputViewController {
                 merged = Array(contextSuggestions.prefix(slots))
             }
             Task { @MainActor in
+                #if DEBUG
+                var timingApplied = false
+                defer { TypingTiming.shared.finishSuggestion(origin: timingOrigin, generation: generation, applied: timingApplied) }
+                #endif
                 guard let self, self.suggestionGeneration == generation else { return }
                 self.suggestionBar.update(suggestions: merged, emojis: self.carriedEmojis)
+                #if DEBUG
+                timingApplied = true
+                #endif
             }
         }
     }
@@ -1788,6 +1831,8 @@ class KeyboardViewController: UIInputViewController {
 
     private func handleKeyPress(_ key: KeyboardKey) {
         #if DEBUG
+        TypingTiming.shared.record("commit_handler_start")
+        defer { TypingTiming.shared.record("commit_handler_end") }
         KeystrokeProfile.shared.beginKeystroke()
         defer { KeystrokeProfile.shared.endKeystroke() }
         #endif
@@ -1835,7 +1880,12 @@ class KeyboardViewController: UIInputViewController {
                 prepareComposerInput(for: output)
             }
             if !fieldPolicy.usesBanglaComposition {
-                performTextUpdate { textDocumentProxy.insertText(output) }
+                performTextUpdate {
+                    textDocumentProxy.insertText(output)
+                    #if DEBUG
+                    TypingTiming.shared.record("insert_return")
+                    #endif
+                }
                 manualShiftOverride = nil
                 shifted = capsLocked
                 break
@@ -1890,6 +1940,9 @@ class KeyboardViewController: UIInputViewController {
             _ = commitActiveInputIfNeeded(replaceEmoticons: true)
             performTextUpdate {
                 textDocumentProxy.insertText("\n")
+                #if DEBUG
+                TypingTiming.shared.record("insert_return")
+                #endif
             }
             engineQueue.async { [engine] in engine.clearAutosuggestSession() }
         case .backspace:
@@ -1933,7 +1986,12 @@ class KeyboardViewController: UIInputViewController {
             advanceToNextInputMode()
         case .tab:
             _ = commitActiveInputIfNeeded(replaceEmoticons: true)
-            performTextUpdate { textDocumentProxy.insertText("\t") }
+            performTextUpdate {
+                textDocumentProxy.insertText("\t")
+                #if DEBUG
+                TypingTiming.shared.record("insert_return")
+                #endif
+            }
         case .capsLock:
             capsLocked.toggle()
             shifted = capsLocked
@@ -2061,8 +2119,16 @@ class KeyboardViewController: UIInputViewController {
 
         guard performEmojiSearchBackspace() else { return }
         feedbackController.keyTouched(.backspace)
+        #if DEBUG
+        let timingOrigin = TypingTiming.shared.currentOrigin
+        #endif
         backspaceRepeater.begin { [weak self] _ in
             guard let self else { return }
+            #if DEBUG
+            let timingPrevious = TypingTiming.shared.push(timingOrigin)
+            defer { TypingTiming.shared.restore(timingPrevious) }
+            TypingTiming.shared.record("delete_repeat")
+            #endif
             guard performEmojiSearchBackspace() else {
                 endBackspacePress()
                 return
@@ -2090,8 +2156,16 @@ class KeyboardViewController: UIInputViewController {
 
         guard performBackspace(unit: .character, requiresTextEvidence: true) else { return }
         feedbackController.keyTouched(.backspace)
+        #if DEBUG
+        let timingOrigin = TypingTiming.shared.currentOrigin
+        #endif
         backspaceRepeater.begin { [weak self] unit in
             guard let self else { return }
+            #if DEBUG
+            let timingPrevious = TypingTiming.shared.push(timingOrigin)
+            defer { TypingTiming.shared.restore(timingPrevious) }
+            TypingTiming.shared.record("delete_repeat")
+            #endif
             // Honour the escalation the policy hands us: a sustained hold graduates
             // from characters to whole words, native-style. Previously this arm threw
             // the unit away and always deleted one character, so clearing several
@@ -2155,6 +2229,9 @@ class KeyboardViewController: UIInputViewController {
         if unit == .character || contextBeforeInput?.isEmpty != false {
             performTextUpdate {
                 textDocumentProxy.deleteBackward()
+                #if DEBUG
+                TypingTiming.shared.record("delete_return")
+                #endif
             }
             engine.clearAutosuggestSession()
             refreshSuggestions()
@@ -2168,6 +2245,9 @@ class KeyboardViewController: UIInputViewController {
         guard deleteCount > 0 else {
             performTextUpdate {
                 textDocumentProxy.deleteBackward()
+                #if DEBUG
+                TypingTiming.shared.record("delete_return")
+                #endif
             }
             refreshSuggestions()
             return true
@@ -2176,6 +2256,9 @@ class KeyboardViewController: UIInputViewController {
         performTextUpdate {
             for _ in 0..<deleteCount {
                 textDocumentProxy.deleteBackward()
+                #if DEBUG
+                TypingTiming.shared.record("delete_return")
+                #endif
             }
         }
         engine.clearAutosuggestSession()
@@ -2222,6 +2305,9 @@ class KeyboardViewController: UIInputViewController {
         if !commitActiveInputIfNeeded(trailingText: output, replaceEmoticons: true) {
             performTextUpdate {
                 textDocumentProxy.insertText(output)
+                #if DEBUG
+                TypingTiming.shared.record("insert_return")
+                #endif
             }
         }
         engine.clearAutosuggestSession()
@@ -2308,8 +2394,14 @@ class KeyboardViewController: UIInputViewController {
     private func applySmartPunctuation(_ substitution: SmartPunctuationResult) {
         for _ in 0..<substitution.deleteBefore {
             textDocumentProxy.deleteBackward()
+            #if DEBUG
+            TypingTiming.shared.record("delete_return")
+            #endif
         }
         textDocumentProxy.insertText(substitution.insertion)
+        #if DEBUG
+        TypingTiming.shared.record("insert_return")
+        #endif
     }
 
     private func refreshCompositionPreview() {
@@ -2754,10 +2846,16 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func setHighlightedKey(_ key: KeyboardKey) {
+        #if DEBUG
+        TypingTiming.shared.record("highlight_request")
+        #endif
         guard highlightedKeyButton?.key != key else { return }
         highlightedKeyButton?.isHighlighted = false
         let keyButton = keyButtons.first { $0.key == key }
         keyButton?.isHighlighted = true
+        #if DEBUG
+        if keyButton != nil { TypingTiming.shared.record("highlight_model") }
+        #endif
         highlightedKeyButton = keyButton
         if let keyButton {
             showKeyPreview(for: keyButton)
@@ -2767,12 +2865,18 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func clearHighlightedKey() {
+        #if DEBUG
+        if highlightedKeyButton != nil { TypingTiming.shared.record("highlight_clear_model") }
+        #endif
         highlightedKeyButton?.isHighlighted = false
         highlightedKeyButton = nil
         scheduleKeyPreviewDismissal()
     }
 
     private func showKeyPreview(for button: KeyboardKeyButton) {
+        #if DEBUG
+        TypingTiming.shared.record("preview_show_request")
+        #endif
         keyPreviewDismissal?.cancel()
         keyPreviewDismissal = nil
         // Any fade-out still running belongs to an older key; its completion must
@@ -2795,6 +2899,9 @@ class KeyboardViewController: UIInputViewController {
             return
         }
 
+        #if DEBUG
+        timingPreviewOrigin = TypingTiming.shared.currentOrigin
+        #endif
         keyPreviewCallout.update(
             text: previewText,
             metrics: metrics,
@@ -2817,6 +2924,9 @@ class KeyboardViewController: UIInputViewController {
         )
 
         keyPreviewCallout.frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+        #if DEBUG
+        TypingTiming.shared.record("preview_model")
+        #endif
         view.bringSubviewToFront(keyPreviewCallout)
 
         guard keyPreviewCallout.isHidden || keyPreviewCallout.alpha < 1 else {
@@ -2839,6 +2949,9 @@ class KeyboardViewController: UIInputViewController {
 
     private func scheduleKeyPreviewDismissal() {
         guard !keyPreviewCallout.isHidden else { return }
+        #if DEBUG
+        TypingTiming.shared.record("preview_hide_scheduled", origin: timingPreviewOrigin)
+        #endif
         keyPreviewDismissal?.cancel()
         let dismissal = DispatchWorkItem { [weak self] in
             self?.hideKeyPreview(animated: true)
@@ -2848,6 +2961,10 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func hideKeyPreview(animated: Bool) {
+        #if DEBUG
+        let timingHideOrigin = timingPreviewOrigin
+        TypingTiming.shared.record("preview_hide_request", origin: timingHideOrigin)
+        #endif
         keyPreviewDismissal?.cancel()
         keyPreviewDismissal = nil
         guard !keyPreviewCallout.isHidden else { return }
@@ -2872,7 +2989,10 @@ class KeyboardViewController: UIInputViewController {
         ) {
             self.keyPreviewCallout.alpha = 0
             self.keyPreviewCallout.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
-        } completion: { _ in
+        } completion: { finished in
+            #if DEBUG
+            TypingTiming.shared.record("preview_hide_completion", origin: timingHideOrigin, detail: finished ? "finished" : "interrupted")
+            #endif
             finish()
         }
     }
@@ -3094,7 +3214,12 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
             // Native-style: accepting a candidate finishes the word, so the
             // separator comes with it (quoted "keep my spelling" included).
             if fieldPolicy.allowsSmartSpacing {
-                performTextUpdate { textDocumentProxy.insertText(" ") }
+                performTextUpdate {
+                    textDocumentProxy.insertText(" ")
+                    #if DEBUG
+                    TypingTiming.shared.record("insert_return")
+                    #endif
+                }
             }
             composer.clear()
             if shouldLearn { observeCommittedToken(suggestion.text, keep: keepsLiteral) }
@@ -3139,6 +3264,9 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
         }
         performTextUpdate {
             textDocumentProxy.insertText(emoji)
+            #if DEBUG
+            TypingTiming.shared.record("insert_return")
+            #endif
         }
         // Taking the offer ends it. Without this the carried slot keeps offering the
         // same emoji after it has been inserted, and a second tap doubles it.
@@ -3155,6 +3283,9 @@ extension KeyboardViewController: EmojiPanelViewDelegate {
         feedbackController.suggestionAccepted()
         performTextUpdate {
             textDocumentProxy.insertText(item.emoji)
+            #if DEBUG
+            TypingTiming.shared.record("insert_return")
+            #endif
         }
         emojiRecentStore.record(item.emoji)
         view.recordRecentEmoji(item.emoji)
@@ -3272,6 +3403,7 @@ private struct DocumentProxyEditor: TextDocumentEditing {
 
     func insertText(_ text: String) {
         #if DEBUG
+        defer { TypingTiming.shared.record("insert_return") }
         KeystrokeProfile.shared.measureProxy(.insert) { proxy.insertText(text) }
         #else
         proxy.insertText(text)
@@ -3280,6 +3412,7 @@ private struct DocumentProxyEditor: TextDocumentEditing {
 
     func deleteBackward() {
         #if DEBUG
+        defer { TypingTiming.shared.record("delete_return") }
         KeystrokeProfile.shared.measureProxy(.delete) { proxy.deleteBackward() }
         #else
         proxy.deleteBackward()
@@ -3298,6 +3431,16 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
     /// Compile-excluded from Release (see KeyboardDebugChannel).
     func handleDebugCommand(_ command: String, argument: String?) {
         switch command {
+        case "timing":
+            switch argument {
+            case "on": TypingTiming.shared.start()
+            case "off": TypingTiming.shared.stop()
+            case "dump": TypingTiming.shared.dump()
+            case "benchmark":
+                let value = TypingTiming.shared.benchmark()
+                lifecycleLog.notice("OBADH-TIMING benchmark disabled_ns=\(value.disabledNanosecondsPerCall, privacy: .public) enabled_ns=\(value.enabledNanosecondsPerCall, privacy: .public)")
+            default: lifecycleLog.notice("OBADH-TIMING use timing:on|off|dump|benchmark")
+            }
         case "voice":
             voice.debugShowPanel(argument)
         case "advance":

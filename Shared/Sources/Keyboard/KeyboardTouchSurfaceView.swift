@@ -1,4 +1,7 @@
 import UIKit
+#if DEBUG
+import QuartzCore
+#endif
 
 @MainActor
 protocol KeyboardTouchSurfaceViewDelegate: AnyObject {
@@ -62,6 +65,9 @@ class KeyboardTouchSurfaceView: UIView {
     var dragThreshold: CGFloat = 18
     var subsequentDragThreshold: CGFloat = 12
     private final class Contact {
+        #if DEBUG
+        var timingOrigin: TypingTiming.Origin?
+        #endif
         let touch: UITouch
         let beganLocation: CGPoint
         let beganKey: KeyboardKey
@@ -141,6 +147,12 @@ class KeyboardTouchSurfaceView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        #if DEBUG
+        if TypingTiming.shared.isEnabled {
+            let receipt = CACurrentMediaTime()
+            for touch in touches { TypingTiming.shared.receiveDown(ObjectIdentifier(touch), hardwareTime: touch.timestamp, receiptTime: receipt) }
+        }
+        #endif
         // Once the spacebar owns a cursor drag, other fingers cannot queue text
         // that would unexpectedly appear when the dragging finger lifts.
         guard contacts.first?.cursorDragActive != true else { return }
@@ -169,7 +181,12 @@ class KeyboardTouchSurfaceView: UIView {
             if forceCommitsOnNewContact, !contacts.isEmpty { commitPrecedingContacts() }
             let point = touch.location(in: self)
             guard let region = resolve(point) else { continue }
-            contacts.append(Contact(touch: touch, location: point, region: region))
+            let contact = Contact(touch: touch, location: point, region: region)
+            #if DEBUG
+            contact.timingOrigin = TypingTiming.shared.origin(for: ObjectIdentifier(touch))
+            TypingTiming.shared.record("queue_enter", origin: contact.timingOrigin)
+            #endif
+            contacts.append(contact)
         }
         drainContacts()
     }
@@ -188,12 +205,24 @@ class KeyboardTouchSurfaceView: UIView {
             reportFlick(contact)
             guard contact === contacts.first else { return }
             if let region = contact.region, region.key != previousKey {
+                #if DEBUG
+                TypingTiming.shared.withOrigin(contact.timingOrigin) {
+                    delegate?.keyboardTouchSurface(self, didMoveTo: region.key)
+                }
+                #else
                 delegate?.keyboardTouchSurface(self, didMoveTo: region.key)
+                #endif
             }
         }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        #if DEBUG
+        if TypingTiming.shared.isEnabled {
+            let receipt = CACurrentMediaTime()
+            for touch in touches { TypingTiming.shared.receiveEnd(ObjectIdentifier(touch), hardwareTime: touch.timestamp, cancelled: false, receiptTime: receipt) }
+        }
+        #endif
         for contact in contacts where !contact.ended && touches.contains(contact.touch) {
             let previousLocation = contact.location
             update(contact)
@@ -208,6 +237,12 @@ class KeyboardTouchSurfaceView: UIView {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        #if DEBUG
+        if TypingTiming.shared.isEnabled {
+            let receipt = CACurrentMediaTime()
+            for touch in touches { TypingTiming.shared.receiveEnd(ObjectIdentifier(touch), hardwareTime: touch.timestamp, cancelled: true, receiptTime: receipt) }
+        }
+        #endif
         let first = contacts.first
         for contact in contacts where touches.contains(contact.touch) {
             cancelCursorDragHold(contact)
@@ -228,7 +263,12 @@ class KeyboardTouchSurfaceView: UIView {
     /// second-thumb releases. Later events from those fingers cannot type.
     func cancelTracking() {
         let first = contacts.first
-        for contact in contacts { cancelCursorDragHold(contact) }
+        for contact in contacts {
+            cancelCursorDragHold(contact)
+            #if DEBUG
+            TypingTiming.shared.cancelTracked(ObjectIdentifier(contact.touch), origin: contact.timingOrigin)
+            #endif
+        }
         contacts.removeAll()
         activeTouch = nil
         if let first { resetFlick(first) }
@@ -328,7 +368,14 @@ class KeyboardTouchSurfaceView: UIView {
             if !contact.announced {
                 contact.announced = true
                 activeTouch = contact.touch
+                #if DEBUG
+                TypingTiming.shared.withOrigin(contact.timingOrigin) {
+                    TypingTiming.shared.record("announce")
+                    delegate?.keyboardTouchSurface(self, didBegin: contact.region?.key ?? contact.beganKey)
+                }
+                #else
                 delegate?.keyboardTouchSurface(self, didBegin: contact.region?.key ?? contact.beganKey)
+                #endif
                 // A delegate may replace the layout or dismiss the keyboard.
                 guard contact === contacts.first else { return }
                 startCursorDragHold(contact)
@@ -344,11 +391,18 @@ class KeyboardTouchSurfaceView: UIView {
                 delegate?.keyboardTouchSurfaceDidEndCursorDrag(self)
                 continue
             }
+            #if DEBUG
+            TypingTiming.shared.withOrigin(contact.timingOrigin) {
+                TypingTiming.shared.record("commit_dispatch")
+                delegate?.keyboardTouchSurface(self, didEnd: flicked ? contact.beganKey : contact.region?.key, flickedDown: flicked)
+            }
+            #else
             delegate?.keyboardTouchSurface(
                 self,
                 didEnd: flicked ? contact.beganKey : contact.region?.key,
                 flickedDown: flicked
             )
+            #endif
         }
     }
 
