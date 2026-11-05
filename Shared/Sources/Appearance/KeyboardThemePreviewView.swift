@@ -32,12 +32,11 @@
       clipsToBounds = true
       layer.cornerRadius = 16
       addSubview(board)
-      // The containing app has no host-owned keyboard backdrop. A semantic
-      // gray underlay makes the unchanged translucent System keys visible here;
-      // the actual extension keeps its existing UIInputView material untouched.
-      nativeBackground.backgroundColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? .systemGray6 : .systemGray4
-      }
+      // The containing app has no host-owned keyboard backdrop. The measured
+      // native material stands in, so the translucent System keys are visible
+      // and a theme's fades land on the same colour as in the keyboard; the
+      // actual extension keeps its existing UIInputView material untouched.
+      nativeBackground.backgroundColor = KeyboardThemeComposition.materialStandIn
       board.addSubview(nativeBackground)
       board.addSubview(backdrop)
       if #available(iOS 26.0, *) {

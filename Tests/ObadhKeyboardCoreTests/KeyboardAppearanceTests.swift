@@ -4,12 +4,14 @@ import XCTest
 
 final class KeyboardAppearanceTests: XCTestCase {
   func testCatalogIsCompleteAndGradientsHaveValidSampling() {
-    XCTAssertEqual(KeyboardThemeCatalog.presets.count, 71)
-    XCTAssertEqual(Set(KeyboardThemeCatalog.presets.map(\.id)).count, 71)
+    XCTAssertEqual(KeyboardThemeCatalog.referencePresets.count, 71)
+    XCTAssertEqual(KeyboardThemeCatalog.presets.count, 71 + IllustratedScene.allCases.count)
+    XCTAssertEqual(Set(KeyboardThemeCatalog.presets.map(\.id)).count, KeyboardThemeCatalog.presets.count)
     XCTAssertEqual(
       KeyboardThemeCatalog.groups.map { group in
         KeyboardThemeCatalog.presets.filter { $0.group == group }.count
-      }, [18, 25, 28])
+      }, [18, 25, 28, IllustratedScene.allCases.count])
+    XCTAssertTrue(KeyboardThemeCatalog.presets.filter { $0.group == "Illustrated" }.allSatisfy { $0.illustratedScene != nil })
     XCTAssertEqual(KeyboardThemeCatalog.presets.filter { !$0.mesh.isEmpty }.count, 5)
     for preset in KeyboardThemeCatalog.presets {
       XCTAssertEqual(preset.palette.count, 5, preset.id)
@@ -22,20 +24,23 @@ final class KeyboardAppearanceTests: XCTestCase {
       if !preset.mesh.isEmpty { XCTAssertEqual(preset.mesh.count, 289, preset.id) }
     }
   }
-  func testEveryThemeMaintainsReadableInkIncludingInterpolatedColors() {
+  func testEveryThemeMaintainsReadableInkWhereverTheKeyboardShowsIt() {
     for preset in KeyboardThemeCatalog.presets {
       for scheme in [ThemeColorScheme.light, .dark] {
         let palette = KeyboardThemePalette(preset: preset, scheme: scheme)
-        var samples = preset.samples.map(ThemeColor.init)
-        let original = samples
-        // Midpoints stress luminance minima between mesh/gradient vertices.
-        for (a, b) in zip(original, original.dropFirst()) {
-          samples.append(a.blended(over: b, opacity: 0.5))
-        }
-        for sample in samples {
-          let background = palette.surface.blended(
-            over: sample, opacity: palette.backdropScrimOpacity)
-          XCTAssertGreaterThanOrEqual(palette.ink.contrast(with: background), 4.5, preset.id)
+        let plan = KeyboardThemeComposition.Plan(preset: preset, whiteInk: scheme.isDark)
+        // Every composed row (64 between the reveal and the fade, so the
+        // interpolated minima are covered), at the mask's opacity over the
+        // native material, on both reference layouts.
+        for geometry in KeyboardThemeComposition.Geometry.readabilityReferences {
+          let samples = Array(plan.displayedRows(in: geometry, scrim: palette.backdropScrimOpacity,
+            surface: palette.surface).joined())
+          let failing = samples.filter { palette.ink.contrast(with: $0) < 4.5 }
+          // Catalog themes: everywhere. Illustrated scenes: all but small accents.
+          let allowance = preset.illustratedScene == nil ? 0 : KeyboardThemePalette.sceneAccentAllowance
+          XCTAssertLessThanOrEqual(Double(failing.count), Double(samples.count) * allowance, preset.id)
+          // And even an accent is never unreadable outright.
+          for color in failing { XCTAssertGreaterThanOrEqual(palette.ink.contrast(with: color), 1.6, preset.id) }
         }
         XCTAssertGreaterThanOrEqual(palette.ink.contrast(with: palette.opaqueKey), 4.5, preset.id)
         XCTAssertGreaterThanOrEqual(palette.actionInk.contrast(with: palette.accent), 4.5, preset.id)

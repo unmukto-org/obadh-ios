@@ -53,6 +53,40 @@ or full preview loads the typing engine. The app
 preview uses a semantic gray underlay because host-owned keyboard chrome is only
 available in the actual keyboard; the extension keeps that native chrome.
 
+## Illustrated collection
+
+The Illustrated themes are flat, layered landscapes drawn in code with Core
+Graphics (`Shared/Sources/Appearance/Illustrated`). Nothing is bundled or
+downloaded: each scene is a few hundred lines of drawing, and it renders in
+10 to 40 ms at full keyboard resolution in a release build (the densest,
+Mirror Lake, takes about 70 ms). Every scene has a
+day and a night rendition; the host's appearance picks one, and with it the
+key ink.
+
+Scenes are composed for the keyboard, not cropped to it. The sky rises out of
+the system band at the top, the subject sits in the clear middle (about 28 to
+52% of the height), and only expendable foreground reaches the bottom fade into
+the system dock. Major forms are placed on a stage: the full width on a phone,
+a capped width on wide layouts, so landscape and iPad keyboards open quiet
+space around the subject instead of stretching it.
+
+The keyboard draws a scene for its exact size off the main thread, caches it
+(bounded at 20 MB, purged when the keyboard is put away), shows the scene's
+average colour for the instant before the drawing is ready, and reuses the
+drawing for height changes under 4 pt. Gallery cards and the detail preview use
+the same view, so they match the keyboard.
+
+Readability is checked on what the keyboard shows, not on raw colours: the
+drawing is sampled into the same columns as the catalog themes, faded by the
+same mask over the native material, and must hold 4.5:1 against the ink
+everywhere except small accents (a moon, a lit sail: at most 2% of the area,
+never below 1.6:1). `IllustratedSceneRenderTests` renders every scene; set
+`SCENE_DUMP` to a directory to write PNGs of each for review.
+
+The drawing toolkit uses only open techniques: gradient noise in the style of
+Ken Perlin's, OKLab colour mixing (Björn Ottosson, public domain), SplitMix64
+for seeded placement, and midpoint displacement for natural edges.
+
 ## Photos and permission
 
 Only **Create from a Photo** opens Apple's Photos picker. There is no broad Photos

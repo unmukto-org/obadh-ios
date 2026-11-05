@@ -55,11 +55,22 @@ struct KeyboardThemePreset: Equatable, Identifiable, Sendable {
   let positions: [Double]
   /// Row-major square color grid, with bilinear filtering between sample nodes.
   let mesh: [UInt32]
+  /// An Illustrated scene (`IllustratedScene` raw value), drawn in code instead
+  /// of from catalog colours.
+  var scene: String? = nil
   var samples: [UInt32] { !mesh.isEmpty ? mesh : (!gradient.isEmpty ? gradient : [palette[0]]) }
+  var illustratedScene: IllustratedScene? { scene.flatMap(IllustratedScene.init(rawValue:)) }
 }
 
 enum KeyboardThemeCatalog {
-  static let groups = ["Colors", "Light gradient", "Dark gradient"]
+  static let groups = ["Colors", "Light gradient", "Dark gradient", "Illustrated"]
+  static let presets = referencePresets + illustratedPresets
+  /// Scenes drawn in code. IDs are stable; names follow the catalog's voice.
+  static let illustratedPresets: [KeyboardThemePreset] = IllustratedScene.allCases.map { scene in
+    KeyboardThemePreset(id: "illustrated_" + scene.rawValue, name: scene.title, group: "Illustrated",
+      palette: [scene.fallback, 0x40FF_FFFF, 0x40FF_FFFF, 0xFFFF_FFFF, scene.accent],
+      gradient: [], positions: [], mesh: [], scene: scene.rawValue)
+  }
   private static let index = Dictionary(uniqueKeysWithValues: presets.map { ($0.id, $0) })
   static func preset(_ id: String) -> KeyboardThemePreset? { index[id] }
 }
@@ -111,9 +122,15 @@ struct KeyboardThemePalette: Equatable, Sendable {
   let backdropScrimOpacity: Double
   let prefersDark: Bool
   let opaqueKey: ThemeColor
+  /// Whether the composed art is softened for `ink` instead of relying on the
+  /// scrim alone (see `KeyboardThemeComposition.softensArt`).
+  let softensArt: Bool
+
+  /// Share of an Illustrated scene that may be accent (moon, sun, lit sail)
+  /// brighter or darker than the ink's 4.5:1 limit.
+  static let sceneAccentAllowance = 0.02
 
   init(preset: KeyboardThemePreset, scheme: ThemeColorScheme? = nil) {
-    let samples = preset.samples.map(ThemeColor.init)
     let whiteInk = scheme?.isDark ?? (preset.palette[3] & 0xFFFFFF == 0xFFFFFF)
     prefersDark = whiteInk
     let chosenInk: ThemeColor = whiteInk ? .white : .black
@@ -121,10 +138,25 @@ struct KeyboardThemePalette: Equatable, Sendable {
     let tint: ThemeColor = whiteInk ? .black : .white
     // Establish a readable entire backdrop first (suggestions and flick
     // legends live outside the key surfaces), then use native glass above it.
+    // Judged on what the keyboard actually shows (the composed art at the
+    // mask's opacity over the native material), not on every catalog sample:
+    // colours that only exist where the art has faded out would otherwise
+    // darken the whole keyboard for nothing.
+    let plan = KeyboardThemeComposition.Plan(preset: preset, whiteInk: whiteInk)
+    softensArt = plan.softens
+    // Illustrated scenes may carry small bright accents (a moon, a lit sail) that
+    // would otherwise dim the whole keyboard; up to this share of the canvas may
+    // fall short. Everything else must read at 4.5:1.
+    let accentAllowance = preset.illustratedScene == nil ? 0 : KeyboardThemePalette.sceneAccentAllowance
+    func readable(at scrim: Double) -> Bool {
+      KeyboardThemeComposition.Geometry.readabilityReferences.allSatisfy { geometry in
+        let samples = plan.displayedRows(in: geometry, scrim: scrim, surface: tint).joined()
+        let failing = samples.filter { chosenInk.contrast(with: $0) < 4.5 }.count
+        return Double(failing) <= Double(samples.count) * accentAllowance
+      }
+    }
     var scrim = 0.0
-    while samples.contains(where: {
-      chosenInk.contrast(with: tint.blended(over: $0, opacity: scrim)) < 4.5
-    }), scrim < 0.75 {
+    while !readable(at: scrim), scrim < 0.75 {
       scrim += 0.025
     }
     backdropScrimOpacity = scrim
@@ -151,6 +183,7 @@ struct KeyboardThemePalette: Equatable, Sendable {
     backdropScrimOpacity = 0.55
     prefersDark = scheme.isDark
     opaqueKey = scheme.isDark ? ThemeColor(0xFF1C_1C1E) : ThemeColor(0xFFF2_F2F7)
+    softensArt = false
   }
 }
 

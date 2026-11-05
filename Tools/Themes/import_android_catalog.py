@@ -34,7 +34,7 @@ for i,m in enumerate(starts):
 assert len(rows)==71 and len({r['id'] for r in rows})==71
 manifest=dict(sourceRevision=subprocess.check_output(['git','-C',str(android),'log','-1','--format=%H','--',str(source.relative_to(android))],text=True).strip(),sourceSHA256=hashlib.sha256(source.read_bytes()).hexdigest(),themes=rows)
 manifest_text=json.dumps(manifest,indent=2)+'\n'
-lines=['// Generated reference palette samples. See Tools/Themes/android-catalog.json.', '// Source Android revision: '+manifest['sourceRevision'], 'import Foundation', '', 'extension KeyboardThemeCatalog {','    static let presets: [KeyboardThemePreset] = [']
+lines=['// Generated reference palette samples. See Tools/Themes/android-catalog.json.', '// Source Android revision: '+manifest['sourceRevision'], 'import Foundation', '', 'extension KeyboardThemeCatalog {','    static let referencePresets: [KeyboardThemePreset] = [']
 for r in rows:
     def arr(v): return '['+', '.join(f'0x{x:08X}' for x in v)+']'
     positions='['+', '.join(str(x) for x in r['positions'])+']'
