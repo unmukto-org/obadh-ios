@@ -4,7 +4,7 @@ import SwiftUI
 /// Settings › Voice Typing. Only what a person deciding whether and how to use voice
 /// typing cares about: on or off, the one-time download, the microphone, and how
 /// long it stays ready. Which models do the work is an implementation detail; their
-/// credits live in About › Acknowledgements.
+/// credits are in About › Acknowledgements, generated from VoiceModelCatalog.json.
 struct VoiceSettingsView: View {
     @ObservedObject var models: VoiceModelLibrary = .shared
     @ObservedObject var session: VoiceSessionController = .shared

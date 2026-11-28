@@ -52,3 +52,7 @@ xcodebuild -create-xcframework \
   -library "$SIM_UNIVERSAL_LIB" \
   -headers "$BRIDGE_DIR/include" \
   -output "$OUTPUT"
+
+# The app lists every crate linked here (About > Acknowledgements and
+# THIRD_PARTY_NOTICES.md). Fail if the dependency set changed without them.
+python3 "$ROOT_DIR/scripts/generate-acknowledgements.py" --check

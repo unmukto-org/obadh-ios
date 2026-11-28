@@ -118,6 +118,7 @@
 		56B8CB1D5309EDF267753C9C /* KeyboardFieldLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AD67E712C743C6236F263A3 /* KeyboardFieldLayout.swift */; };
 		571095B6C879C68D7A229E95 /* VoiceAudioRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A051D334F966296FB7C3668 /* VoiceAudioRing.swift */; };
 		573100772AB66F391A429FDB /* HostKeyboardGeometryRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A28C39B389FC5F2B9CCA63 /* HostKeyboardGeometryRecorder.swift */; };
+		5AC91FB11C2FBE3D9AA18CC8 /* AcknowledgementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2611A5B315FD85796A93ABF /* AcknowledgementsView.swift */; };
 		5B2CA294FFB885B490415B72 /* IllustrationShapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53DA6862E65953277386F29A /* IllustrationShapes.swift */; };
 		5BCA2276CA8E103AE29313A9 /* VoicePunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B8F8332C53D2E7366ADE7D /* VoicePunctuation.swift */; };
 		5E5F6A498CF7C24920792755 /* AccuracyLabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F789ADEC70CD684478ADA6AD /* AccuracyLabUITests.swift */; };
@@ -268,6 +269,7 @@
 		D164EE2026E0A67CC796AADE /* KeyboardPhotoThemeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC94417243680C12A63EB790 /* KeyboardPhotoThemeStore.swift */; };
 		D238FEEFECD3153F54922E5E /* KeyboardComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 823506CDCE3CC47B4525E0AC /* KeyboardComposer.swift */; };
 		D2E89C69F2E938738E19D8B9 /* ObadhIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A511810E19849BD6B9BE166E /* ObadhIdentity.swift */; };
+		D44AE88EDF70EA047BD7B19A /* Acknowledgements.json in Resources */ = {isa = PBXBuildFile; fileRef = D09748430117437392D621B1 /* Acknowledgements.json */; };
 		D517F1CF8A2C203A1D6F2FB5 /* KeyboardKeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61724397185A8DA236054BCD /* KeyboardKeyButton.swift */; };
 		D6AAECD7905A4E3726442F70 /* EmojiVariantPreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 256744416FB780EEC1BCE05B /* EmojiVariantPreferenceStore.swift */; };
 		D73C2BB4BEA4732A3C1F35BE /* EmojiVariantPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF4BAF39BEF094A11C5CC215 /* EmojiVariantPopoverView.swift */; };
@@ -495,6 +497,7 @@
 		A08118AF11C65C61B57AA1DA /* SmartPunctuation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartPunctuation.swift; sourceTree = "<group>"; };
 		A0DFE4DFA25DFB1B513F6D36 /* KeyboardLoanwordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLoanwordTests.swift; sourceTree = "<group>"; };
 		A140FAB27D1F3192798424FA /* ObadhBridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = ObadhBridge.xcframework; path = Frameworks/ObadhBridge.xcframework; sourceTree = "<group>"; };
+		A2611A5B315FD85796A93ABF /* AcknowledgementsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcknowledgementsView.swift; sourceTree = "<group>"; };
 		A47007187215709D9F7A376C /* KeyboardTouchSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTouchSurfaceView.swift; sourceTree = "<group>"; };
 		A511810E19849BD6B9BE166E /* ObadhIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObadhIdentity.swift; sourceTree = "<group>"; };
 		A59039DE8C56C0B58461FC9C /* ObadhEngineIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObadhEngineIntegrationTests.swift; sourceTree = "<group>"; };
@@ -523,6 +526,7 @@
 		CE02F649AF24D3536F0F37C8 /* VoiceGlowSwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGlowSwiftUI.swift; sourceTree = "<group>"; };
 		CEA91B62CA47AAEA6ACD7B22 /* VoiceTranscript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTranscript.swift; sourceTree = "<group>"; };
 		CEB48BC910F2A00117F25E08 /* ThemeThumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeThumbnail.swift; sourceTree = "<group>"; };
+		D09748430117437392D621B1 /* Acknowledgements.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Acknowledgements.json; sourceTree = "<group>"; };
 		D30B415AF136F8FA9156C72A /* IllustrationCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IllustrationCanvas.swift; sourceTree = "<group>"; };
 		D32B9625D19A384E972278B5 /* KeyboardSoundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSoundTests.swift; sourceTree = "<group>"; };
 		D8193E5BBD867C1E997426A8 /* VoiceSessionDependencies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSessionDependencies.swift; sourceTree = "<group>"; };
@@ -620,6 +624,7 @@
 			isa = PBXGroup;
 			children = (
 				D9ADB202376C34EB2B402A81 /* AboutView.swift */,
+				A2611A5B315FD85796A93ABF /* AcknowledgementsView.swift */,
 				58131B6EC338178D54A4EEBB /* AppSetupState.swift */,
 				200997DA7CAB0B7076B91A93 /* Brand.swift */,
 				EF6A112F2B098CDC6A3EDB88 /* KeyboardGeometryProbeView.swift */,
@@ -940,6 +945,7 @@
 		E4453E948B8E03D6FA53F75F /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				D09748430117437392D621B1 /* Acknowledgements.json */,
 				583A8D41964D11C4FEC69A03 /* Assets.xcassets */,
 				74F9550BE157C25FEE275F7E /* PrivacyInfo.xcprivacy */,
 				2DD1FF9151E1C74445AC2D0C /* Settings.bundle */,
@@ -1242,6 +1248,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D44AE88EDF70EA047BD7B19A /* Acknowledgements.json in Resources */,
 				8499E19B49429F2060CADAE0 /* Assets.xcassets in Resources */,
 				3774D4CCFDBE95A8C4A9C52E /* PrivacyInfo.xcprivacy in Resources */,
 				A4DF455A569C77774B98E25D /* Settings.bundle in Resources */,
@@ -1532,6 +1539,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				559D0ED2E1C5928B2ED01064 /* AboutView.swift in Sources */,
+				5AC91FB11C2FBE3D9AA18CC8 /* AcknowledgementsView.swift in Sources */,
 				1F7E4C37A232069143660A4B /* AppBuildInfo.swift in Sources */,
 				8431FF85CDAC265A57822A13 /* AppSetupState.swift in Sources */,
 				AB47F6989C1C5A19273336AF /* AppearanceView.swift in Sources */,

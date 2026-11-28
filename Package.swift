@@ -41,6 +41,9 @@ let package = Package(
         .testTarget(
             name: "ObadhKeyboardCoreTests",
             dependencies: ["ObadhKeyboardCore"]
-        )
+        ),
+        // Fails when the bridge's dependencies or the sherpa-onnx pin change
+        // without scripts/generate-acknowledgements.py being rerun.
+        .testTarget(name: "AcknowledgementsTests")
     ]
 )
