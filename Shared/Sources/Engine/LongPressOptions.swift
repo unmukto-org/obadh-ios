@@ -43,7 +43,7 @@ struct LongPressCatalog: Codable {
         var seen = Set<String>()
         var choices: [LongPressChoice] = []
         for option in options {
-            if option.dependent, buffer.isEmpty { continue }
+            if buffer.isEmpty, option.dependent || Self.neverWordInitial.contains(option.char) { continue }
             guard !seen.contains(option.char) else { continue }
             let expected = (base + option.char).precomposedStringWithCanonicalMapping
             let candidates = ["", "o", ",,"].flatMap { seal in option.signals.map { seal + $0 } }
@@ -56,4 +56,8 @@ struct LongPressCatalog: Codable {
         }
         return choices.count >= 2 ? choices : []
     }
+
+    /// Letters that can follow another letter but never begin a word: খণ্ড ত
+    /// (ৎ) closes a syllable.
+    static let neverWordInitial: Set<String> = ["ৎ"]
 }

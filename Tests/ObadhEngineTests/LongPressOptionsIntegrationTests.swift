@@ -40,6 +40,9 @@ struct LongPressOptionsIntegrationTests {
         #expect(t.contains("ট") && t.contains("ত") && t.contains("থ"))
         let a = try choices("a", after: "").map(\.character)
         #expect(!a.contains("া"), "A dependent sign cannot start a word")
+        #expect(!t.contains("ৎ"), "খণ্ড ত cannot start a word")
+        let midWord = try choices("t", after: "bhO").map(\.character)
+        #expect(midWord.contains("ৎ"), "খণ্ড ত is offered inside a word")
     }
 
     @Test func afterAConsonantANewConsonantIsSealedNotJoined() throws {
