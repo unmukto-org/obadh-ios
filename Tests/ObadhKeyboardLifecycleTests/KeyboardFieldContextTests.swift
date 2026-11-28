@@ -118,6 +118,24 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertEqual(proxy.text, "ক" + first.character)
     }
 
+    /// The lift commits only what is shown as selected. On iPad nothing starts
+    /// selected, and lifting over the key must not type the cell above it.
+    func testLongPressLiftWithNothingSelectedTypesNothing() throws {
+        let proxy = FieldDocumentProxy()
+        let controller = make(proxy)
+        type("k", controller)
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        XCTAssertTrue(controller.keyboardTouchSurface(surface, shouldBeginLongPressOn: .character("t")))
+        let popup: KeyboardVariantPopupView = try stored("variantPopup", controller)
+        popup.track(CGPoint(x: -10_000, y: -10_000))
+        XCTAssertNil(popup.selectedChoice)
+        let firstCell = try XCTUnwrap(popup.subviews.compactMap { $0 as? UILabel }.first)
+        let lift = popup.convert(CGPoint(x: firstCell.frame.midX, y: firstCell.frame.midY), to: surface)
+        controller.keyboardTouchSurface(surface, didEndLongPressAt: lift)
+        XCTAssertTrue(popup.isHidden)
+        XCTAssertEqual(proxy.text, "ক")
+    }
+
     func testADisabledReturnIgnoresTheTouch() throws {
         let proxy = FieldDocumentProxy()
         proxy.enablesReturnKeyAutomatically = true

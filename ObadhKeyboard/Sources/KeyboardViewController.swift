@@ -3186,7 +3186,9 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
     }
 
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndLongPressAt point: CGPoint) {
-        variantPopup.track(view.convert(point, to: variantPopup))
+        // Commit what is shown as selected. Moves already update it; tracking the
+        // lift point again selected the cell over the key on iPad, where nothing
+        // starts selected, and typed a choice the user never saw highlighted.
         let choice = variantPopup.selectedChoice
         variantPopup.dismiss()
         cancelTouch()
