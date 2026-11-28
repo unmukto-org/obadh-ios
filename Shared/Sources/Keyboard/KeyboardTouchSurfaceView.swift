@@ -180,9 +180,9 @@ class KeyboardTouchSurfaceView: UIView {
     var keyRows: [[KeyboardTouchKeyRegion]] = [] {
         didSet {
             // Every layout pass assigns the rows again, usually unchanged, and
-            // one runs on most keystrokes. Re-picking then would retarget a
-            // finger that has only rolled a few points, which the drag threshold
-            // exists to prevent.
+            // one can run under a held finger (a suggestion update arriving is
+            // enough). Re-picking then would retarget a finger that has only
+            // rolled a few points, which the drag threshold exists to prevent.
             guard keyRows != oldValue else { return }
             for contact in contacts where !contact.ended {
                 // Rows that really changed: pick again from where this finger
