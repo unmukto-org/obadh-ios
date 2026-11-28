@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "inputs": {
-  "rust/ObadhBridge/Cargo.toml": "f440111e00dbf49195c9064ae6338b4a40f8ccc726564f0dce91abd593523d6c",
-  "rust/ObadhBridge/Cargo.lock": "33b1749a841be96795c8ea090442b9a042238cce0d7f4314e35c5ce0a3c9dbe0",
+  "rust/ObadhBridge/Cargo.toml": "ad08e755e2a65e54fcf51d24b3c06158362979cac9113128d6995921a01c32ee",
+  "rust/ObadhBridge/Cargo.lock": "4ef3bba9287e0f2e719b9a2b07a174ecc0c01261a4ae1ccde3c30d6ba41e61c9",
   "scripts/fetch-sherpa-onnx.sh": "76b878274045fed90997231cabdb03fc7765d5f4c33edee345343637888723a7",
   "scripts/build-sherpa-onnx.sh": "812b11ba539e8061afc4fcf50dcaff8f20c5328bdd50fe2c0d9635834b8ca521",
   "ObadhApp/Resources/VoiceModelCatalog.json": "c0328a0cf5859240576e7c309ac18a61779f43b40ff01a85dbc3bdc8079d9298"
