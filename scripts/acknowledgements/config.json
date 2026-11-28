@@ -147,33 +147,6 @@
       "sources": ["https://gitlab.com/libeigen/eigen/-/raw/5.0.1/COPYING.MPL2"]
     },
     {
-      "section": "linked",
-      "name": "hclust-cpp (fastcluster)",
-      "license": "BSD-2-Clause",
-      "url": "https://github.com/csukuangfj/hclust-cpp",
-      "note": "Statically linked into sherpa-onnx (speaker diarization, not used by Obadh)",
-      "licenseFiles": ["scripts/acknowledgements/licenses/hclust-cpp/LICENSE"],
-      "sources": ["https://raw.githubusercontent.com/csukuangfj/hclust-cpp/2026-02-25/LICENSE"]
-    },
-    {
-      "section": "linked",
-      "name": "piper-phonemize",
-      "license": "MIT",
-      "url": "https://github.com/csukuangfj/piper-phonemize",
-      "note": "Statically linked into sherpa-onnx (text to speech, not used by Obadh)",
-      "licenseFiles": ["scripts/acknowledgements/licenses/piper-phonemize/LICENSE.md"],
-      "sources": ["https://raw.githubusercontent.com/csukuangfj/piper-phonemize/f3ff95afc03640bc1399e113e83361192a2fafb4/LICENSE.md"]
-    },
-    {
-      "section": "linked",
-      "name": "eSpeak NG",
-      "license": "GPL-3.0-or-later",
-      "url": "https://github.com/csukuangfj/espeak-ng",
-      "note": "Statically linked into sherpa-onnx (text to speech, not used by Obadh). Source is available at the link.",
-      "licenseFiles": ["scripts/acknowledgements/licenses/espeak-ng/COPYING"],
-      "sources": ["https://raw.githubusercontent.com/csukuangfj/espeak-ng/ed530aa113046142eb5115cf2fc9157854d0ffe1/COPYING"]
-    },
-    {
       "section": "data",
       "name": "emoticon",
       "version": "4.1.0",
