@@ -34,11 +34,11 @@ struct KeyboardFieldTraits: Equatable {
 enum KeyboardReturnAction: CaseIterable {
     case `default`, go, google, join, next, route, search, send, yahoo, done, emergencyCall, `continue`
 
-    /// Display only. Activation always sends a separate newline to the host;
+    /// Spoken name. Activation always sends a separate newline to the host;
     /// navigation/submission belongs to its text-input implementation.
-    var title: String? {
+    var title: String {
         switch self {
-        case .default: nil
+        case .default: "Return"
         case .go: "Go"
         case .google: "Google"
         case .join: "Join"
@@ -53,7 +53,58 @@ enum KeyboardReturnAction: CaseIterable {
         }
     }
 
-    var isPrimaryAction: Bool { self != .default }
+    /// The SF Symbol native draws on the Return key from iOS 26, where the key
+    /// is always a glyph on iPhone and iPad (UIKBRenderFactory
+    /// returnKeyImageNameForKey:, and every action captured on the iOS 26.5 and
+    /// 27.2 simulators).
+    var symbolName: String {
+        switch self {
+        case .default: "return"
+        case .go, .join, .route: "arrow.forward"
+        case .google, .search, .yahoo: "magnifyingglass"
+        case .next, .continue: "chevron.forward"
+        case .send: "arrow.up"
+        case .done: "checkmark"
+        case .emergencyCall: "phone"
+        }
+    }
+
+    /// The word native's English keyboard prints before iOS 26, in lower case
+    /// as its own strings have it. Google and Yahoo have no word of their own
+    /// there and read as a search.
+    var word: String {
+        switch self {
+        case .default: "return"
+        case .go: "go"
+        case .google, .search, .yahoo: "search"
+        case .join: "join"
+        case .next: "next"
+        case .route: "route"
+        case .send: "send"
+        case .done: "done"
+        case .emergencyCall: "Emergency Call"
+        case .continue: "continue"
+        }
+    }
+
+    /// Native fills the key blue for an action that submits or leaves; plain
+    /// Return, Next and Continue keep the ordinary key.
+    var isProminent: Bool {
+        switch self {
+        case .default, .next, .continue: false
+        default: true
+        }
+    }
+}
+
+/// What the Return key shows. Native switched from words to glyphs in iOS 26.
+enum KeyboardReturnLabel: Equatable {
+    case symbol(String)
+    case word(String)
+
+    static func native(for action: KeyboardReturnAction, usesGlyphs: Bool) -> KeyboardReturnLabel {
+        usesGlyphs ? .symbol(action.symbolName) : .word(action.word)
+    }
 }
 
 struct KeyboardReturnPresentation: Equatable {

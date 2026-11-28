@@ -107,4 +107,53 @@ final class KeyboardKeyAppearanceTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Return key, as native draws it
+
+    private func returnKey(_ action: KeyboardReturnAction, enabled: Bool = true) -> KeyboardKeyButton {
+        let button = KeyboardKeyButton(key: .returnKey)
+        button.updateAppearance(
+            shifted: false, traitCollection: UITraitCollection(userInterfaceStyle: .light),
+            metrics: KeyboardTheme.defaultMetrics,
+            returnPresentation: .init(action: action, isEnabled: enabled))
+        return button
+    }
+
+    func testReturnKeyIsAGlyphFromIOS26AndAWordBefore() {
+        for action in KeyboardReturnAction.allCases {
+            let button = returnKey(action)
+            if KeyboardKeyButton.returnKeyUsesGlyphs {
+                XCTAssertNil(button.title(for: .normal), "\(action)")
+                XCTAssertNotNil(button.image(for: .normal), "\(action): missing symbol \(action.symbolName)")
+            } else {
+                XCTAssertEqual(button.title(for: .normal), action.word)
+                XCTAssertNil(button.image(for: .normal))
+            }
+            XCTAssertEqual(button.accessibilityLabel, action.title)
+        }
+        if #available(iOS 26.0, *) { XCTAssertTrue(KeyboardKeyButton.returnKeyUsesGlyphs) }
+    }
+
+    func testOnlySubmittingReturnActionsFillTheKeyBlue() throws {
+        let blue = KeyboardKeyButton.nativeActionBlue
+        for action in KeyboardReturnAction.allCases {
+            let fill = try XCTUnwrap(returnKey(action).backgroundColor)
+            XCTAssertEqual(fill.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)) == blue,
+                           action.isProminent, "\(action)")
+        }
+    }
+
+    func testADisabledSubmittingActionKeepsADimmedFilledKeyAndAFaintGlyph() throws {
+        let done = returnKey(.done, enabled: false)
+        XCTAssertFalse(done.isEnabled)
+        var white: CGFloat = 0, alpha: CGFloat = 0
+        try XCTUnwrap(done.backgroundColor).getWhite(&white, alpha: &alpha)
+        XCTAssertEqual(white, 0, accuracy: 0.001)
+        XCTAssertEqual(alpha, 0.15, accuracy: 0.001, "Native light: black at 15% over the backdrop")
+        XCTAssertEqual(done.tintColor.cgColor.alpha, 0.32, accuracy: 0.001)
+        // A disabled plain Return keeps the ordinary key.
+        let plain = returnKey(.default, enabled: false)
+        XCTAssertEqual(plain.backgroundColor, returnKey(.default).backgroundColor)
+        XCTAssertEqual(plain.tintColor.cgColor.alpha, 0.32, accuracy: 0.001)
+    }
 }

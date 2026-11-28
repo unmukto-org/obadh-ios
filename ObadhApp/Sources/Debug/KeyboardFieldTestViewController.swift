@@ -30,7 +30,29 @@ final class KeyboardFieldTestViewController: UIViewController, UITextFieldDelega
             ("latin", .asciiCapable, nil, .done),
             ("uncorrected", .default, nil, .send)
         ]
-        for (name, keyboard, content, action) in scenarios {
+        // `--return-key-test` swaps the fields for one per UIReturnKeyType, so the
+        // Return key can be compared with native's for every action.
+        let arguments = ProcessInfo.processInfo.arguments
+        let returnGallery = arguments.contains("--return-key-test")
+        let returnActions: [(String, UIReturnKeyType)] = [
+            ("default", .default), ("go", .go), ("google", .google), ("join", .join),
+            ("next", .next), ("route", .route), ("search", .search), ("send", .send),
+            ("yahoo", .yahoo), ("done", .done), ("emergency", .emergencyCall), ("continue", .continue)
+        ]
+        for (name, action) in returnGallery ? returnActions : [] {
+            let field = UITextField()
+            field.borderStyle = .roundedRect
+            field.placeholder = name
+            field.accessibilityIdentifier = "return-" + name
+            field.returnKeyType = action
+            field.autocapitalizationType = .none
+            field.enablesReturnKeyAutomatically = arguments.contains("--return-key-auto-enable")
+            field.delegate = self
+            field.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            fields.append(field)
+            stack.addArrangedSubview(field)
+        }
+        for (name, keyboard, content, action) in returnGallery ? [] : scenarios {
             let field = UITextField()
             field.borderStyle = .roundedRect
             field.placeholder = name.capitalized

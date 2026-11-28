@@ -142,11 +142,20 @@ final class KeyboardKeyButton: UIButton {
         // Rows style keys before attaching them. A detached key's own traits
         // can still be light even when the controller is already dark.
         applyPressedState(animated: false, traits: traitCollection)
-        let foreground = key == .returnKey && returnPresentation.action.isPrimaryAction && isEnabled
+        let foreground = key == .returnKey && returnPresentation.action.isProminent && isEnabled
             ? (themePalette?.actionInk.uiColor ?? UIColor.white) : (themePalette?.ink.uiColor ?? KeyboardTheme.textColor(for: traitCollection))
         setTitleColor(foreground, for: .normal)
-        setTitleColor((themePalette?.ink.uiColor.withAlphaComponent(0.78) ?? KeyboardTheme.secondaryTextColor(for: traitCollection)), for: .disabled)
-        tintColor = foreground
+        if key == .returnKey {
+            // Native draws a disabled Return's glyph or word at 0.32 opacity.
+            let faint = (themePalette?.ink.uiColor ?? KeyboardTheme.textColor(for: traitCollection))
+                .withAlphaComponent(Self.disabledReturnOpacity)
+            setTitleColor(faint, for: .disabled)
+            tintColor = isEnabled ? foreground : faint
+            adjustsImageWhenDisabled = false
+        } else {
+            setTitleColor((themePalette?.ink.uiColor.withAlphaComponent(0.78) ?? KeyboardTheme.secondaryTextColor(for: traitCollection)), for: .disabled)
+            tintColor = foreground
+        }
         setPreferredSymbolConfiguration(
             UIImage.SymbolConfiguration(pointSize: metrics.commandFontSize, weight: .regular),
             forImageIn: .normal
@@ -177,16 +186,17 @@ final class KeyboardKeyButton: UIButton {
             spaceLanguageLabel.alpha = showsSpaceIntro ? 0 : 1
             keyPreviewText = nil
         case .returnKey:
-            if let title = returnPresentation.action.title {
-                setTitle(NSLocalizedString(title, comment: "Keyboard return action"), for: .normal)
+            // Native draws a glyph for every action from iOS 26 and a word before.
+            switch KeyboardReturnLabel.native(for: returnPresentation.action, usesGlyphs: Self.returnKeyUsesGlyphs) {
+            case let .symbol(name):
+                setTitle(nil, for: .normal)
+                setImage(UIImage(systemName: name), for: .normal)
+            case let .word(word):
+                setTitle(word, for: .normal)
                 setImage(nil, for: .normal)
                 titleLabel?.font = .systemFont(ofSize: metrics.modeSwitchFontSize, weight: .regular)
                 titleLabel?.adjustsFontSizeToFitWidth = true
                 titleLabel?.minimumScaleFactor = 0.55
-            } else {
-                setTitle(nil, for: .normal)
-                // Native's default return glyph (UIKitCore 26.5 `returnKeyImageNameForKey:`).
-                setImage(UIImage(systemName: "return"), for: .normal)
             }
             keyPreviewText = nil
         case .shift:
@@ -249,7 +259,7 @@ final class KeyboardKeyButton: UIButton {
         case .character, .symbol, .modeSwitch:
             accessibilityLabel = title(for: .normal)
         case .space: accessibilityLabel = "Space"
-        case .returnKey: accessibilityLabel = title(for: .normal) ?? "Return"
+        case .returnKey: accessibilityLabel = returnPresentation.action.title
         case .shift:
             accessibilityLabel = capsLocked ? "Caps Lock" : "Shift"
             accessibilityValue = shifted || capsLocked ? "On" : "Off"
@@ -527,7 +537,9 @@ final class KeyboardKeyButton: UIButton {
     private var isCursorModeDimmed = false
 
     private var restingAlpha: CGFloat {
-        let normal: CGFloat = key == .spacer ? 0 : (isEnabled ? 1 : 0.45)
+        // A disabled Return keeps its key face; only its glyph fades, as native's
+        // does (see `disabledReturnOpacity`).
+        let normal: CGFloat = key == .spacer ? 0 : 1
         guard isCursorModeDimmed else { return normal }
         // Native space-bar cursor mode drops key faces to 0.5 (light) or 0.6
         // (dark) while their labels fade out (UIKitCore 26.5).
@@ -581,11 +593,36 @@ final class KeyboardKeyButton: UIButton {
         }
     }
 
+    /// Native has drawn the Return key as a glyph since iOS 26, and as a word
+    /// before that.
+    static var returnKeyUsesGlyphs: Bool {
+        if #available(iOS 26.0, *) { true } else { false }
+    }
+
+    static let disabledReturnOpacity: CGFloat = 0.32
+
+    /// Native's action key: rgb(0,122,255) in light and dark, measured on iOS
+    /// 26.5 and 27.2 (UIKBColorKeyBlueKeyBackground), not the adaptive system blue.
+    static let nativeActionBlue = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1)
+
+    /// Measured over native's backdrop: rgb(192,194,197) on (226,228,232) in
+    /// light, 116 on 23 in dark. The same tints native uses for a pressed key.
+    static func disabledActionFill(for traits: UITraitCollection) -> UIColor {
+        traits.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.40)
+            : UIColor.black.withAlphaComponent(0.15)
+    }
+
     private func applyPressedState(animated: Bool, traits: UITraitCollection? = nil) {
         let appearance = traits ?? traitCollection
         let updates = {
-            let isAction = self.key == .returnKey && self.returnPresentation.action.isPrimaryAction && self.isEnabled
-            let actionColor = (self.themePalette?.accent.uiColor ?? UIColor.systemBlue).withAlphaComponent(self.isHighlighted ? 0.8 : 1)
+            let prominent = self.key == .returnKey && self.returnPresentation.action.isProminent
+            // A prominent action that is disabled keeps a filled key, dimmed
+            // instead of blue (native light: black at 15% over the backdrop).
+            let isAction = prominent && (self.isEnabled || self.themePalette == nil)
+            let actionColor = self.isEnabled
+                ? (self.themePalette?.accent.uiColor ?? Self.nativeActionBlue).withAlphaComponent(self.isHighlighted ? 0.8 : 1)
+                : Self.disabledActionFill(for: appearance)
             let opaque = UIAccessibility.isReduceTransparencyEnabled || appearance.accessibilityContrast == .high
             if let palette = self.themePalette {
                 self.glassEffectView?.isHidden = opaque
@@ -612,7 +649,9 @@ final class KeyboardKeyButton: UIButton {
                 // Glass path (.regular/.clear): the fill is the glass view; tint
                 // it (brighter when pressed) instead of swapping a solid color.
                 self.backgroundColor = .clear
-                effect.tintColor = isAction ? actionColor : KeyboardTheme.glassKeyTint(
+                effect.tintColor = isAction
+                    ? actionColor
+                    : KeyboardTheme.glassKeyTint(
                     for: appearance,
                     highlighted: self.isHighlighted
                 )

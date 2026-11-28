@@ -172,4 +172,45 @@ final class KeyboardFieldPolicyTests: XCTestCase {
             smartEllipsis: false), .insert("."))
         XCTAssertEqual(SmartPunctuation.doubleSpaceSubstitution(contextBefore: "hello ", terminator: ".")?.insertion, ". ")
     }
+
+    // MARK: - Return key (native iOS 26.5 and 27.2 captures, iPhone and iPad)
+
+    func testReturnKeyGlyphsMatchNativeForEveryAction() {
+        let native: [KeyboardReturnAction: String] = [
+            .default: "return", .go: "arrow.forward", .google: "magnifyingglass",
+            .join: "arrow.forward", .next: "chevron.forward", .route: "arrow.forward",
+            .search: "magnifyingglass", .send: "arrow.up", .yahoo: "magnifyingglass",
+            .done: "checkmark", .emergencyCall: "phone", .continue: "chevron.forward"
+        ]
+        XCTAssertEqual(native.count, KeyboardReturnAction.allCases.count)
+        for action in KeyboardReturnAction.allCases {
+            XCTAssertEqual(KeyboardReturnLabel.native(for: action, usesGlyphs: true),
+                           .symbol(native[action] ?? ""), "\(action)")
+        }
+    }
+
+    func testReturnKeyWordsBeforeGlyphsAreNativeEnglishInLowerCase() {
+        let native: [KeyboardReturnAction: String] = [
+            .default: "return", .go: "go", .google: "search", .join: "join", .next: "next",
+            .route: "route", .search: "search", .send: "send", .yahoo: "search",
+            .done: "done", .emergencyCall: "Emergency Call", .continue: "continue"
+        ]
+        for action in KeyboardReturnAction.allCases {
+            XCTAssertEqual(KeyboardReturnLabel.native(for: action, usesGlyphs: false),
+                           .word(native[action] ?? ""), "\(action)")
+        }
+    }
+
+    func testOnlySubmittingActionsGetTheBlueKey() {
+        let plain: Set<KeyboardReturnAction> = [.default, .next, .continue]
+        for action in KeyboardReturnAction.allCases {
+            XCTAssertEqual(action.isProminent, !plain.contains(action), "\(action)")
+        }
+    }
+
+    func testSpokenReturnNamesStayEnglishTitles() {
+        XCTAssertEqual(KeyboardReturnAction.default.title, "Return")
+        XCTAssertEqual(KeyboardReturnAction.send.title, "Send")
+        XCTAssertEqual(KeyboardReturnAction.emergencyCall.title, "Emergency Call")
+    }
 }
