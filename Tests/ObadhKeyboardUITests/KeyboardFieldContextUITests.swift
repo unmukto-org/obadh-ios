@@ -9,6 +9,10 @@ final class KeyboardFieldContextUITests: XCTestCase {
     private func select(_ name: String, _ app: XCUIApplication) {
         let globe = app.buttons["Next keyboard"].firstMatch
         XCTAssertTrue(globe.waitForExistence(timeout: 10), app.debugDescription)
+        // A fresh iPad covers the keyboard once with a "Quickly Change
+        // Keyboards" tip.
+        let tip = app.buttons["Continue"].firstMatch
+        if app.staticTexts["Quickly Change Keyboards"].firstMatch.exists, tip.exists { tip.tap() }
         globe.press(forDuration: 1)
         let choice = app.staticTexts[name].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
@@ -76,6 +80,33 @@ final class KeyboardFieldContextUITests: XCTestCase {
         let value = prose.value as? String ?? ""
         XCTAssertTrue(value.hasPrefix("ক") && value.count == 2, "Got \(value)")
         XCTAssertNotEqual(value, "কত", "A long press must not just type t")
+    }
+
+    /// The same drags on native iPadOS 26.5 type q, q, 1 and q: a letter's
+    /// secondary needs more than 45 pt of downward travel, and a flick key
+    /// never slides to its neighbour.
+    func testPadFlickNeedsNativeTravelAndNeverTypesANeighbour() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("Flick-down is iPad only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--keyboard-field-test"]
+        app.launch()
+        defer { app.terminate() }
+        selectObadh(app)
+        let email = app.textFields["field-email"]
+        email.tap()
+        let q = app.buttons["q"].firstMatch
+        XCTAssertTrue(q.waitForExistence(timeout: 5), app.debugDescription)
+        func drag(dx: CGFloat, dy: CGFloat) {
+            let start = q.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)),
+                        withVelocity: 300, thenHoldForDuration: 0)
+        }
+        drag(dx: 0, dy: 20)
+        drag(dx: 0, dy: 42)
+        drag(dx: 0, dy: 48)
+        drag(dx: 100, dy: 0)
+        XCTAssertEqual(email.value as? String, "qq1q")
     }
 
     func testSpacebarHoldDragMovesInsertionPointInHostField() {

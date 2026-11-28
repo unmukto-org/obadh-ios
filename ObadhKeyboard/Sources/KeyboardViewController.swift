@@ -3125,14 +3125,14 @@ class KeyboardViewController: UIInputViewController {
         // hitBuffer), so a hurried top-row tap does not pick a suggestion.
         keyboardTouchSurface.fastTypingBuffer = suggestionBar.isHidden ? 0 : suggestionBar.bounds.height * 0.6
         // Flick-down is an iPad affordance only, and only where a secondary is
-        // actually drawn — see `showsSecondaryLabel`. A third of the key height
-        // is far enough to be deliberate and short enough to stay on the key.
-        // A sixth of the key, not a third. At a third this was 18.5pt in portrait
-        // and 24.7 in landscape — roughly twice what native asks for, far enough
-        // that the gesture reads as broken rather than absent.
-        keyboardTouchSurface.flickThreshold = isPadIdiom && keyboardMode == .letters
-            ? currentMetrics.minimumKeyHeight / 6
-            : 0
+        // actually drawn (see `showsSecondaryLabel`). How far the finger must
+        // travel is native's measured distance, which the surface owns.
+        if isPadIdiom && keyboardMode == .letters {
+            let field = layoutField
+            keyboardTouchSurface.hasFlickSecondary = { KeyboardFieldLayout.secondary(for: $0, field: field) != nil }
+        } else {
+            keyboardTouchSurface.hasFlickSecondary = nil
+        }
         // Native iPhone commits a held key the moment the next finger lands;
         // docked iPad keeps true rollover (UIKeyboardLayout touchesBegan).
         keyboardTouchSurface.forceCommitsOnNewContact = !isPadIdiom

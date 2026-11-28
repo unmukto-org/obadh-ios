@@ -55,10 +55,32 @@ class KeyboardTouchSurfaceView: UIView {
     /// Refresh host hints before resolving a fresh finger against the layout.
     /// The owner may cancel old contacts or replace rows synchronously here.
     var prepareForNewContacts: (() -> Void)?
-    /// Downward travel that turns a tap into a secondary-glyph insert. Zero
-    /// disables the gesture entirely, which is what iPhone uses — no iPhone key
+    /// Which keys type a secondary glyph on a downward flick (iPad letters
+    /// page). Nil disables the gesture, which is what iPhone uses: no iPhone key
     /// has a secondary, so a flick there would be a mystery keystroke.
-    var flickThreshold: CGFloat = 0
+    var hasFlickSecondary: ((KeyboardKey) -> Bool)?
+
+    /// Downward travel, from where the finger landed, beyond which lifting
+    /// types the key's secondary. Measured on native iPadOS 26.5 (11 and 13
+    /// inch, both orientations) and matching UIKeyboardLayoutStar
+    /// updatePanAlternativesForTouchInfo: a letter needs more than 45 pt
+    /// whatever its height; a two-glyph key (punctuation, the number row) needs
+    /// more than 0.6 of its padded height, the cap plus 5 pt. Only vertical
+    /// travel counts, and where on the key the finger landed does not matter.
+    static func flickThreshold(for region: KeyboardTouchResolvedRegion) -> CGFloat {
+        switch region.key {
+        case .character: 45
+        default: 0.6 * (region.visualFrame.height + flickKeyPadding)
+        }
+    }
+
+    /// Native stops a pending long press once a flick key has been pulled down
+    /// a quarter of its padded height, so a slow flick never opens the popup.
+    static func flickLongPressCancelTravel(for region: KeyboardTouchResolvedRegion) -> CGFloat {
+        0.25 * (region.visualFrame.height + flickKeyPadding)
+    }
+
+    private static let flickKeyPadding: CGFloat = 5
     /// Native space-bar cursor (trackpad) entry, UIKitCore 26.5: a 0.375 s hold
     /// with at most 16 pt of movement, extended by 0.4 s when a key was released
     /// within the previous 0.375 s, so fast typing never drops into cursor mode.
@@ -104,8 +126,14 @@ class KeyboardTouchSurfaceView: UIView {
         var cursorDragHold: DispatchWorkItem?
         var longPressActive = false
         var longPressHold: DispatchWorkItem?
+        /// Zero for a key without a flick secondary.
+        let flickThreshold: CGFloat
+        let flickLongPressCancelTravel: CGFloat
 
-        init(touch: UITouch, location: CGPoint, region: KeyboardTouchResolvedRegion) {
+        init(touch: UITouch, location: CGPoint, region: KeyboardTouchResolvedRegion, flicks: Bool) {
+            flickThreshold = flicks ? KeyboardTouchSurfaceView.flickThreshold(for: region) : 0
+            flickLongPressCancelTravel = flicks
+                ? KeyboardTouchSurfaceView.flickLongPressCancelTravel(for: region) : 0
             self.touch = touch
             beganLocation = location
             beganKey = region.key
@@ -218,7 +246,8 @@ class KeyboardTouchSurfaceView: UIView {
             if forceCommitsOnNewContact, !contacts.isEmpty { commitPrecedingContacts() }
             let point = touch.location(in: self)
             guard let region = resolve(point) else { continue }
-            let contact = Contact(touch: touch, location: point, region: region)
+            let contact = Contact(touch: touch, location: point, region: region,
+                                  flicks: hasFlickSecondary?(region.key) == true)
             #if DEBUG
             contact.timingOrigin = TypingTiming.shared.origin(for: ObjectIdentifier(touch))
             TypingTiming.shared.record("queue_enter", origin: contact.timingOrigin)
@@ -245,6 +274,10 @@ class KeyboardTouchSurfaceView: UIView {
             let travel = hypot(contact.location.x - contact.beganLocation.x, contact.location.y - contact.beganLocation.y)
             if contact.region?.key != .space || travel > cursorDragMovementTolerance { cancelCursorDragHold(contact) }
             if contact.region?.key != contact.beganKey { cancelLongPressHold(contact) }
+            if contact.flickThreshold > 0,
+               contact.location.y - contact.beganLocation.y > contact.flickLongPressCancelTravel {
+                cancelLongPressHold(contact)
+            }
             reportFlick(contact)
             guard contact === contacts.first else { return }
             if let region = contact.region, region.key != previousKey {
@@ -335,8 +368,12 @@ class KeyboardTouchSurfaceView: UIView {
             abs(contact.location.y - contact.dragAnchor.y)
         )
         // A held delete is never re-picked (native: delete's down action is
-        // already committed), so sliding off it keeps deleting.
-        guard travel >= threshold, contact.beganKey != .backspace else { return }
+        // already committed), so sliding off it keeps deleting. Nor is a key
+        // with a flick secondary: native iPadOS types that key or its secondary
+        // however far the finger travels (measured to 220 pt sideways and two
+        // rows down), where a re-pick would type a neighbour instead.
+        guard travel >= threshold, contact.beganKey != .backspace,
+              contact.flickThreshold == 0 else { return }
         contact.dragAnchor = contact.location
         contact.dragged = true
         // A slide is captured only by keys that type (native: string keys; never
@@ -353,16 +390,16 @@ class KeyboardTouchSurfaceView: UIView {
     }
 
     private func reportFlick(_ contact: Contact) {
-        guard flickThreshold > 0 else { return }
+        guard contact.flickThreshold > 0 else { return }
         delegate?.keyboardTouchSurface(
             self,
-            didUpdateFlickProgress: max(0, min(1, (contact.location.y - contact.beganLocation.y) / flickThreshold)),
+            didUpdateFlickProgress: max(0, min(1, (contact.location.y - contact.beganLocation.y) / contact.flickThreshold)),
             on: contact.beganKey
         )
     }
 
     private func resetFlick(_ contact: Contact) {
-        guard flickThreshold > 0 else { return }
+        guard contact.flickThreshold > 0 else { return }
         delegate?.keyboardTouchSurface(self, didUpdateFlickProgress: 0, on: contact.beganKey)
     }
 
@@ -463,8 +500,8 @@ class KeyboardTouchSurfaceView: UIView {
             guard contact.ended else { return }
             cancelCursorDragHold(contact)
             cancelLongPressHold(contact)
-            let flicked = flickThreshold > 0
-                && contact.location.y - contact.beganLocation.y >= flickThreshold
+            let flicked = contact.flickThreshold > 0
+                && contact.location.y - contact.beganLocation.y > contact.flickThreshold
             contacts.removeFirst()
             activeTouch = nil
             resetFlick(contact)

@@ -356,16 +356,117 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
 
     func testQueuedIPadFlickKeepsItsOwnStartKeyAndDisplacement() {
         let recorder = Recorder(), view = surface(recorder)
-        view.flickThreshold = 10
+        view.hasFlickSecondary = { _ in true }
         let a = Finger(x: 25, time: 1), b = Finger(x: 75, time: 2)
         view.touchesBegan([a], with: nil)
         view.touchesBegan([b], with: nil)
-        b.point = CGPoint(x: 25, y: 60)
+        b.point = CGPoint(x: 25, y: 75)
         view.touchesMoved([b], with: nil)
         view.touchesEnded([b], with: nil)
         view.touchesEnded([a], with: nil)
         XCTAssertEqual(recorder.keys, [.character("a"), .character("b")])
         XCTAssertEqual(recorder.flicks, [false, true])
+    }
+
+    // MARK: - iPad flick-down (native iPadOS 26.5 measurements)
+
+    /// Two rows of iPad-sized keys: letters over letters, with a punctuation
+    /// key and a space bar that has no secondary.
+    private func padSurface(_ recorder: Recorder, keyHeight: CGFloat) -> KeyboardTouchSurfaceView {
+        let view = KeyboardTouchSurfaceView(frame: CGRect(x: 0, y: 0, width: 300, height: 2 * keyHeight))
+        view.delegate = recorder
+        view.dragThreshold = 42
+        view.subsequentDragThreshold = 34
+        view.keyRows = [
+            [
+                .init(key: .character("q"), visualFrame: CGRect(x: 0, y: 0, width: 100, height: keyHeight)),
+                .init(key: .character("w"), visualFrame: CGRect(x: 100, y: 0, width: 100, height: keyHeight)),
+                .init(key: .symbol(.literal(",")), visualFrame: CGRect(x: 200, y: 0, width: 100, height: keyHeight))
+            ],
+            [
+                .init(key: .character("a"), visualFrame: CGRect(x: 0, y: keyHeight, width: 100, height: keyHeight)),
+                .init(key: .space, visualFrame: CGRect(x: 100, y: keyHeight, width: 200, height: keyHeight))
+            ]
+        ]
+        view.hasFlickSecondary = { $0 != .space }
+        return view
+    }
+
+    /// Lands at (x, y), travels by (dx, dy), lifts.
+    private func drag(_ view: KeyboardTouchSurfaceView, x: CGFloat, y: CGFloat, dx: CGFloat = 0, dy: CGFloat, time: TimeInterval) {
+        let finger = Finger(x: x, y: y, time: time)
+        view.touchesBegan([finger], with: nil)
+        finger.point = CGPoint(x: x + dx, y: y + dy)
+        view.touchesMoved([finger], with: nil)
+        view.touchesEnded([finger], with: nil)
+    }
+
+    func testALetterFlicksOnlyPastFortyFivePointsWhateverItsHeight() {
+        // Native: 45 pt types q and 46 pt types 1, at 64.5 pt keys and at 86 pt.
+        for keyHeight in [55.3, 74] as [CGFloat] {
+            let recorder = Recorder(), view = padSurface(recorder, keyHeight: keyHeight)
+            for (index, travel) in ([11, 36, 45, 46, 60] as [CGFloat]).enumerated() {
+                drag(view, x: 50, y: 5, dy: travel, time: Double(index))
+            }
+            XCTAssertEqual(recorder.flicks, [false, false, false, true, true], "key height \(keyHeight)")
+            XCTAssertEqual(recorder.keys, Array(repeating: .character("q"), count: 5))
+        }
+    }
+
+    func testATwoGlyphKeyFlicksPastSixTenthsOfItsPaddedHeight() {
+        // Cap height, the longest drag that still typed the primary on native,
+        // and the shortest that typed the secondary. 11-inch "," in portrait and
+        // landscape, then 13-inch "," and its shorter number row in each.
+        let measured: [(CGFloat, CGFloat, CGFloat)] = [
+            (55.3, 36, 38), (74, 47, 48),
+            (61, 38, 40), (45.5, 30, 34), (79, 50, 52), (59, 38, 40)
+        ]
+        for (keyHeight, below, above) in measured {
+            let recorder = Recorder(), view = padSurface(recorder, keyHeight: keyHeight)
+            drag(view, x: 250, y: 5, dy: below, time: 1)
+            drag(view, x: 250, y: 5, dy: above, time: 2)
+            XCTAssertEqual(recorder.flicks, [false, true], "key height \(keyHeight)")
+        }
+    }
+
+    func testAFlickKeyNeverSlidesToANeighbour() {
+        // Native types q for each of these; a re-pick would type w or a.
+        let recorder = Recorder(), view = padSurface(recorder, keyHeight: 55.3)
+        drag(view, x: 50, y: 28, dx: 100, dy: 0, time: 1) // Far onto w.
+        drag(view, x: 50, y: 50, dy: 44, time: 2) // Into the row below, short of a flick.
+        drag(view, x: 50, y: 28, dx: 80, dy: 46, time: 3) // A flick that drifts sideways.
+        XCTAssertEqual(recorder.keys, Array(repeating: .character("q"), count: 3))
+        XCTAssertEqual(recorder.flicks, [false, false, true])
+    }
+
+    func testAKeyWithoutASecondaryStillSlidesOnAFlickKeyboard() {
+        let recorder = Recorder(), view = padSurface(recorder, keyHeight: 55.3)
+        drag(view, x: 150, y: 80, dx: -100, dy: 0, time: 1) // Space to a.
+        XCTAssertEqual(recorder.keys, [.character("a")])
+        XCTAssertEqual(recorder.flicks, [false])
+    }
+
+    func testPullingAFlickKeyDownAQuarterOfItsHeightCancelsTheLongPress() async throws {
+        let recorder = Recorder(), view = padSurface(recorder, keyHeight: 55.3)
+        view.longPressDuration = 0.02
+        recorder.allowsLongPress = true
+        // 0.25 x (55.3 + 5) is 15 pt. A smaller wobble still long-presses.
+        let wobble = Finger(x: 50, y: 5, time: 1)
+        view.touchesBegan([wobble], with: nil)
+        wobble.point.y += 12
+        view.touchesMoved([wobble], with: nil)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(recorder.longPressKeys, [.character("q")])
+        view.touchesEnded([wobble], with: nil)
+
+        let pull = Finger(x: 50, y: 5, time: 2)
+        view.touchesBegan([pull], with: nil)
+        pull.point.y += 16
+        view.touchesMoved([pull], with: nil)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(recorder.longPressKeys, [.character("q")], "No second long press")
+        view.touchesEnded([pull], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("q")])
     }
 
     func testDismissalDropsAllContactsAndAllowsFreshTyping() {
