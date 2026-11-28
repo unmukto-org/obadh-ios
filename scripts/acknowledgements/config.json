@@ -8,6 +8,7 @@
     "rust/ObadhBridge/Cargo.toml",
     "rust/ObadhBridge/Cargo.lock",
     "scripts/fetch-sherpa-onnx.sh",
+    "scripts/build-sherpa-onnx.sh",
     "ObadhApp/Resources/VoiceModelCatalog.json"
   ],
   "sections": [
@@ -54,7 +55,7 @@
       "section": "linked",
       "name": "sherpa-onnx",
       "version": "1.13.8",
-      "versionFrom": {"path": "scripts/fetch-sherpa-onnx.sh", "pattern": "VERSION=\"([^\"]+)\""},
+      "versionFrom": {"path": "scripts/build-sherpa-onnx.sh", "pattern": "\nVERSION=\"([^\"]+)\""},
       "license": "Apache-2.0",
       "url": "https://github.com/k2-fsa/sherpa-onnx",
       "note": "Speech recognition runtime for voice typing (app only)",
@@ -86,6 +87,21 @@
       "note": "Audio features, statically linked into sherpa-onnx",
       "licenseFiles": ["scripts/acknowledgements/licenses/kaldi-native-fbank/LICENSE"],
       "sources": ["https://raw.githubusercontent.com/csukuangfj/kaldi-native-fbank/v1.22.3/LICENSE"]
+    },
+    {
+      "section": "linked",
+      "name": "KISS FFT",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/mborgerding/kissfft",
+      "note": "FFT for audio features, statically linked into sherpa-onnx through kaldi-native-fbank",
+      "licenseFiles": [
+        "scripts/acknowledgements/licenses/kissfft/COPYING",
+        "scripts/acknowledgements/licenses/kissfft/BSD-3-Clause"
+      ],
+      "sources": [
+        "https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/COPYING",
+        "https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/LICENSES/BSD-3-Clause"
+      ]
     },
     {
       "section": "linked",
@@ -144,33 +160,6 @@
       "note": "Linear algebra, compiled into sherpa-onnx. Source is available at the link.",
       "licenseFiles": ["scripts/acknowledgements/licenses/eigen/COPYING.MPL2"],
       "sources": ["https://gitlab.com/libeigen/eigen/-/raw/5.0.1/COPYING.MPL2"]
-    },
-    {
-      "section": "linked",
-      "name": "hclust-cpp (fastcluster)",
-      "license": "BSD-2-Clause",
-      "url": "https://github.com/csukuangfj/hclust-cpp",
-      "note": "Statically linked into sherpa-onnx (speaker diarization, not used by Obadh)",
-      "licenseFiles": ["scripts/acknowledgements/licenses/hclust-cpp/LICENSE"],
-      "sources": ["https://raw.githubusercontent.com/csukuangfj/hclust-cpp/2026-02-25/LICENSE"]
-    },
-    {
-      "section": "linked",
-      "name": "piper-phonemize",
-      "license": "MIT",
-      "url": "https://github.com/csukuangfj/piper-phonemize",
-      "note": "Statically linked into sherpa-onnx (text to speech, not used by Obadh)",
-      "licenseFiles": ["scripts/acknowledgements/licenses/piper-phonemize/LICENSE.md"],
-      "sources": ["https://raw.githubusercontent.com/csukuangfj/piper-phonemize/f3ff95afc03640bc1399e113e83361192a2fafb4/LICENSE.md"]
-    },
-    {
-      "section": "linked",
-      "name": "eSpeak NG",
-      "license": "GPL-3.0-or-later",
-      "url": "https://github.com/csukuangfj/espeak-ng",
-      "note": "Statically linked into sherpa-onnx (text to speech, not used by Obadh). Source is available at the link.",
-      "licenseFiles": ["scripts/acknowledgements/licenses/espeak-ng/COPYING"],
-      "sources": ["https://raw.githubusercontent.com/csukuangfj/espeak-ng/ed530aa113046142eb5115cf2fc9157854d0ffe1/COPYING"]
     },
     {
       "section": "data",
