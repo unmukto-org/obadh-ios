@@ -211,6 +211,34 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ ❤️ ‘আমি ")
     }
 
+    /// Auto-insert is on unless the user turned it off. A casual spelling the
+    /// learned channel is confident about commits its word at space, and the next
+    /// backspace puts back what was typed and keeps it from then on.
+    func testConfidentCorrectionCommitsByDefaultAndBackspaceRestoresTheTypedWord() async throws {
+        let proxy = FieldDocumentProxy()
+        let controller = make(proxy)
+        let preferences = try stored("keyboardPreferences", controller, as: KeyboardPreferences.self)
+        let defaults = try XCTUnwrap(Mirror(reflecting: preferences).children.first { $0.label == "defaults" }?.value as? UserDefaults)
+        let saved = defaults.object(forKey: "keyboard.autoInsertTopCorrection")
+        defaults.removeObject(forKey: "keyboard.autoInsertTopCorrection")
+        defer { defaults.set(saved, forKey: "keyboard.autoInsertTopCorrection") }
+        XCTAssertTrue(preferences.autoInsertTopCorrection, "On by default")
+
+        type("valo", controller)
+        let composer = try stored("composer", controller, as: KeyboardComposer.self)
+        let deadline = CACurrentMediaTime() + 2
+        while composer.autocorrectTarget == nil && CACurrentMediaTime() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(composer.autocorrectTarget, "ভালো")
+        controller.handleDebugCommand("tap", argument: "space")
+        XCTAssertEqual(proxy.text, "ভালো ")
+        backspace(controller)
+        XCTAssertEqual(proxy.text, "ভাল", "Backspace right after a correction restores the typed word")
+        backspace(controller)
+        XCTAssertEqual(proxy.text, "ভা", "Only the first backspace undoes")
+    }
+
     func testPendingFaceAndUndoAreDiscardedAcrossFieldChangesAndHostEdits() {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)

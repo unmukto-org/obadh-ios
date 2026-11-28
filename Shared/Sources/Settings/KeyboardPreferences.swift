@@ -80,7 +80,9 @@ struct KeyboardPreferences {
     /// Opt-in ordinary typo correction, off by default. Exact English loanwords
     /// are a separate default-transliteration policy and do not use this toggle.
     var autoInsertTopCorrection: Bool {
-        get { defaults.bool(forKey: Self.autoInsertTopCorrectionKey) }
+        // On unless the user turned it off: the learned channel made confident
+        // corrections safe enough to be the default, with backspace to undo.
+        get { defaults.object(forKey: Self.autoInsertTopCorrectionKey) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Self.autoInsertTopCorrectionKey) }
     }
 

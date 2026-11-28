@@ -143,7 +143,7 @@ struct SettingsView: View {
         } header: {
             Text("Autocorrect")
         } footer: {
-            Text("Space inserts likely corrections. Exact English loanwords always use their Bangla spelling, even when this is off. Tap the quoted spelling to keep the literal.")
+            Text("Space inserts the word you most likely meant. Backspace right after it puts back what you typed, and Obadh keeps that spelling from then on. Exact English loanwords always use their Bangla spelling, even when this is off.")
         }
     }
 
