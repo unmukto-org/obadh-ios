@@ -16,7 +16,7 @@ struct PrivacyView: View {
                 )
                 paragraph(
                     "Voice typing",
-                    "Speech is recognized by models running on this iPhone. Audio is never recorded to storage or sent anywhere; each phrase is held in memory only until it is transcribed. The text passes from the app to the keyboard through Obadh's own container and is deleted once it reaches your text field. The one-time model download from Hugging Face is the only network request Obadh makes, and it carries nothing about you."
+                    "Speech is recognized by models running on this iPhone. Audio is never recorded to storage or sent anywhere; each phrase is held in memory only until it is transcribed. The text passes from the app to the keyboard through Obadh's own container and is deleted once it reaches your text field. The one-time model download from GitHub is the only network request Obadh makes, and it carries nothing about you."
                 )
                 paragraph(
                     "What Obadh remembers",

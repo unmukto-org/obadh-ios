@@ -144,7 +144,7 @@ models per role; one per role is active.
 
 | Role | Model | Size | License |
 |---|---|---|---|
-| streaming | `alphacep/vosk-model-small-streaming-bn` 0.60 (Zipformer2 transducer), sherpa-onnx 1.13.8, CPU, greedy search | 94 MB (27 MB int8, not yet hosted) | Apache-2.0 |
+| streaming | `alphacep/vosk-model-small-streaming-bn` 0.60 (Zipformer2 transducer), int8 encoder and joiner, sherpa-onnx 1.13.8, CPU, greedy search; hosted as release `voice-model-bn-streaming-int8-1` on unmukto-org/obadh-ios | 28.6 MB | Apache-2.0 |
 
 ### How it was chosen
 
@@ -153,7 +153,7 @@ SUBAK.KO test (Bangladeshi, read). Harness: `scripts/voice-eval/`.
 
 | Model | FLEURS WER / CER | SUBAK.KO WER / CER | Notes |
 |---|---|---|---|
-| Streaming Zipformer (int8) | 20.3 / 6.6 | 26.6 / 10.3 | shipped; greedy is 0.5 WER worse than beam but never revises a shown word |
+| Streaming Zipformer (int8) | 20.4 / 6.8 | 26.8 / 10.8 | shipped, greedy search as the app runs it (beam: 20.4 / 6.6 and 26.4 / 10.4); float is 20.4 / 6.7 and 26.3 / 10.5 greedy |
 | IndicConformer bn (int8) | 15.7 / 4.2 | 28.7 / 11.3 | tried as a second pass; broke case endings on real clips (অফিসে became ওফিস এ) |
 | Hishab Conformer-large | 13.9 / 4.5 | 14.1 / 7.2 | CC-BY-NC-4.0, evaluation only; collapsed on a 1 s real clip without silence around it |
 | Mozilla Whisper large-v3-bn | 24.5 / 8.5 | | autoregressive, ~19 tokens per second of speech |
@@ -182,11 +182,8 @@ once, when final, and is deleted on acknowledgement. No analytics or remote
 configuration. The model download carries no identifiers (no cookies, no cache,
 fixed User-Agent) and goes only to the catalog's pinned URLs.
 
-## Open items before merge
+## Open items
 
 1. Device verification of the one-shot flow across hosts (Messages, WhatsApp,
    Notes, Messenger), including leaving mid-dictation.
-2. Host the int8 streaming model (27 MB) on `huggingface.co/unmukto`
-   (publishing is the owner's step).
-3. Acknowledgements page (sherpa-onnx, ONNX Runtime, model authors).
-4. The owner's real-recording benchmark grown to a few hundred clips.
+2. The owner's real-recording benchmark grown to a few hundred clips.

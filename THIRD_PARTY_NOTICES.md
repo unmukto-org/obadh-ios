@@ -52,7 +52,7 @@ Not part of the app. Voice typing downloads these models when it is turned on. T
 
 | Component | Version | License | Used for |
 |---|---|---|---|
-| [Alpha Cephei, vosk-model-small-streaming-bn 0.60](https://huggingface.co/alphacep/vosk-model-small-streaming-bn) |  | Apache-2.0 | Voice typing: Bangla Streaming (Small) |
+| [Alpha Cephei, vosk-model-small-streaming-bn 0.60 (int8 quantization by Obadh)](https://github.com/unmukto-org/obadh-ios/releases/download/voice-model-bn-streaming-int8-1/) |  | Apache-2.0 | Voice typing: Bangla Streaming (Small) |
 
 ## License texts
 

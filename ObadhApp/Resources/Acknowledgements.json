@@ -5,7 +5,7 @@
   "rust/ObadhBridge/Cargo.lock": "4ef3bba9287e0f2e719b9a2b07a174ecc0c01261a4ae1ccde3c30d6ba41e61c9",
   "scripts/fetch-sherpa-onnx.sh": "76b878274045fed90997231cabdb03fc7765d5f4c33edee345343637888723a7",
   "scripts/build-sherpa-onnx.sh": "812b11ba539e8061afc4fcf50dcaff8f20c5328bdd50fe2c0d9635834b8ca521",
-  "ObadhApp/Resources/VoiceModelCatalog.json": "c0328a0cf5859240576e7c309ac18a61779f43b40ff01a85dbc3bdc8079d9298"
+  "ObadhApp/Resources/VoiceModelCatalog.json": "c619e0fdcdf24a7e9a043ed2da5fbf9ed2f89862ecd684fad33242ca1a84b048"
  },
  "sections": [
   {
@@ -396,10 +396,10 @@
    "shipped": false,
    "components": [
     {
-     "name": "Alpha Cephei, vosk-model-small-streaming-bn 0.60",
+     "name": "Alpha Cephei, vosk-model-small-streaming-bn 0.60 (int8 quantization by Obadh)",
      "version": "",
      "license": "Apache-2.0",
-     "url": "https://huggingface.co/alphacep/vosk-model-small-streaming-bn",
+     "url": "https://github.com/unmukto-org/obadh-ios/releases/download/voice-model-bn-streaming-int8-1/",
      "note": "Voice typing: Bangla Streaming (Small)",
      "texts": []
     }
