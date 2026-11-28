@@ -556,3 +556,39 @@ extension KeyboardComposerTests {
         XCTAssertEqual(composer.activeSuggestions.filter { $0.text == composer.preview }.count, 1)
     }
 }
+
+/// `a` is আ and `ab` is আব as typed; the learned channel still rates এ and এবং
+/// above its confidence floor for them.
+private struct ShortWordFixtureEngine: BanglaTypingEngine {
+    func transliterate(_ input: String) -> String {
+        ["a": "আ", "ab": "আব", "abr": "আবর"][input] ?? ""
+    }
+
+    func compositionSuggestions(for romanInput: String, limit: Int) -> [String] {
+        ["a": ["এ"], "ab": ["এবং"], "abr": ["আবার"]][romanInput] ?? []
+    }
+
+    func autosuggestSuggestions(for context: String, limit: Int) -> [String] { [] }
+}
+
+extension KeyboardComposerTests {
+    /// One- and two-letter words commit as typed even when a confident
+    /// correction exists; three letters is where auto-insert starts.
+    func testShortInputsAreNeverAutoCorrected() {
+        for (roman, correction, fires) in [("a", "এ", false), ("ab", "এবং", false), ("abr", "আবার", true)] {
+            let composer = KeyboardComposer(engine: ShortWordFixtureEngine())
+            for scalar in roman { composer.append(String(scalar)) }
+            composer.mergeAutocorrectCandidates([correction], generation: composer.generation)
+            composer.resolveAutocorrectTarget(
+                autoInsertEnabled: true,
+                baselineFrequency: 0,
+                detailedCorrections: [DetailedCorrection(
+                    text: correction, source: DetailedCorrection.Source.transliteration,
+                    editCost: 0, romanRepairCost: nil, frequency: 50_000, confidence: 990
+                )],
+                isProtectedWord: { _ in false }
+            )
+            XCTAssertEqual(composer.autocorrectTarget, fires ? correction : nil, roman)
+        }
+    }
+}

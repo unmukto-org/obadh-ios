@@ -167,6 +167,7 @@ final class KeyboardComposer {
             return
         }
         guard autoInsertEnabled else { return }
+        guard AutoInsertGate.allowsCorrection(ofTyped: romanBuffer) else { return }
         guard !isProtectedWord(shown.text) else { return }
         guard let top = detailedCorrections.first(where: { $0.text != shown.text }) else { return }
         guard AutoInsertGate.shouldAutoInsert(

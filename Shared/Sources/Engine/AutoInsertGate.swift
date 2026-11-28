@@ -95,6 +95,17 @@ enum AutoInsertGate {
     /// rule to apply to it.
     static let transliterationRatioFloor: UInt16 = 500
 
+    /// One- and two-letter inputs are never auto-corrected: `a`, `o` and `j`
+    /// are complete words as typed, yet the learned channel rates এ, ও and যে
+    /// above the confidence floor for them. Exact loanwords and emoticons keep
+    /// their own policy.
+    static let minimumTypedLength = 3
+
+    static func allowsCorrection(ofTyped roman: String) -> Bool {
+        roman.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
+            >= minimumTypedLength
+    }
+
     static func shouldAutoInsert(
         baselineFrequency: UInt64,
         correction: DetailedCorrection,
