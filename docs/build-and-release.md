@@ -84,6 +84,16 @@ and git-ignored). The version shows in the app and is logged by the extension
 on appear: a keyboard extension will otherwise happily keep serving a cached
 old binary, so always confirm the stamp when testing on device.
 
+## Store screenshots
+
+`scripts/store-screenshots.sh` runs one scene of
+`Tests/ObadhKeyboardUITests/StoreScreenshotUITests.swift` on a simulator and
+captures it with `simctl io screenshot`; `scripts/store-screenshots-post.py`
+paints the Dynamic Island back, resizes the 6.9" captures to the 6.5" slot
+(1284x2778) and cuts the detail cards. Release builds with ad-hoc signing only:
+unsigned builds have no App Group, so a chosen theme never reaches the keyboard.
+The scenes skip unless `SHOTS_DIR` is set, so the UI test suite is unaffected.
+
 ## Release journal
 
 [CHANGELOG.md](../CHANGELOG.md) records completed work under Unreleased until a
