@@ -19,6 +19,8 @@ struct DetailedCorrection: Equatable {
         static let englishLoanwordFuzzy: UInt8 = 10
         /// Exact aliases use a separate client policy, not word-frequency gates.
         static let emoticonExact: UInt8 = 11
+        /// The learned roman→Bangla channel; carries a calibrated confidence.
+        static let transliteration: UInt8 = 12
     }
 
     let text: String
@@ -28,6 +30,9 @@ struct DetailedCorrection: Equatable {
     let romanRepairCost: UInt16?
     /// Lexicon frequency of the candidate word.
     let frequency: UInt64
+    /// Calibrated posterior in thousandths (0...1000) from channels that report
+    /// one; nil on the wire value 0xFFFF.
+    var confidence: UInt16? = nil
 }
 
 /// The client-owned auto-insert policy on the engine's 0.9.0 primitives
@@ -80,12 +85,32 @@ enum AutoInsertGate {
         }
     }
 
+    /// The learned channel fires on its own calibrated confidence instead of
+    /// edit costs. On the engine's open benchmark (dev split) 900 fixes 37 to 42%
+    /// of casually typed words for 0.4% wrong changes; 950 would miss ভালো (944)
+    /// and বন্ধু (891). Deliberate Obadh spellings (capitals, digits, symbols)
+    /// never reach the channel.
+    static let transliterationConfidenceFloor: UInt16 = 900
+    /// The learned channel must still prefer the word for the frequency-ratio
+    /// rule to apply to it.
+    static let transliterationRatioFloor: UInt16 = 500
+
     static func shouldAutoInsert(
         baselineFrequency: UInt64,
         correction: DetailedCorrection,
         isProtected: Bool
     ) -> Bool {
         guard !isProtected else { return false }
+        if correction.source == DetailedCorrection.Source.transliteration {
+            let confidence = correction.confidence ?? 0
+            if confidence >= transliterationConfidenceFloor { return true }
+            // Below the floor, the established rare-baseline rule still applies, so
+            // bondu (বন্দু 25 → বন্ধু 21081) keeps firing as it did before the channel.
+            return confidence >= transliterationRatioFloor
+                && baselineFrequency > 0
+                && correction.frequency >= correctionFrequencyFloor
+                && Double(correction.frequency) >= rareBaselineRatio * Double(baselineFrequency)
+        }
         guard confidentSources.contains(correction.source) else { return false }
         guard Int(correction.editCost) <= maxEditCost(for: correction.source) else { return false }
         guard Int(correction.romanRepairCost ?? 0) <= 1 else { return false }

@@ -28,12 +28,18 @@ class KeyboardViewController: UIInputViewController {
         currentMetrics.suggestionSlotCount
     }
     private let compositionController = TextCompositionController()
-    private struct EmoticonUndo {
+    /// A commit that changed the typed word (an auto-inserted correction, an exact
+    /// loanword or an emoticon). The next backspace, before any other key, puts
+    /// back what was typed, as native keyboards do.
+    private struct CommitUndo {
         let literal: String
         let inserted: String
         let contextTail: String
+        /// Whether restoring should also protect the literal from future
+        /// auto-insert. Emoticons are not words, so they never learn.
+        let learnsKeep: Bool
     }
-    private var emoticonUndo: EmoticonUndo?
+    private var commitUndo: CommitUndo?
     private let personalAutosuggestStore = PersonalAutosuggestStore()
     /// Words the user has committed, protected from auto-insert corrections.
     private let learnedWordStore = LearnedWordStore()
@@ -1910,7 +1916,7 @@ class KeyboardViewController: UIInputViewController {
 
         switch key {
         case .character, .symbol, .space, .returnKey, .tab:
-            emoticonUndo = nil
+            commitUndo = nil
         default: break
         }
 
@@ -2290,8 +2296,8 @@ class KeyboardViewController: UIInputViewController {
             }
         }
 
-        if let undo = emoticonUndo {
-            emoticonUndo = nil
+        if let undo = commitUndo {
+            commitUndo = nil
             if unit == .character,
                let context = textDocumentProxy.documentContextBeforeInput,
                String(context.suffix(128)) == undo.contextTail,
@@ -2299,6 +2305,7 @@ class KeyboardViewController: UIInputViewController {
                 performTextUpdate {
                     compositionController.replaceWordBeforeCursor(undo.inserted, with: undo.literal, in: documentEditor)
                 }
+                if undo.learnsKeep { observeCommittedToken(undo.literal, keep: true) }
                 previousKeyWasSpace = false
                 refreshSuggestions()
                 return true
@@ -2373,10 +2380,10 @@ class KeyboardViewController: UIInputViewController {
         performTextUpdate {
             compositionController.commit(finalText: committed, trailingText: trailingText, in: documentEditor)
         }
-        if replacement, let context = textDocumentProxy.documentContextBeforeInput,
+        if committed != literal, !isLiteral, let context = textDocumentProxy.documentContextBeforeInput,
            context.hasSuffix(committed + trailingText) {
-            emoticonUndo = EmoticonUndo(literal: literal, inserted: committed + trailingText,
-                                       contextTail: String(context.suffix(128)))
+            commitUndo = CommitUndo(literal: literal, inserted: committed + trailingText,
+                                    contextTail: String(context.suffix(128)), learnsKeep: !isEmoticon)
         }
         if !isEmoticon && !isLiteral { observeCommittedToken(committed) }
         observeAutosuggestBoundary(trailingText)
@@ -2524,7 +2531,7 @@ class KeyboardViewController: UIInputViewController {
         carriedEmojis = []
         suggestionBar.update(suggestions: [])
         composer.clear()
-        emoticonUndo = nil
+        commitUndo = nil
         compositionController.resetHostState()
         previousKeyWasSpace = false
     }
@@ -3360,7 +3367,7 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
         guard !synchronizeHostInputTraits(),
               fieldPolicy.allowsSuggestions || (fieldPolicy.allowsEmoticonReplacement && composer.isEmoticonInput)
         else { refreshKeyboard(); return }
-        emoticonUndo = nil
+        commitUndo = nil
         feedbackController.suggestionAccepted()
         if composer.hasActiveInput {
             // Native-style: every shown slot is tappable. Tapping the deterministic

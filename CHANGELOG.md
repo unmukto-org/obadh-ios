@@ -6,6 +6,38 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-11-28 — Engine 0.10.0, auto-insert by default, and license cleanup
+
+- Engine 0.10.0. A learned roman-to-Bangla model (`translit.bin`, 3.6 MB) ranks
+  casual spellings against the lexicon: `valo` offers ভালো, `plz` প্লিজ. On the
+  engine's open benchmark of human romanizations, top-3 suggestion accuracy rose
+  from 67.6 to 95.1% on Dakshina sentences and from 59.4 to 93.0% on BanglaTLit
+  comments. Next-word top-1 on casual text rose from 3.6 to 9.1%. Slurs and
+  vulgar words are never offered unless typed exactly. Personal next-word data
+  saved on the old model still imports.
+- Auto-insert is on unless the user turned it off. It applies the learned
+  model's word at confidence 900, or below that through the existing rare-word
+  rule (`bondu` to বন্ধু). Backspace right after any commit that changed the typed
+  word (a correction, an exact loanword or an emoticon) puts back what was typed
+  and keeps that spelling from then on.
+- About › Acknowledgements lists every linked component and bundled dataset with
+  its license text, generated from the dependency graph; a check fails when the
+  dependencies change without regenerating it.
+- The speech framework is built from sherpa-onnx 1.13.8 source without text to
+  speech. The previous prebuilt framework linked eSpeak NG (GPL-3.0); no GPL code
+  remains in the app.
+- Verified on the iOS 27.2 simulator: 233 SwiftPM, 28 engine integration and 160
+  UIKit lifecycle tests.
+
+### 2026-11-04 — Voice typing and Illustrated themes
+
+- Voice typing: the app recognizes Bangla speech on the device with a streaming
+  Zipformer model (sherpa-onnx), downloaded once when voice typing is turned on,
+  and hands the text to the keyboard. Audio is never stored or sent. Off by
+  default. See docs/voice-typing.md.
+- Illustrated themes: ten scenes drawn in code, each with a day and night
+  variant.
+
 ### 2026-11-05 — Native typing feel (branch `feature/typing-feel`)
 
 Behaviour, timing and feedback read from Apple's own implementation (iOS 26.5

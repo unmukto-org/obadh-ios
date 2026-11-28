@@ -211,6 +211,47 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ ❤️ ‘আমি ")
     }
 
+    /// Auto-insert is on unless the user turned it off. A casual spelling the
+    /// learned channel is confident about commits its word at space, and the next
+    /// backspace puts back what was typed and keeps it from then on.
+    func testConfidentCorrectionCommitsByDefaultAndBackspaceRestoresTheTypedWord() async throws {
+        let proxy = FieldDocumentProxy()
+        let controller = make(proxy)
+        let preferences = try stored("keyboardPreferences", controller, as: KeyboardPreferences.self)
+        let defaults = try XCTUnwrap(Mirror(reflecting: preferences).children.first { $0.label == "defaults" }?.value as? UserDefaults)
+        let saved = defaults.object(forKey: "keyboard.autoInsertTopCorrection")
+        defaults.removeObject(forKey: "keyboard.autoInsertTopCorrection")
+        defer { defaults.set(saved, forKey: "keyboard.autoInsertTopCorrection") }
+        XCTAssertTrue(preferences.autoInsertTopCorrection, "On by default")
+        // Start from no learned spellings, and put the user's back afterwards: the
+        // undo below protects ভাল, which would block this test's next run.
+        let learned = try stored("learnedWordStore", controller, as: LearnedWordStore.self)
+        let learnedDefaults = try XCTUnwrap(Mirror(reflecting: learned).children.first { $0.label == "defaults" }?.value as? UserDefaults)
+        let savedLearned = learnedDefaults.object(forKey: "keyboard.learnedWords")
+        learnedDefaults.removeObject(forKey: "keyboard.learnedWords")
+        defer { learnedDefaults.set(savedLearned, forKey: "keyboard.learnedWords") }
+
+        type("valo", controller)
+        let composer = try stored("composer", controller, as: KeyboardComposer.self)
+        let deadline = CACurrentMediaTime() + 2
+        while composer.autocorrectTarget == nil && CACurrentMediaTime() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(composer.autocorrectTarget, "ভালো")
+        controller.handleDebugCommand("tap", argument: "space")
+        XCTAssertEqual(proxy.text, "ভালো ")
+        backspace(controller)
+        XCTAssertEqual(proxy.text, "ভাল", "Backspace right after a correction restores the typed word")
+        backspace(controller)
+        XCTAssertEqual(proxy.text, "ভা", "Only the first backspace undoes")
+        // The keep is recorded off the main thread; wait for it before restoring.
+        let keepDeadline = CACurrentMediaTime() + 2
+        while !learned.isProtected("ভাল") && CACurrentMediaTime() < keepDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(learned.isProtected("ভাল"), "The restored spelling is kept from then on")
+    }
+
     func testPendingFaceAndUndoAreDiscardedAcrossFieldChangesAndHostEdits() {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)
