@@ -39,6 +39,10 @@ struct AboutView: View {
                 }
                 .disabled(didCopy)
             }
+
+            Section {
+                NavigationLink("Acknowledgements") { AcknowledgementsView() }
+            }
         }
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
