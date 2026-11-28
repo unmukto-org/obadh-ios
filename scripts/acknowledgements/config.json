@@ -90,6 +90,21 @@
     },
     {
       "section": "linked",
+      "name": "KISS FFT",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/mborgerding/kissfft",
+      "note": "FFT for audio features, statically linked into sherpa-onnx through kaldi-native-fbank",
+      "licenseFiles": [
+        "scripts/acknowledgements/licenses/kissfft/COPYING",
+        "scripts/acknowledgements/licenses/kissfft/BSD-3-Clause"
+      ],
+      "sources": [
+        "https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/COPYING",
+        "https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/LICENSES/BSD-3-Clause"
+      ]
+    },
+    {
+      "section": "linked",
       "name": "kaldi-decoder",
       "version": "0.3.0",
       "license": "Apache-2.0",

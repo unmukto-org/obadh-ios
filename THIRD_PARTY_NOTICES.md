@@ -19,6 +19,7 @@ Obadh for iOS is licensed under the Mozilla Public License 2.0 (see `LICENSE`). 
 | [kaldi-decoder](https://github.com/k2-fsa/kaldi-decoder) | 0.3.0 | Apache-2.0 | Decoding, statically linked into sherpa-onnx |
 | [kaldi-native-fbank](https://github.com/csukuangfj/kaldi-native-fbank) | 1.22.3 | Apache-2.0 | Audio features, statically linked into sherpa-onnx |
 | [kaldifst](https://github.com/k2-fsa/kaldifst) | 1.8.0 | Apache-2.0 | Statically linked into sherpa-onnx |
+| [KISS FFT](https://github.com/mborgerding/kissfft) |  | BSD-3-Clause | FFT for audio features, statically linked into sherpa-onnx through kaldi-native-fbank |
 | [libc](https://github.com/rust-lang/libc) | 0.2.186 | MIT OR Apache-2.0 | Rust crate in the engine bridge |
 | [memchr](https://github.com/BurntSushi/memchr) | 2.8.2 | Unlicense OR MIT | Rust crate in the engine bridge |
 | [memmap2](https://github.com/RazrFalcon/memmap2-rs) | 0.9.11 | MIT OR Apache-2.0 | Rust crate in the engine bridge |
@@ -1359,6 +1360,65 @@ Covers: kaldifst 1.8.0.
 
 ### Text 16
 
+Covers: KISS FFT.
+
+```text
+Copyright (c) 2003-2010 Mark Borgerding . All rights reserved.
+
+KISS FFT is provided under:
+
+  SPDX-License-Identifier: BSD-3-Clause
+
+Being under the terms of the BSD 3-clause "New" or "Revised" License,
+according with:
+
+  LICENSES/BSD-3-Clause
+```
+
+### Text 17
+
+Covers: KISS FFT.
+
+```text
+Valid-License-Identifier: BSD-3-Clause
+SPDX-URL: https://spdx.org/licenses/BSD-3-Clause.html
+Usage-Guide:
+  To use the BSD 3-clause "New" or "Revised" License put the following SPDX
+  tag/value pair into a comment according to the placement guidelines in
+  the licensing rules documentation:
+    SPDX-License-Identifier: BSD-3-Clause
+License-Text:
+
+Copyright (c) <year> <owner> . All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+may be used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Text 18
+
 Covers: libc 0.2.186.
 
 ```text
@@ -1389,7 +1449,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 17
+### Text 19
 
 Covers: memmap2 0.9.11.
 
@@ -1597,7 +1657,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 18
+### Text 20
 
 Covers: memmap2 0.9.11.
 
@@ -1630,7 +1690,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 19
+### Text 21
 
 Covers: obadh_engine 0.9.5.
 
@@ -1658,7 +1718,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 20
+### Text 22
 
 Covers: ONNX Runtime 1.28.2.
 
@@ -1686,7 +1746,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 21
+### Text 23
 
 Covers: ONNX Runtime 1.28.2.
 
@@ -7814,7 +7874,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 22
+### Text 24
 
 Covers: OpenFst.
 
@@ -7834,7 +7894,7 @@ limitations under the License.
 Copyright 2005-2026 Google LLC.
 ```
 
-### Text 23
+### Text 25
 
 Covers: Rust standard library.
 
@@ -7866,7 +7926,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 24
+### Text 26
 
 Covers: sha2 0.10.9.
 
@@ -7900,7 +7960,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 25
+### Text 27
 
 Covers: typenum 1.20.1.
 
@@ -7908,7 +7968,7 @@ Covers: typenum 1.20.1.
 MIT OR Apache-2.0
 ```
 
-### Text 26
+### Text 28
 
 Covers: typenum 1.20.1.
 
@@ -8116,7 +8176,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 27
+### Text 29
 
 Covers: typenum 1.20.1.
 
@@ -8144,7 +8204,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 28
+### Text 30
 
 Covers: emoticon 4.1.0.
 
@@ -8173,7 +8233,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 29
+### Text 31
 
 Covers: Unicode emoji data and CLDR annotations.
 
