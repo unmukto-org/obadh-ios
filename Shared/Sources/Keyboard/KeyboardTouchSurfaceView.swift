@@ -124,8 +124,17 @@ class KeyboardTouchSurfaceView: UIView {
 
     var keyRows: [[KeyboardTouchKeyRegion]] = [] {
         didSet {
+            // Every layout pass assigns the rows again, usually unchanged, and
+            // one runs on most keystrokes. Re-picking then would retarget a
+            // finger that has only rolled a few points, which the drag threshold
+            // exists to prevent.
+            guard keyRows != oldValue else { return }
             for contact in contacts where !contact.ended {
-                contact.region = resolve(contact.location)
+                // Rows that really changed: pick again from where this finger
+                // last chose its key, not from wherever it has drifted to.
+                let region = resolve(contact.dragAnchor)
+                if let region, contact.dragged, !Self.canCaptureSlide(region.key) { continue }
+                contact.region = region
             }
         }
     }

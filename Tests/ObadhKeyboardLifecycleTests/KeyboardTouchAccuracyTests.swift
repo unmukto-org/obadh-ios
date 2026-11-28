@@ -9,8 +9,8 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         var point: CGPoint
         /// The event time; advance it to model how fast a finger moves.
         var time: TimeInterval
-        init(x: CGFloat, time: TimeInterval) {
-            point = CGPoint(x: x, y: 25)
+        init(x: CGFloat, y: CGFloat = 25, time: TimeInterval) {
+            point = CGPoint(x: x, y: y)
             self.time = time
             super.init()
         }
@@ -557,6 +557,63 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         view.touchesMoved([a], with: nil)
         view.touchesEnded([a], with: nil)
         XCTAssertEqual(recorder.keys, [.character("a")])
+    }
+
+    func testALayoutPassUnderARolledFingerKeepsTheKeyItLandedOn() {
+        let recorder = Recorder(), view = surface(recorder)
+        let a = Finger(x: 42, time: 1)
+        view.touchesBegan([a], with: nil)
+        a.point.x = 55 // Over the boundary, under the drag threshold.
+        view.touchesMoved([a], with: nil)
+        // Every layout pass hands the surface the same rows again.
+        let rows = view.keyRows
+        view.keyRows = rows
+        view.touchesEnded([a], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a")])
+    }
+
+    func testRowsThatReallyChangeRepickFromWhereTheKeyWasLastChosen() {
+        let recorder = Recorder(), view = surface(recorder)
+        let finger = Finger(x: 42, time: 1)
+        view.touchesBegan([finger], with: nil)
+        finger.point.x = 55
+        view.touchesMoved([finger], with: nil)
+        view.keyRows = [[
+            .init(key: .character("x"), visualFrame: CGRect(x: 0, y: 0, width: 50, height: 50)),
+            .init(key: .character("y"), visualFrame: CGRect(x: 50, y: 0, width: 100, height: 50))
+        ]]
+        view.touchesEnded([finger], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("x")], "The finger chose its key at 42, not at 55")
+    }
+
+    func testARealLayoutPassDoesNotRetargetARolledFinger() throws {
+        let controller = KeyboardViewController()
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 440, height: 253)
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        controller.view.layoutIfNeeded()
+        defer {
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+        }
+        let children = Mirror(reflecting: controller).children
+        let view = try XCTUnwrap(children.first { $0.label == "keyboardTouchSurface" }?.value as? KeyboardTouchSurfaceView)
+        let composer = try XCTUnwrap(children.first { $0.label == "composer" || $0.label == "$__lazy_storage_$_composer" }?.value as? KeyboardComposer)
+        let regions = view.keyRows.flatMap { $0 }
+        let a = try XCTUnwrap(regions.first { $0.key == .character("a") }).visualFrame
+        let s = try XCTUnwrap(regions.first { $0.key == .character("s") }).visualFrame
+        // Land on a's right edge and roll a few points into s, well under the
+        // 18 pt a slide needs. Native keeps a.
+        let finger = Finger(x: a.maxX - 2, y: a.midY, time: 1)
+        view.touchesBegan([finger], with: nil)
+        finger.point.x = s.minX + 2
+        XCTAssertLessThan(finger.point.x - (a.maxX - 2), 18)
+        view.touchesMoved([finger], with: nil)
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
+        view.touchesEnded([finger], with: nil)
+        XCTAssertEqual(composer.romanBuffer, "a")
     }
 
     func testASlidePastTheThresholdRetargetsThenRepicksEveryTwelvePoints() {
