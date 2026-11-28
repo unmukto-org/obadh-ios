@@ -8,6 +8,7 @@
     "rust/ObadhBridge/Cargo.toml",
     "rust/ObadhBridge/Cargo.lock",
     "scripts/fetch-sherpa-onnx.sh",
+    "scripts/build-sherpa-onnx.sh",
     "ObadhApp/Resources/VoiceModelCatalog.json"
   ],
   "sections": [
@@ -54,7 +55,7 @@
       "section": "linked",
       "name": "sherpa-onnx",
       "version": "1.13.8",
-      "versionFrom": {"path": "scripts/fetch-sherpa-onnx.sh", "pattern": "VERSION=\"([^\"]+)\""},
+      "versionFrom": {"path": "scripts/build-sherpa-onnx.sh", "pattern": "\nVERSION=\"([^\"]+)\""},
       "license": "Apache-2.0",
       "url": "https://github.com/k2-fsa/sherpa-onnx",
       "note": "Speech recognition runtime for voice typing (app only)",

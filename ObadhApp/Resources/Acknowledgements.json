@@ -3,7 +3,8 @@
  "inputs": {
   "rust/ObadhBridge/Cargo.toml": "171255754806a4324047ddbf7ef62b49474430ef5ca3e3324e88e9025d83546b",
   "rust/ObadhBridge/Cargo.lock": "ff64f6f5c00796945c30b2c2bd7e92698c2da587f5fa9fd494e1200c05aa6aa9",
-  "scripts/fetch-sherpa-onnx.sh": "dca49d3416bf37186b56bc371cc492ef94246597f57af573dc19c0c555ee9730",
+  "scripts/fetch-sherpa-onnx.sh": "76b878274045fed90997231cabdb03fc7765d5f4c33edee345343637888723a7",
+  "scripts/build-sherpa-onnx.sh": "812b11ba539e8061afc4fcf50dcaff8f20c5328bdd50fe2c0d9635834b8ca521",
   "ObadhApp/Resources/VoiceModelCatalog.json": "c0328a0cf5859240576e7c309ac18a61779f43b40ff01a85dbc3bdc8079d9298"
  },
  "sections": [

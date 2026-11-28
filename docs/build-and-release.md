@@ -15,7 +15,8 @@ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
 The Xcode project is **generated**: edit `project.yml`, then
 `xcodegen generate`. Requirements: Xcode 26+, [XcodeGen](https://github.com/yonaskolb/XcodeGen),
-a Rust toolchain with the iOS targets (bootstrap installs what it can).
+a Rust toolchain with the iOS targets (bootstrap installs what it can), and
+CMake for the speech framework.
 
 ## The Rust bridge
 
@@ -33,6 +34,21 @@ fingerprints catch a silent artifact swap) → commit. Adding a new engine call
 also means adding its symbol to the shim's `#[used]` table in
 `rust/ObadhBridge/src/lib.rs`: the staticlib dead-strips unreferenced
 dependency symbols.
+
+## The speech framework
+
+```bash
+./scripts/build-sherpa-onnx.sh   # bootstrap runs it; --force to rebuild
+```
+
+Voice typing links `Frameworks/SherpaOnnxC.xcframework` (app only). It is
+built from source because upstream's prebuilt iOS frameworks include text to
+speech, which links eSpeak NG (GPL-3.0). The script pins the sherpa-onnx tag
+and commit and the ONNX Runtime checksum, turns off text to speech and speaker
+diarization, and fails if any eSpeak NG or piper string reaches the binary.
+Needs Xcode and CMake (`brew install cmake`); about 3 minutes on an M-series
+Mac, plus downloads. Work files go to `build/sherpa-onnx`. After a version
+bump, regenerate the acknowledgements.
 
 ## Device install
 
