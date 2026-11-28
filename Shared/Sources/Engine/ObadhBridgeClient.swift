@@ -50,7 +50,7 @@ final class ObadhBridgeClient: BanglaTypingEngine, @unchecked Sendable {
     /// Each handle is opened under its own lock, sequentially rather than nested, so
     /// no call site ever holds two locks at once.
     func configureModels(in bundle: Bundle) -> ObadhModelConfiguration {
-        assert(obadh_abi_version() == 2, "ObadhBridge built against a different engine C ABI")
+        assert(obadh_abi_version() == 3, "ObadhBridge built against a different engine C ABI")
 
         engineLock.lock()
         if engineHandle == nil {
@@ -127,7 +127,7 @@ final class ObadhBridgeClient: BanglaTypingEngine, @unchecked Sendable {
 
         let fstPath = Array(fstURL.path.utf8)
         let loanwordPath = Array(loanwordURL.path.utf8)
-        return fstPath.withUnsafeBufferPointer { fstBuffer in
+        let handle = fstPath.withUnsafeBufferPointer { fstBuffer in
             loanwordPath.withUnsafeBufferPointer { loanwordBuffer in
                 obadh_autocorrect_open(
                     fstBuffer.baseAddress,
@@ -137,6 +137,28 @@ final class ObadhBridgeClient: BanglaTypingEngine, @unchecked Sendable {
                 )
             }
         }
+        // The learned channel is optional: without it the engine keeps its
+        // rule-based channels, so a missing file degrades rather than fails.
+        if let handle,
+           let translitURL = bundle.url(
+               forResource: "translit",
+               withExtension: "bin",
+               subdirectory: "ObadhModels/autocorrect"
+           ) {
+            let translitPath = Array(translitURL.path.utf8)
+            _ = translitPath.withUnsafeBufferPointer {
+                obadh_autocorrect_load_transliteration(handle, $0.baseAddress, $0.count)
+            }
+        }
+        return handle
+    }
+
+    /// Content fingerprint of the loaded transliteration model, or 0 if none.
+    func transliterationFingerprint() -> UInt64 {
+        autocorrectLock.lock()
+        defer { autocorrectLock.unlock() }
+        guard let autocorrectHandle else { return 0 }
+        return obadh_autocorrect_transliteration_fingerprint(autocorrectHandle)
     }
 
     private func openAutosuggest(in bundle: Bundle) -> OpaquePointer? {
@@ -190,7 +212,8 @@ final class ObadhBridgeClient: BanglaTypingEngine, @unchecked Sendable {
     /// Ranked corrections for `roman` with full provenance — the records the
     /// auto-insert gate is built on. Decodes the engine's packed list:
     /// [u32 count] then per record [u32 len][utf8][u8 source][u16 edit]
-    /// [u16 repair, 0xFFFF = none][u64 frequency], all little-endian.
+    /// [u16 repair, 0xFFFF = none][u64 frequency][u16 confidence, 0xFFFF = none],
+    /// all little-endian.
     func detailedCorrections(for romanInput: String, limit: Int) -> [DetailedCorrection] {
         autocorrectLock.lock()
         defer { autocorrectLock.unlock() }
@@ -239,7 +262,7 @@ final class ObadhBridgeClient: BanglaTypingEngine, @unchecked Sendable {
             guard offset + 4 <= bytes.count else { break }
             let length = readUInt32(at: offset)
             offset += 4
-            guard offset + length + 1 + 2 + 2 + 8 <= bytes.count else { break }
+            guard offset + length + 1 + 2 + 2 + 8 + 2 <= bytes.count else { break }
             let text = String(decoding: bytes[offset..<offset + length], as: UTF8.self)
             offset += length
             let source = bytes[offset]
@@ -250,12 +273,15 @@ final class ObadhBridgeClient: BanglaTypingEngine, @unchecked Sendable {
             offset += 2
             let frequency = readUInt64(at: offset)
             offset += 8
+            let confidenceRaw = readUInt16(at: offset)
+            offset += 2
             items.append(DetailedCorrection(
                 text: text,
                 source: source,
                 editCost: editCost,
                 romanRepairCost: repairRaw == 0xFFFF ? nil : repairRaw,
-                frequency: frequency
+                frequency: frequency,
+                confidence: confidenceRaw == 0xFFFF ? nil : confidenceRaw
             ))
         }
         return items
