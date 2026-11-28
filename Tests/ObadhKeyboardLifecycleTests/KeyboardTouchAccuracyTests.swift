@@ -72,6 +72,13 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
         func keyboardTouchSurfaceDidCancelLongPress(_ view: KeyboardTouchSurfaceView) {
             longPressCancellations += 1
         }
+        var holds: [String] = []
+        func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginHolding modifier: KeyboardKey) {
+            holds.append(modifier == .shift ? "begin shift" : "begin other")
+        }
+        func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndHolding modifier: KeyboardKey, typedWhileHeld: Bool, cancelled: Bool) {
+            holds.append("end shift" + (typedWhileHeld ? " typed" : "") + (cancelled ? " cancelled" : ""))
+        }
     }
 
     private func surface(_ recorder: Recorder) -> KeyboardTouchSurfaceView {
@@ -549,13 +556,139 @@ final class KeyboardTouchAccuracyTests: XCTestCase {
             .init(key: .character("a"), visualFrame: CGRect(x: 50, y: 0, width: 50, height: 50)),
             .init(key: .character("b"), visualFrame: CGRect(x: 100, y: 0, width: 50, height: 50))
         ]]
-        let shift = Finger(x: 25, time: 1), a = Finger(x: 75, time: 1.1)
+        let shift = Finger(x: 25, time: 1), a = Finger(x: 75, time: 1.1), b = Finger(x: 125, time: 1.3)
         view.touchesBegan([shift], with: nil)
         view.touchesBegan([a], with: nil)
+        XCTAssertEqual(recorder.holds, ["begin shift"])
+        XCTAssertEqual(recorder.beginnings, [.shift, .character("a")], "a highlights and clicks at once")
         view.touchesEnded([a], with: nil)
-        XCTAssertTrue(recorder.keys.isEmpty, "Unchanged: the letter waits behind the held Shift")
+        XCTAssertEqual(recorder.keys, [.character("a")], "Typed under the held Shift, not after it lifts")
+        view.touchesBegan([b], with: nil)
+        view.touchesEnded([b], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a"), .character("b")])
         view.touchesEnded([shift], with: nil)
-        XCTAssertEqual(recorder.keys, [.shift, .character("a")])
+        XCTAssertEqual(recorder.keys, [.character("a"), .character("b")], "The held Shift's lift is not a Shift tap")
+        XCTAssertEqual(recorder.holds, ["begin shift", "end shift typed"])
+    }
+
+    private func shiftSurface(_ recorder: Recorder, rollover: Bool) -> KeyboardTouchSurfaceView {
+        let view = surface(recorder)
+        view.forceCommitsOnNewContact = rollover
+        view.keyRows = [[
+            .init(key: .shift, visualFrame: CGRect(x: 0, y: 0, width: 50, height: 50)),
+            .init(key: .character("a"), visualFrame: CGRect(x: 50, y: 0, width: 50, height: 50)),
+            .init(key: .character("b"), visualFrame: CGRect(x: 100, y: 0, width: 50, height: 50))
+        ]]
+        return view
+    }
+
+    func testAShiftTapThatTheNextKeyOverlapsIsStillATap() {
+        // Shift down, a down, Shift up, a up: the commonest fast capital.
+        for rollover in [true, false] {
+            let recorder = Recorder(), view = shiftSurface(recorder, rollover: rollover)
+            let shift = Finger(x: 25, time: 1), a = Finger(x: 75, time: 1.05)
+            view.touchesBegan([shift], with: nil)
+            view.touchesBegan([a], with: nil)
+            view.touchesEnded([shift], with: nil)
+            XCTAssertEqual(recorder.holds, ["begin shift", "end shift"])
+            XCTAssertTrue(recorder.keys.isEmpty)
+            view.touchesEnded([a], with: nil)
+            XCTAssertEqual(recorder.keys, [.character("a")])
+        }
+    }
+
+    func testAKeyLiftingTogetherWithTheHeldShiftWasTypedUnderIt() {
+        let recorder = Recorder(), view = shiftSurface(recorder, rollover: true)
+        let shift = Finger(x: 25, time: 1), a = Finger(x: 75, time: 1.05)
+        view.touchesBegan([shift, a], with: nil)
+        XCTAssertEqual(recorder.beginnings, [.shift, .character("a")])
+        view.touchesEnded([a, shift], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a")])
+        XCTAssertEqual(recorder.holds, ["begin shift", "end shift typed"])
+    }
+
+    func testCancellingTheHeldShiftOrTrackingEndsTheHoldOnce() {
+        let recorder = Recorder(), view = shiftSurface(recorder, rollover: true)
+        let shift = Finger(x: 25, time: 1), a = Finger(x: 75, time: 1.05)
+        view.touchesBegan([shift], with: nil)
+        view.touchesBegan([a], with: nil)
+        view.touchesCancelled([shift], with: nil)
+        XCTAssertEqual(recorder.holds, ["begin shift", "end shift cancelled"])
+        view.touchesEnded([a], with: nil)
+        XCTAssertEqual(recorder.keys, [.character("a")])
+
+        let second = Finger(x: 25, time: 2), b = Finger(x: 125, time: 2.05)
+        view.touchesBegan([second], with: nil)
+        view.touchesBegan([b], with: nil)
+        view.cancelTracking()
+        view.touchesEnded([second, b], with: nil)
+        XCTAssertEqual(recorder.holds.suffix(2), ["begin shift", "end shift cancelled"])
+        XCTAssertEqual(recorder.keys, [.character("a")])
+    }
+
+    func testAShiftAloneIsNeverHeldAsAModifier() {
+        let recorder = Recorder(), view = shiftSurface(recorder, rollover: true)
+        let shift = Finger(x: 25, time: 1)
+        view.touchesBegan([shift], with: nil)
+        view.touchesEnded([shift], with: nil)
+        XCTAssertEqual(recorder.keys, [.shift])
+        XCTAssertTrue(recorder.holds.isEmpty)
+    }
+
+    func testHoldingShiftTypesEveryLetterShiftedThenReleasesShift() throws {
+        let typed = try typeOnController { view, frame in
+            let shift = Finger(x: frame(.shift).midX, y: frame(.shift).midY, time: 1)
+            view.touchesBegan([shift], with: nil)
+            for (index, letter) in ["t", "a"].enumerated() {
+                let key = frame(.character(letter))
+                let finger = Finger(x: key.midX, y: key.midY, time: 1.2 + Double(index) * 0.2)
+                view.touchesBegan([finger], with: nil)
+                view.touchesEnded([finger], with: nil)
+            }
+            view.touchesEnded([shift], with: nil)
+            let key = frame(.character("k"))
+            let after = Finger(x: key.midX, y: key.midY, time: 2)
+            view.touchesBegan([after], with: nil)
+            view.touchesEnded([after], with: nil)
+        }
+        XCTAssertEqual(typed, "TAk")
+    }
+
+    func testAnOverlappedShiftTapCapitalisesOnlyTheNextLetter() throws {
+        let typed = try typeOnController { view, frame in
+            let shift = Finger(x: frame(.shift).midX, y: frame(.shift).midY, time: 1)
+            let t = Finger(x: frame(.character("t")).midX, y: frame(.character("t")).midY, time: 1.05)
+            view.touchesBegan([shift], with: nil)
+            view.touchesBegan([t], with: nil)
+            view.touchesEnded([shift], with: nil)
+            view.touchesEnded([t], with: nil)
+            let a = Finger(x: frame(.character("a")).midX, y: frame(.character("a")).midY, time: 1.5)
+            view.touchesBegan([a], with: nil)
+            view.touchesEnded([a], with: nil)
+        }
+        XCTAssertEqual(typed, "Ta")
+    }
+
+    /// Drives the real controller's touch surface and returns the Roman buffer.
+    private func typeOnController(
+        _ body: (KeyboardTouchSurfaceView, (KeyboardKey) -> CGRect) -> Void
+    ) throws -> String {
+        let controller = KeyboardViewController()
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 440, height: 253)
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        controller.view.layoutIfNeeded()
+        defer {
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+        }
+        let children = Mirror(reflecting: controller).children
+        let view = try XCTUnwrap(children.first { $0.label == "keyboardTouchSurface" }?.value as? KeyboardTouchSurfaceView)
+        let composer = try XCTUnwrap(children.first { $0.label == "composer" || $0.label == "$__lazy_storage_$_composer" }?.value as? KeyboardComposer)
+        let regions = view.keyRows.flatMap { $0 }
+        body(view) { key in regions.first { $0.key == key }?.visualFrame ?? .zero }
+        return composer.romanBuffer
     }
 
     func testRolloverCommitsAPendingSpaceHoldAsASpace() async throws {

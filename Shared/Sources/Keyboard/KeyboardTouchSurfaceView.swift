@@ -36,6 +36,18 @@ protocol KeyboardTouchSurfaceViewDelegate: AnyObject {
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didMoveLongPressTo point: CGPoint)
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndLongPressAt point: CGPoint)
     func keyboardTouchSurfaceDidCancelLongPress(_ view: KeyboardTouchSurfaceView)
+    /// Another finger landed while Shift was still down. From here Shift is a
+    /// held modifier: keys typed under it report through the usual calls, and
+    /// its own lift is reported below instead of as a key press.
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginHolding modifier: KeyboardKey)
+    /// The held modifier lifted, or its touch was cancelled. `typedWhileHeld` is
+    /// whether any key was committed under it.
+    func keyboardTouchSurface(
+        _ view: KeyboardTouchSurfaceView,
+        didEndHolding modifier: KeyboardKey,
+        typedWhileHeld: Bool,
+        cancelled: Bool
+    )
 }
 
 extension KeyboardTouchSurfaceViewDelegate {
@@ -48,6 +60,13 @@ extension KeyboardTouchSurfaceViewDelegate {
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didMoveLongPressTo point: CGPoint) {}
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didEndLongPressAt point: CGPoint) {}
     func keyboardTouchSurfaceDidCancelLongPress(_ view: KeyboardTouchSurfaceView) {}
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginHolding modifier: KeyboardKey) {}
+    func keyboardTouchSurface(
+        _ view: KeyboardTouchSurfaceView,
+        didEndHolding modifier: KeyboardKey,
+        typedWhileHeld: Bool,
+        cancelled: Bool
+    ) {}
 }
 
 class KeyboardTouchSurfaceView: UIView {
@@ -150,6 +169,14 @@ class KeyboardTouchSurfaceView: UIView {
     // currently have one active owner. No unfinished contact is committed early.
     private var contacts: [Contact] = []
 
+    /// A Shift that is still down while other keys are typed (native
+    /// downActionShift / upActionShift: every key typed under a held Shift is
+    /// shifted, and Shift turns off when it lifts). It leaves the serial queue,
+    /// so the keys under it highlight, click and commit at once instead of
+    /// waiting for Shift to lift.
+    private var heldModifier: Contact?
+    private var typedUnderHeldModifier = false
+
     var keyRows: [[KeyboardTouchKeyRegion]] = [] {
         didSet {
             // Every layout pass assigns the rows again, usually unchanged, and
@@ -238,7 +265,8 @@ class KeyboardTouchSurfaceView: UIView {
         if let latest = ordered.last?.timestamp {
             lastTouchDownTimestamp = max(lastTouchDownTimestamp ?? latest, latest)
         }
-        for touch in ordered where !contacts.contains(where: { $0.touch === touch }) {
+        for touch in ordered where !contacts.contains(where: { $0.touch === touch }) && heldModifier?.touch !== touch {
+            holdLeadingModifier(for: touch)
             // Native processes each landing finger in turn, so a finger also
             // commits one that landed earlier in the same event. A commit may
             // replace the layout or dismiss the keyboard (cancelling tracking);
@@ -314,6 +342,8 @@ class KeyboardTouchSurfaceView: UIView {
             cancelLongPressHold(contact)
         }
         drainContacts()
+        // After the keys: a key lifting in the same event was typed under Shift.
+        if let heldModifier, touches.contains(heldModifier.touch) { endHeldModifier(cancelled: false) }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -339,6 +369,7 @@ class KeyboardTouchSurfaceView: UIView {
             delegate?.keyboardTouchSurfaceDidCancel(self)
         }
         drainContacts()
+        if let heldModifier, touches.contains(heldModifier.touch) { endHeldModifier(cancelled: true) }
     }
 
     /// Row replacement and dismissal invalidate every contact, including queued
@@ -358,6 +389,39 @@ class KeyboardTouchSurfaceView: UIView {
         if first?.cursorDragActive == true { delegate?.keyboardTouchSurfaceDidCancelCursorDrag(self) }
         if first?.longPressActive == true { delegate?.keyboardTouchSurfaceDidCancelLongPress(self) }
         delegate?.keyboardTouchSurfaceDidCancel(self)
+        endHeldModifier(cancelled: true)
+    }
+
+    /// Moves a Shift that is still down out of the queue when `touch` lands on
+    /// another key.
+    private func holdLeadingModifier(for touch: UITouch) {
+        guard heldModifier == nil, let head = contacts.first, !head.ended,
+              Self.holdsAsModifier(head.region?.key ?? head.beganKey),
+              let landing = resolve(touch.location(in: self))?.key,
+              !Self.holdsAsModifier(landing) else { return }
+        // Both fingers can arrive in one event, before Shift was announced.
+        if !head.announced { drainContacts() }
+        guard contacts.first === head, head.announced, !head.ended else { return }
+        contacts.removeFirst()
+        activeTouch = nil
+        heldModifier = head
+        typedUnderHeldModifier = false
+        delegate?.keyboardTouchSurface(self, didBeginHolding: head.beganKey)
+    }
+
+    private func endHeldModifier(cancelled: Bool) {
+        guard let modifier = heldModifier else { return }
+        heldModifier = nil
+        let typed = typedUnderHeldModifier
+        typedUnderHeldModifier = false
+        #if DEBUG
+        if cancelled { TypingTiming.shared.cancelTracked(ObjectIdentifier(modifier.touch), origin: modifier.timingOrigin) }
+        #endif
+        delegate?.keyboardTouchSurface(self, didEndHolding: modifier.beganKey, typedWhileHeld: typed, cancelled: cancelled)
+    }
+
+    static func holdsAsModifier(_ key: KeyboardKey) -> Bool {
+        key == .shift
     }
 
     private func update(_ contact: Contact) {
@@ -505,6 +569,9 @@ class KeyboardTouchSurfaceView: UIView {
             contacts.removeFirst()
             activeTouch = nil
             resetFlick(contact)
+            if heldModifier != nil, Self.isForceCommittable(contact.region?.key ?? contact.beganKey) {
+                typedUnderHeldModifier = true
+            }
             if contact.cursorDragActive {
                 delegate?.keyboardTouchSurfaceDidEndCursorDrag(self)
                 continue

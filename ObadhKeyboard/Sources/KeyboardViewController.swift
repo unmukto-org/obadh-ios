@@ -128,6 +128,9 @@ class KeyboardViewController: UIInputViewController {
     /// Shift engages at touch-down, as native's does (downActionShift), so the
     /// keycaps change the moment the finger lands; the lift then keeps it on.
     private var shiftEngagedAtTouchDown = false
+    /// Shift is down while other keys are typed. Native keeps shift on for all
+    /// of them (setShiftOffIfNeeded does nothing while the key is held).
+    private var shiftHeldForTyping = false
     private static let shiftDoubleTapWindow: CFTimeInterval = 0.3
 
     private var isPadIdiom: Bool {
@@ -1150,6 +1153,10 @@ class KeyboardViewController: UIInputViewController {
 
     private func updateAutomaticCapitalization() {
         guard !isEmojiSearchActive else { return }
+        guard !shiftHeldForTyping else {
+            shifted = true
+            return
+        }
         guard !fieldPolicy.usesBanglaComposition else {
             shifted = capsLocked || (manualShiftOverride ?? false)
             return
@@ -3326,6 +3333,51 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
 
     func keyboardTouchSurfaceDidCancel(_ view: KeyboardTouchSurfaceView) {
         cancelTouch()
+    }
+
+    // MARK: Held Shift
+
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginHolding modifier: KeyboardKey) {
+        guard modifier == .shift, !isEmojiSearchActive else { return }
+        // The key landing now takes over the single active-key slot.
+        if activeTouchKey == .shift { activeTouchKey = nil }
+        shiftHeldForTyping = true
+        if !shifted {
+            shifted = true
+            refreshKeyboard()
+        }
+    }
+
+    func keyboardTouchSurface(
+        _ view: KeyboardTouchSurfaceView,
+        didEndHolding modifier: KeyboardKey,
+        typedWhileHeld: Bool,
+        cancelled: Bool
+    ) {
+        guard modifier == .shift else { return }
+        let wasHeld = shiftHeldForTyping
+        shiftHeldForTyping = false
+        if typedWhileHeld {
+            // Native upActionShift: text was typed under the held Shift, so it
+            // turns off on release. Caps Lock is not Shift's to release here.
+            guard wasHeld else { return }
+            shiftEngagedAtTouchDown = false
+            lastShiftTapAt = nil
+            manualShiftOverride = capsLocked ? true : nil
+            shifted = capsLocked
+            refreshKeyboard()
+        } else if cancelled {
+            if shiftEngagedAtTouchDown {
+                shiftEngagedAtTouchDown = false
+                shifted = false
+                manualShiftOverride = nil
+            }
+            refreshKeyboard()
+        } else {
+            // Nothing was typed under it: an ordinary Shift tap that the next
+            // finger merely overlapped.
+            handleKeyPress(.shift)
+        }
     }
 }
 
