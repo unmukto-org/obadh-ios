@@ -61,7 +61,7 @@ enum VoiceSelfTest {
             pipeline.append(Array(samples[offset..<min(offset + chunk, samples.count)]))
             try? await Task.sleep(nanoseconds: 12_500_000)  // 4x real time
         }
-        pipeline.finish()
+        pipeline.finish(postRoll: false)  // no more audio arrives after the file ends
         for await _ in finished.stream { break }
         let audio = Double(samples.count) / 16_000
         log.notice("OBADH-VOICE selftest done: \(audio, privacy: .public)s audio in \(CFAbsoluteTimeGetCurrent() - start, privacy: .public)s")
