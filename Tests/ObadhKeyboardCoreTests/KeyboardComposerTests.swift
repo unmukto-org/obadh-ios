@@ -561,21 +561,21 @@ extension KeyboardComposerTests {
 /// above its confidence floor for them.
 private struct ShortWordFixtureEngine: BanglaTypingEngine {
     func transliterate(_ input: String) -> String {
-        ["a": "আ", "ab": "আব", "abr": "আবর"][input] ?? ""
+        ["a": "আ", "ab": "আব", "abr": "আবর", "Nar": "ণার"][input] ?? ""
     }
 
     func compositionSuggestions(for romanInput: String, limit: Int) -> [String] {
-        ["a": ["এ"], "ab": ["এবং"], "abr": ["আবার"]][romanInput] ?? []
+        ["a": ["এ"], "ab": ["এবং"], "abr": ["আবার"], "Nar": ["নার"]][romanInput] ?? []
     }
 
     func autosuggestSuggestions(for context: String, limit: Int) -> [String] { [] }
 }
 
 extension KeyboardComposerTests {
-    /// One- and two-letter words commit as typed even when a confident
-    /// correction exists; three letters is where auto-insert starts.
+    /// One- and two-letter words, and anything with a capital, commit as typed
+    /// even when a confident correction exists.
     func testShortInputsAreNeverAutoCorrected() {
-        for (roman, correction, fires) in [("a", "এ", false), ("ab", "এবং", false), ("abr", "আবার", true)] {
+        for (roman, correction, fires) in [("a", "এ", false), ("ab", "এবং", false), ("abr", "আবার", true), ("Nar", "নার", false)] {
             let composer = KeyboardComposer(engine: ShortWordFixtureEngine())
             for scalar in roman { composer.append(String(scalar)) }
             composer.mergeAutocorrectCandidates([correction], generation: composer.generation)

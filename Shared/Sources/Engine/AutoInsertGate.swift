@@ -101,9 +101,11 @@ enum AutoInsertGate {
     /// their own policy.
     static let minimumTypedLength = 3
 
+    /// A capital is always deliberate: Obadh never auto-capitalizes Bangla input,
+    /// and in Obadh a capital names a different letter (`Na` is ণা, not না).
     static func allowsCorrection(ofTyped roman: String) -> Bool {
-        roman.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
-            >= minimumTypedLength
+        let typed = roman.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }
+        return typed.count >= minimumTypedLength && !typed.contains { ("A"..."Z").contains($0) }
     }
 
     static func shouldAutoInsert(
