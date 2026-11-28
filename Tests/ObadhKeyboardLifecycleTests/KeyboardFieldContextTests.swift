@@ -223,6 +223,13 @@ final class KeyboardFieldContextTests: XCTestCase {
         defaults.removeObject(forKey: "keyboard.autoInsertTopCorrection")
         defer { defaults.set(saved, forKey: "keyboard.autoInsertTopCorrection") }
         XCTAssertTrue(preferences.autoInsertTopCorrection, "On by default")
+        // Start from no learned spellings, and put the user's back afterwards: the
+        // undo below protects ভাল, which would block this test's next run.
+        let learned = try stored("learnedWordStore", controller, as: LearnedWordStore.self)
+        let learnedDefaults = try XCTUnwrap(Mirror(reflecting: learned).children.first { $0.label == "defaults" }?.value as? UserDefaults)
+        let savedLearned = learnedDefaults.object(forKey: "keyboard.learnedWords")
+        learnedDefaults.removeObject(forKey: "keyboard.learnedWords")
+        defer { learnedDefaults.set(savedLearned, forKey: "keyboard.learnedWords") }
 
         type("valo", controller)
         let composer = try stored("composer", controller, as: KeyboardComposer.self)
@@ -237,6 +244,12 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertEqual(proxy.text, "ভাল", "Backspace right after a correction restores the typed word")
         backspace(controller)
         XCTAssertEqual(proxy.text, "ভা", "Only the first backspace undoes")
+        // The keep is recorded off the main thread; wait for it before restoring.
+        let keepDeadline = CACurrentMediaTime() + 2
+        while !learned.isProtected("ভাল") && CACurrentMediaTime() < keepDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(learned.isProtected("ভাল"), "The restored spelling is kept from then on")
     }
 
     func testPendingFaceAndUndoAreDiscardedAcrossFieldChangesAndHostEdits() {

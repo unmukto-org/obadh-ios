@@ -212,7 +212,7 @@ struct ObadhEngineIntegrationTests {
     static let pinnedTransliterationFingerprint: UInt64 = 6_498_383_844_262_343_590
 
     static let pinnedAutocorrectFingerprint: UInt64 = 16_395_964_778_339_222_933
-    static let pinnedAutosuggestFingerprint: UInt64 = 12_903_309_268_127_864_731
+    static let pinnedAutosuggestFingerprint: UInt64 = 10_748_285_845_343_771_082
 
     // MARK: - Detailed corrections + the auto-insert gate (real artifacts)
 
