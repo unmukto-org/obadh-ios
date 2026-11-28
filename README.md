@@ -55,7 +55,7 @@ git clone https://github.com/nsssayom/obadh-ios && cd obadh-ios
 ```
 
 Requirements: Xcode 26+, [XcodeGen](https://github.com/yonaskolb/XcodeGen), a
-Rust toolchain. The app walks you through enabling the keyboard after install.
+Rust toolchain, CMake. The app walks you through enabling the keyboard after install.
 Full details, build configurations, and the engine-bump workflow:
 [docs/build-and-release.md](docs/build-and-release.md).
 
