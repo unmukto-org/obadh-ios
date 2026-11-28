@@ -211,6 +211,8 @@ final class ObadhSceneDelegate: UIResponder, UIWindowSceneDelegate {
                 return UIHostingController(rootView: NavigationStack { AboutView() })
             case "privacy":
                 return UIHostingController(rootView: NavigationStack { PrivacyView() })
+            case "acknowledgements":
+                return UIHostingController(rootView: NavigationStack { AcknowledgementsView() })
             case "voice-settings":
                 return UIHostingController(rootView: NavigationStack { VoiceSettingsView() })
             case "voice-session":
