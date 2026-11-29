@@ -16,6 +16,10 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   still be typed. Personal word learning no longer stops once its store is full.
 - One- and two-letter words are never auto-corrected, and neither is a word typed
   with a capital: `a` stays আ and `Na` stays ণা.
+- The voice model is downloaded from its own repository,
+  [obadh-speech](https://github.com/unmukto-org/obadh-speech), which builds,
+  verifies and evaluates it for every Obadh app. The files and their SHA-256 are
+  unchanged. The evaluation scripts moved there from `scripts/voice-eval/`.
 
 ### 2026-11-28 — Engine 0.10.0, auto-insert by default, and license cleanup
 

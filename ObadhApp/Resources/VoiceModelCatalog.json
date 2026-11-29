@@ -10,7 +10,7 @@
       "languages": [
         "bn"
       ],
-      "baseURL": "https://github.com/unmukto-org/obadh-ios/releases/download/voice-model-bn-streaming-int8-1/",
+      "baseURL": "https://github.com/unmukto-org/obadh-speech/releases/download/bn-streaming-int8-1/",
       "files": [
         {
           "path": "encoder.int8.onnx",

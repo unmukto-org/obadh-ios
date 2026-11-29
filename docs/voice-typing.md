@@ -144,12 +144,14 @@ models per role; one per role is active.
 
 | Role | Model | Size | License |
 |---|---|---|---|
-| streaming | `alphacep/vosk-model-small-streaming-bn` 0.60 (Zipformer2 transducer), int8 encoder and joiner, sherpa-onnx 1.13.8, CPU, greedy search; hosted as release `voice-model-bn-streaming-int8-1` on unmukto-org/obadh-ios | 28.6 MB | Apache-2.0 |
+| streaming | `alphacep/vosk-model-small-streaming-bn` 0.60 (Zipformer2 transducer), int8 encoder and joiner, sherpa-onnx 1.13.8, CPU, greedy search; served from release `bn-streaming-int8-1` of [unmukto-org/obadh-speech](https://github.com/unmukto-org/obadh-speech) | 28.6 MB | Apache-2.0 |
 
 ### How it was chosen
 
 Same normalization, 150 utterances each of FLEURS bn (Indian, read) and
-SUBAK.KO test (Bangladeshi, read). Harness: `scripts/voice-eval/`.
+SUBAK.KO test (Bangladeshi, read). Harness: `eval/` in
+[obadh-speech](https://github.com/unmukto-org/obadh-speech), which also builds and
+verifies the model.
 
 | Model | FLEURS WER / CER | SUBAK.KO WER / CER | Notes |
 |---|---|---|---|
@@ -163,7 +165,7 @@ SUBAK.KO test (Bangladeshi, read). Harness: `scripts/voice-eval/`.
 
 A third set is synthetic conversational speech: 200 sentences (160 casual
 BanglaTLit messages, 40 Dakshina Wikipedia sentences) spoken by 16 ElevenLabs
-`eleven_v3` voices, 10.8 minutes, built with `scripts/voice-eval/make_tts_text.py`.
+`eleven_v3` voices, 10.8 minutes, built with obadh-speech's `eval/sets/make_tts_text.py`.
 The shipped model, greedy, scores WER 33.2 / CER 12.2 on it: 36.6 / 13.8 on the
 messages and 22.3 / 8.3 on the Wikipedia sentences; 31.3 on Bangladeshi voices and
 36.8 on West Bengal ones. Many counted errors are spelling variants of informal
@@ -171,9 +173,8 @@ references (করবো and করব, কিভাবে and কীভাব�
 loanwords (ব্রো, প্লিজ, নাইস). Synthetic voices are cleaner than people, so this
 set ranks models and finds error classes; it does not predict real accuracy.
 
-Read speech flatters every model. The owner's own recordings
-(`~/Dev/obadh-voice-training/sayom-real-data`, `text/<n>.txt` + `voice/<n>.*`)
-are the benchmark that decides; `scripts/voice-eval/` builds them into a set.
+Read speech flatters every model. Recordings of real people typing by voice are
+the benchmark that decides.
 Better Bangladeshi accuracy (own fine-tune, or a streaming FastConformer on a
 GH200) is parked for now.
 

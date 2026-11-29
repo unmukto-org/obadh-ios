@@ -118,7 +118,9 @@ def model_entries(catalog_path: Path, note: str) -> list[dict]:
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     entries = []
     for model in catalog["models"]:
-        url = model["baseURL"].split("/resolve/")[0]
+        # A Hugging Face revision links to the repository; a GitHub Release
+        # download base links to the release page.
+        url = model["baseURL"].split("/resolve/")[0].rstrip("/").replace("/releases/download/", "/releases/tag/")
         entries.append({
             "name": model["attribution"],
             "version": "",
