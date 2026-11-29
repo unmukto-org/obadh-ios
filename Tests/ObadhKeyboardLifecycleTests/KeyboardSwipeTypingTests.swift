@@ -418,6 +418,36 @@ final class KeyboardSwipeTypingTests: XCTestCase {
         XCTAssertEqual(proxy.text, "আমি", "The swipe is no longer the last thing typed")
     }
 
+    func testPunctuationAfterASwipeAttachesToTheWordAndTheNextSwipeIsSetOffAgain() throws {
+        let proxy = SwipeDocumentProxy()
+        let controller = make(proxy)
+        controller.handleDebugCommand("swipe", argument: "ami")
+        try settle(controller)
+        controller.handleDebugCommand("sym", argument: ",")
+        XCTAssertEqual(proxy.text, "আমি,")
+        controller.handleDebugCommand("swipe", argument: "tumi")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "আমি, তুমি ")
+        controller.handleDebugCommand("sym", argument: "(")
+        XCTAssertEqual(proxy.text, "আমি, তুমি (", "An opening bracket starts something new and keeps the space")
+    }
+
+    func testTheSpaceKeyAfterASwipeIsTheSpaceAlreadyThereAndADoubleTapEndsTheSentence() throws {
+        let proxy = SwipeDocumentProxy()
+        let controller = make(proxy)
+        controller.handleDebugCommand("swipe", argument: "ami")
+        try settle(controller)
+        controller.handleDebugCommand("tap", argument: "space")
+        XCTAssertEqual(proxy.text, "আমি ", "No second space")
+        controller.handleDebugCommand("swipe", argument: "bhalo")
+        try settle(controller)
+        controller.handleDebugCommand("tap", argument: "space,space")
+        XCTAssertEqual(proxy.text, "আমি ভালো। ")
+        // A third, later space is an ordinary space.
+        controller.handleDebugCommand("tap", argument: "k")
+        XCTAssertEqual(proxy.text, "আমি ভালো। ক")
+    }
+
     func testChoosingAnotherReadingReplacesTheSwipedWord() throws {
         let proxy = SwipeDocumentProxy()
         let controller = make(proxy)

@@ -30,6 +30,16 @@ struct SwipeCommit: Equatable {
         return (needsLeadingSpace ? " " : "") + word + " "
     }
 
+    /// Punctuation that belongs to the word before it. The space after a
+    /// swiped word was a guess that another word follows; when one of these
+    /// follows instead, the space goes.
+    static func attachesToPrecedingWord(_ symbol: String) -> Bool {
+        ["\u{0964}", ".", ",", "?", "!", ";", ")"].contains(symbol)
+    }
+
+    /// Whether the swipe left a space of its own at the end.
+    var endsWithAutomaticSpace: Bool { inserted.hasSuffix(" ") && inserted != " " }
+
     /// Whether the document still ends with what the swipe inserted.
     func isIntact(contextBefore: String?) -> Bool {
         guard let contextBefore else { return false }
@@ -94,13 +104,21 @@ final class SwipeTypingSession {
     private final class Pending: @unchecked Sendable {
         private let lock = NSLock()
         private var stored: [SwipeCandidate] = []
+        private var elapsed: TimeInterval = 0
         var work: DispatchWorkItem?
         var completion: (@MainActor ([SwipeCandidate]) -> Void)?
 
-        func store(_ candidates: [SwipeCandidate]) {
+        func store(_ candidates: [SwipeCandidate], seconds: TimeInterval) {
             lock.lock()
             stored = candidates
+            elapsed = seconds
             lock.unlock()
+        }
+
+        func seconds() -> TimeInterval {
+            lock.lock()
+            defer { lock.unlock() }
+            return elapsed
         }
 
         func result() -> [SwipeCandidate] {
@@ -113,6 +131,9 @@ final class SwipeTypingSession {
     private let decoding: Decoding
     private let queue: DispatchQueue
     private var pending: Pending?
+    /// How long the last delivered decode took on its queue, including the
+    /// next-word lookup and, the first time, mapping the vocabulary.
+    private(set) var lastDecodeSeconds: TimeInterval = 0
 
     init(lexiconURL: URL?, queue: DispatchQueue) {
         decoding = Decoding(url: lexiconURL)
@@ -152,12 +173,14 @@ final class SwipeTypingSession {
         limit: Int, predictions: @escaping @Sendable () -> [String]
     ) -> DispatchWorkItem {
         DispatchWorkItem {
+            let started = DispatchTime.now().uptimeNanoseconds
             guard let decoder = decoding.loaded() else { return }
             var boost: [String: Float] = [:]
             for (rank, word) in predictions().enumerated() where boost[word] == nil {
                 boost[word] = max(0, predictionBoost - predictionBoostStep * Float(rank))
             }
-            job.store(decoder.decode(trace, geometry: geometry, limit: limit) { boost[$0] ?? 0 })
+            let candidates = decoder.decode(trace, geometry: geometry, limit: limit) { boost[$0] ?? 0 }
+            job.store(candidates, seconds: Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9)
         }
     }
 
@@ -179,6 +202,7 @@ final class SwipeTypingSession {
         guard let completion = job.completion else { return }
         job.completion = nil
         if pending === job { pending = nil }
+        lastDecodeSeconds = job.seconds()
         completion(job.result())
     }
 }

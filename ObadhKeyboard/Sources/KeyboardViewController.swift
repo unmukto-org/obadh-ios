@@ -1962,7 +1962,13 @@ class KeyboardViewController: UIInputViewController {
         switch key {
         case .character, .symbol, .space, .returnKey, .tab:
             commitUndo = nil
-            swipeCommit = nil
+            if let commit = swipeCommit {
+                swipeCommit = nil
+                if settleSwipeSpace(of: commit, before: key) {
+                    refreshKeyboard()
+                    return
+                }
+            }
         default: break
         }
 
@@ -3258,9 +3264,32 @@ class KeyboardViewController: UIInputViewController {
         observeCommittedToken(best.text)
         observeAutosuggestBoundary(" ")
         #if DEBUG
-        lifecycleLog.notice("OBADH-SWIPE committed keys=\(best.keys, privacy: .public) candidates=\(candidates.count)")
+        // Durations and counts only; never the word.
+        lifecycleLog.notice("OBADH-SWIPE decode_ms=\(self.swipeSession.lastDecodeSeconds * 1000, format: .fixed(precision: 2)) candidates=\(candidates.count)")
         #endif
         refreshKeyboard()
+    }
+
+    /// The space after a swiped word is Obadh's guess that another word
+    /// follows. A space key pressed next is that same space, not a second one;
+    /// it only arms the double-space full stop. Closing punctuation takes the
+    /// space's place. Returns true when the key needs nothing more done.
+    private func settleSwipeSpace(of commit: SwipeCommit, before key: KeyboardKey) -> Bool {
+        guard commit.endsWithAutomaticSpace,
+              commit.isIntact(contextBefore: textDocumentProxy.documentContextBeforeInput) else { return false }
+        switch key {
+        case .space:
+            previousKeyWasSpace = true
+            lastSpaceKeyTime = CACurrentMediaTime()
+            return true
+        case let .symbol(symbol) where SwipeCommit.attachesToPrecedingWord(symbol.output):
+            performTextUpdate {
+                textDocumentProxy.deleteBackward()
+            }
+            return false
+        default:
+            return false
+        }
     }
 
     /// Swaps the swiped word for another reading of the same gesture.

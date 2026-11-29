@@ -270,6 +270,13 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertEqual(bare.replacing(with: "ভাল").inserted, "ভাল")
     }
 
+    func testOnlyClosingPunctuationTakesTheAutomaticSpace() {
+        for symbol in ["।", ".", ",", "?", "!", ";", ")"] { XCTAssertTrue(SwipeCommit.attachesToPrecedingWord(symbol)) }
+        for symbol in ["(", "\"", "-", ":", "৳", "1", "@"] { XCTAssertFalse(SwipeCommit.attachesToPrecedingWord(symbol)) }
+        XCTAssertTrue(SwipeCommit(word: "আমি", alternatives: [], contextBefore: "", insertsSpaces: true).endsWithAutomaticSpace)
+        XCTAssertFalse(SwipeCommit(word: "আমি", alternatives: [], contextBefore: "", insertsSpaces: false).endsWithAutomaticSpace)
+    }
+
     // MARK: Decoding off the main thread
 
     @MainActor
