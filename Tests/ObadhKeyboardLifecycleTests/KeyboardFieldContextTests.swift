@@ -110,8 +110,12 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertTrue(controller.keyboardTouchSurface(surface, shouldBeginLongPressOn: .character("t")))
         let popup: KeyboardVariantPopupView = try stored("variantPopup", controller)
         let first = try XCTUnwrap(popup.choices.first)
-        XCTAssertEqual(popup.selectedChoice, first, "The first choice starts selected")
         let firstCell = try XCTUnwrap(popup.subviews.compactMap { $0 as? UILabel }.first)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertNil(popup.selectedChoice, "On iPad nothing starts selected")
+            popup.track(CGPoint(x: firstCell.frame.midX, y: firstCell.frame.midY))
+        }
+        XCTAssertEqual(popup.selectedChoice, first, "The first choice is selected")
         let lift = popup.convert(CGPoint(x: firstCell.frame.midX, y: firstCell.frame.midY), to: surface)
         controller.keyboardTouchSurface(surface, didEndLongPressAt: lift)
         XCTAssertTrue(popup.isHidden)
