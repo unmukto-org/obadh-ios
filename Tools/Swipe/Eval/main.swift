@@ -4,8 +4,7 @@ import SwipeEvaluation
 
 // Offline evaluation of the swipe decoder. See docs/swipe-typing.md.
 //
-//   swipe-eval human <lexicon.bin> <traces.jsonl> [--sample N] [--skip N] [--set name=value ...]
-//   swipe-eval synthetic <lexicon.bin> [--words N] [--top N] [--seed S] [--set name=value ...]
+// Run it without arguments for the commands.
 
 struct Options {
     var positional: [String] = []
@@ -115,11 +114,24 @@ func runHuman(_ options: Options) throws {
     let skip = options.int("skip", 0), sample = options.int("sample", .max)
     let stride = max(1, options.int("stride", 1))
     let showMisses = options.int("misses", 0)
+    let nearEnds = options.values["near-ends"] != nil
     var tally = Tally(), byLength: [Int: Tally] = [:]
     var seen = 0, outOfVocabulary = 0, shown = 0
     for (lineIndex, line) in text.split(separator: "\n").enumerated() where lineIndex % stride == skip % stride {
         guard tally.total < sample, let human = HumanTrace(line) else { continue }
         let word = human.word, trace = human.trace, geometry = human.geometry
+        if nearEnds {
+            // Recordings include touches that are not a swipe of the prompted
+            // word at all. Keep those that begin and end within a key and a
+            // half of its first and last letters.
+            let first = geometry.centers[Int(word.utf8.first! - 97)], last = geometry.centers[Int(word.utf8.last! - 97)]
+            let limit = 1.5 * geometry.keyPitch
+            func distance(_ point: SwipePoint, _ key: SIMD2<Float>) -> Float {
+                ((point.x - key.x) * (point.x - key.x) + (point.y - key.y) * (point.y - key.y)).squareRoot()
+            }
+            guard let begin = trace.first, let end = trace.last,
+                  distance(begin, first) <= limit, distance(end, last) <= limit else { continue }
+        }
         seen += 1
         guard known.contains(word) else { outOfVocabulary += 1; continue }
         let started = now()
@@ -266,12 +278,49 @@ func runFeatures(_ options: Options) throws {
     print("\(reached) of \(traces) traces reach the last pass")
 }
 
+func footprint() -> Double {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : -1
+}
+
+/// What the decoder costs in memory: the process footprint before the
+/// vocabulary is mapped, after it is validated, and after a run of decodes.
+func runMemory(_ options: Options) throws {
+    let before = footprint()
+    let lexicon = try SwipeLexicon(contentsOf: URL(fileURLWithPath: options.positional[1]))
+    let loaded = footprint()
+    let decoder = SwipeDecoder(lexicon: lexicon)
+    let geometry = SwipeKeyboardGeometry.qwerty(width: 393, rowHeight: 54)
+    let synthesizer = SwipeTraceSynthesizer()
+    var random = SwipeRandom(seed: 1)
+    let entries = lexicon.entries().prefix(2000)
+    let listed = footprint()
+    for entry in entries {
+        _ = decoder.decode(synthesizer.trace(for: entry.keys, geometry: geometry, random: &random), geometry: geometry)
+    }
+    print(String(format: "footprint MB: start %.2f, vocabulary mapped and checked %.2f (+%.2f), after 2000 decodes +%.2f",
+                 before, loaded, loaded - before, footprint() - listed))
+}
+
 let options = Options(Array(CommandLine.arguments.dropFirst()))
 switch options.positional.first {
 case "human": try runHuman(options)
 case "features": try runFeatures(options)
 case "synthetic": try runSynthetic(options)
+case "memory": try runMemory(options)
 default:
-    print("usage: swipe-eval human <lexicon.bin> <traces.jsonl> [--sample N] [--stride N] [--skip N] [--set name=value]")
+    print("""
+        usage: swipe-eval human <lexicon.bin> <traces.jsonl> [--stride N] [--skip N] [--sample N] [--lengths 1] [--misses N] [--near-ends 1]
+               swipe-eval synthetic <lexicon.bin> [--words N] [--draw tokens|types] [--top N] [--like traces.jsonl] [--seed S]
+               swipe-eval features <lexicon.bin> <traces.jsonl> <out.f32> [--stride N] [--skip N]
+               swipe-eval memory <lexicon.bin>
+        Any of them takes --set <parameter>=<value> to try a decoder setting.
+        """)
     exit(2)
 }

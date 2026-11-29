@@ -6,6 +6,20 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-11-29: Swipe typing, experimental
+
+- A switch in the app's settings, off by default, turns on swipe typing for
+  Bangla on the iPhone letters page: slide across the letters of a word's
+  spelling and lift, and Obadh writes the word. The bar shows the gesture's
+  other readings, and backspace right after removes the whole word. Tapping,
+  short slides, the space-bar cursor, delete and long press are unchanged.
+- The decoder is Obadh's own and open. On public recordings of people swiping
+  English it reads 91% of words right first time and has the word in its top
+  three 96% of the time. For Bangla there are no recordings of people; with
+  generated swipes it measures 87% and 94%.
+- Not yet tried on a device, and not for iPad. See docs/swipe-typing.md for
+  the measurements and the list of what is not known.
+
 ### 2026-11-28: Engine 0.11.0 and stricter auto-insert
 
 - Engine 0.11.0, from an audit of 0.10.0. A damaged model file is refused at

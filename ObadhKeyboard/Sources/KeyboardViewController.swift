@@ -1611,8 +1611,13 @@ class KeyboardViewController: UIInputViewController {
         keyboardStackTopConstraint?.constant = keyboardTopConstant(for: metrics)
         updateKeyAppearanceIfNeeded(metrics: metrics)
         // The field, the page or the preference may have changed since the
-        // keys were last laid out.
-        keyboardTouchSurface.swipeStartDistance = swipeStartDistance(for: keyboardTouchSurface.keyRows)
+        // keys were last laid out. The distance itself only changes with the
+        // layout, so an ordinary key press costs a few comparisons here.
+        if !swipeTypingAllowed {
+            keyboardTouchSurface.swipeStartDistance = nil
+        } else if keyboardTouchSurface.swipeStartDistance == nil {
+            keyboardTouchSurface.swipeStartDistance = swipeStartDistance(for: keyboardTouchSurface.keyRows)
+        }
         refreshSuggestions()
     }
 
