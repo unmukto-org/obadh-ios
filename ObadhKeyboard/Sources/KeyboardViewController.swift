@@ -3003,8 +3003,27 @@ class KeyboardViewController: UIInputViewController {
         updateKeyboardTouchRegions()
     }
 
+    /// The language the space bar names: the search's own language while a panel
+    /// search is open (its বাং toggle), otherwise the field's.
     private var spaceCaption: String {
-        isPanelSearchActive || !fieldPolicy.usesBanglaComposition ? "English" : "বাংলা"
+        if isEmojiSearchActive { return emojiSearchLanguage == .bangla ? "বাংলা" : "English" }
+        if isMediaSearchActive { return mediaSearchLanguage == .bangla ? "বাংলা" : "English" }
+        return fieldPolicy.usesBanglaComposition ? "বাংলা" : "English"
+    }
+
+    /// Relabels the space bar in place, without rebuilding the keys.
+    private func refreshSpaceCaption() {
+        for button in keyButtons where button.key == .space {
+            button.updateAppearance(
+                shifted: shifted,
+                traitCollection: traitCollection,
+                metrics: currentMetrics,
+                showsSpaceIntro: showsSpaceLanguageIntro && !isPanelSearchActive && fieldPolicy.usesBanglaComposition,
+                spaceCaption: spaceCaption,
+                capsLocked: capsLocked,
+                returnPresentation: returnPresentation
+            )
+        }
     }
 
     private func keyboardTopConstant(for metrics: KeyboardMetrics) -> CGFloat {
@@ -3758,6 +3777,7 @@ extension KeyboardViewController: EmojiPanelViewDelegate {
         emojiSearchLanguage = emojiSearchLanguage.toggled
         feedbackController.suggestionAccepted()
         syncEmojiSearchQuery()
+        refreshSpaceCaption()
     }
 }
 
@@ -3790,6 +3810,7 @@ extension KeyboardViewController: MediaPanelViewDelegate {
         mediaSearchLanguage = mediaSearchLanguage.toggled
         feedbackController.suggestionAccepted()
         syncMediaSearchQuery()
+        refreshSpaceCaption()
     }
 
     func mediaPanelViewDidBeginBackspace(_ view: MediaPanelView) {
@@ -4113,6 +4134,7 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
         case "lang":
             mediaSearchLanguage = mediaSearchLanguage.toggled
             syncMediaSearchQuery()
+            refreshSpaceCaption()
         case "sweep":
             runMediaMemorySweep(passes: max(1, Int(value) ?? 3))
             return

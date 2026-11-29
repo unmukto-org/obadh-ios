@@ -199,6 +199,25 @@ final class KeyboardMediaPanelTests: XCTestCase {
         XCTAssertTrue(state(controller).contains("source=search"), state(controller))
     }
 
+    /// Found on the owner's iPhone: the GIF search's বাং toggle was on and the
+    /// space bar still said English.
+    func testSpaceBarNamesTheMediaSearchLanguage() async throws {
+        let controller = makeController()
+        controller.handleDebugCommand("media", argument: "open")
+        await wait("trending") { self.state(controller).contains("phase=loaded") }
+        controller.handleDebugCommand("media", argument: "search=")
+        func caption() throws -> String? {
+            let buttons: [KeyboardKeyButton] = try XCTUnwrap(
+                Mirror(reflecting: controller).children.first { $0.label == "keyButtons" }?.value as? [KeyboardKeyButton])
+            let space = try XCTUnwrap(buttons.first { $0.key == .space })
+            return (Mirror(reflecting: space).children.first { $0.label == "spaceLanguageLabel" }?.value as? UILabel)?.text
+        }
+        let first = try caption()
+        controller.mediaPanelViewDidToggleSearchLanguage(try XCTUnwrap(panel(controller)))
+        let second = try caption()
+        XCTAssertEqual(Set([first, second]), ["English", "বাংলা"], "the space bar follows the search's language toggle")
+    }
+
     /// Found in the live run: the recents tab showed recents under a search
     /// field that still read "hello".
     func testRecentsTabDropsAFinishedSearch() async {
