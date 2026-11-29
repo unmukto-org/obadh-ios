@@ -2,7 +2,8 @@ import Foundation
 
 /// The last few items the user copied, per catalog, newest first. References
 /// only: slug, title, credit and the returned file descriptions. No media.
-struct MediaRecentStore {
+/// (`UserDefaults` is thread-safe, hence the unchecked conformance.)
+struct MediaRecentStore: @unchecked Sendable {
     static let limit = 20
     private static func key(_ kind: MediaKind) -> String { "media.recents.\(kind.rawValue)" }
 

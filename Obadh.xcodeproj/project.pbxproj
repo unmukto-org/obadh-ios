@@ -304,6 +304,7 @@
 		C951243A80BCAE0CE6B20BB5 /* LongPressOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859537E5D1A8A467521D4110 /* LongPressOptions.swift */; };
 		C952C82B709CF91A8D09941E /* MemoryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9190B22D2BF999398F6F6597 /* MemoryProbe.swift */; };
 		CA2CC44F410B4B5AA86BBD7E /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78C9F77251F3803865E9E7A5 /* KeyboardViewController.swift */; };
+		CB543B7623AF0F1445F2D17D /* KeyboardMediaPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 070478A9DFABC271D5C7437D /* KeyboardMediaPanelTests.swift */; };
 		CC83AC9C09631DA6459A766F /* MediaSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF551A15536EAD876AB1BA1 /* MediaSupport.swift */; };
 		CC855833F14F542E48ECFB0A /* KeyboardAppearanceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 818C996838ADA2B67BE3BA31 /* KeyboardAppearanceUITests.swift */; };
 		CDD27086B3BC3A0FC23A767D /* VoiceKeyboardCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A18D167D48533D235B8E9F2 /* VoiceKeyboardCoordinator.swift */; };
@@ -447,6 +448,7 @@
 		043F3A4E497B9A02D9673725 /* KeyboardTypographyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTypographyTests.swift; sourceTree = "<group>"; };
 		044E1365CFA170CB1A61EA86 /* StoreScreenshotUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreScreenshotUITests.swift; sourceTree = "<group>"; };
 		05E3E35A31C79316D854B36C /* VoiceSessionScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSessionScreen.swift; sourceTree = "<group>"; };
+		070478A9DFABC271D5C7437D /* KeyboardMediaPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMediaPanelTests.swift; sourceTree = "<group>"; };
 		07673C6572F5EA9C2D61536A /* VoiceLevelChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLevelChannel.swift; sourceTree = "<group>"; };
 		0847EA255A501801590C42CF /* BaselineKeyboardTouchSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaselineKeyboardTouchSurfaceView.swift; sourceTree = "<group>"; };
 		094286E16618397D90938435 /* SuggestionBarPillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionBarPillTests.swift; sourceTree = "<group>"; };
@@ -792,6 +794,7 @@
 				97D481F4E6A82EE36C8B539B /* KeyboardKeyAppearanceTests.swift */,
 				3602F14AB04542BA4D98A6FD /* KeyboardLifecycleTests.swift */,
 				A0DFE4DFA25DFB1B513F6D36 /* KeyboardLoanwordTests.swift */,
+				070478A9DFABC271D5C7437D /* KeyboardMediaPanelTests.swift */,
 				D32B9625D19A384E972278B5 /* KeyboardSoundTests.swift */,
 				81858AF86914EA4942AC51F4 /* KeyboardSpatialSuggestionTests.swift */,
 				190853FEFDFC4DD5293FA6BF /* KeyboardThemeRenderingTests.swift */,
@@ -1636,6 +1639,7 @@
 				FE9BC60A410B59CA45BBAE62 /* KeyboardLayoutGeometry.swift in Sources */,
 				69BB0BC2E90D993C65538096 /* KeyboardLifecycleTests.swift in Sources */,
 				1C774E1F50653404E9283DA4 /* KeyboardLoanwordTests.swift in Sources */,
+				CB543B7623AF0F1445F2D17D /* KeyboardMediaPanelTests.swift in Sources */,
 				305125E3682CEBFB7ECE596E /* KeyboardPhotoThemeStore.swift in Sources */,
 				6F9FCC3AEF2D09C205E7CCD0 /* KeyboardPreferences.swift in Sources */,
 				7A69B9D494079201F9675D71 /* KeyboardRowView.swift in Sources */,
