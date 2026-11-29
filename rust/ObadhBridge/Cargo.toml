@@ -13,3 +13,11 @@ crate-type = ["staticlib"]
 # (header: include/obadh.h). This crate exists only to link that surface into a
 # staticlib for the iOS xcframework — see src/lib.rs.
 obadh_engine = { version = "0.11.0", features = ["cabi"] }
+
+# Swipe typing's context scoring calls obadh_autosuggest_score_candidates, which
+# is on the engine's feature/context-scoring branch and not yet in a published
+# release. Until it is, build against a checkout of that branch beside this
+# repository (git worktree or clone at ../obadh_engine-context-scoring). Remove
+# this section, and raise the version above, once the engine is published.
+[patch.crates-io]
+obadh_engine = { path = "../../../obadh_engine-context-scoring" }

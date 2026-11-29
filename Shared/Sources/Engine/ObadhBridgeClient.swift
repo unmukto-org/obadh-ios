@@ -337,6 +337,25 @@ final class ObadhBridgeClient: BanglaTypingEngine, @unchecked Sendable {
         }
     }
 
+    /// How well each of the caller's own candidate words follows `context`,
+    /// in the engine's packed form: `packedCandidates` is a string list
+    /// (`[u32 count]` then `[u32 len][bytes]` each) and the answer one 10-byte
+    /// record per candidate (see `obadh_autosuggest_score_candidates`). Empty
+    /// when the model is missing or cannot score. Model-only and stateless.
+    func autosuggestCandidateScores(packedCandidates: [UInt8], after context: String) -> [UInt8] {
+        autosuggestLock.lock()
+        defer { autosuggestLock.unlock() }
+        guard let autosuggestHandle else { return [] }
+        var context = context
+        return context.withUTF8 { buffer in
+            readBytes { outputPtr, capacity in
+                obadh_autosuggest_score_candidates(
+                    autosuggestHandle, buffer.baseAddress, buffer.count,
+                    packedCandidates, packedCandidates.count, outputPtr, capacity)
+            }
+        }
+    }
+
     /// Next-word suggestions for the current session context, with the personal
     /// overlay's learned words merged in.
     func autosuggestSessionSuggestions(limit: Int) -> [String] {
