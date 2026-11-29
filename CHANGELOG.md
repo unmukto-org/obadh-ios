@@ -20,6 +20,12 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   [obadh-speech](https://github.com/unmukto-org/obadh-speech), which builds,
   verifies and evaluates it for every Obadh app. The files and their SHA-256 are
   unchanged. The evaluation scripts moved there from `scripts/voice-eval/`.
+- Voice typing: the mic tapped again while the last dictation was still
+  finishing lost that dictation. Its words are now kept and inserted before the
+  new one's. The app never loads more than two recognizers, and logs speech the
+  recognizer writes nothing for, each dictation's id and what ended it, in
+  numbers only. The pipeline changes come from obadh-macos, which fixed the same
+  fault there. Not yet checked on a device. See docs/voice-typing.md.
 
 ### 2026-11-28 — Engine 0.10.0, auto-insert by default, and license cleanup
 

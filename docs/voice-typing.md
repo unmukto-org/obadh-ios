@@ -49,6 +49,8 @@ nothing to rewrite there.
 * Each recording owns a fresh pipeline and generation. Cancel, replacement,
   background departure during permission, and completion invalidate old callbacks.
   Duplicate URLs for the current trip do not restart it or erase its final text.
+* The mic tapped again before the last dictation's text arrived does not lose
+  that text. See "The mic tapped again while the last dictation is finishing".
 * Done allows at most 450 ms of post-roll capture. An interruption/departure clamps
   the endpoint to existing audio and stops capture immediately, including when
   already finishing. Finishing has a four-second deadline; model loading has a
@@ -58,7 +60,7 @@ nothing to rewrite there.
   keeps up. Missing-audio/time-out results are **not** automatically inserted.
 * Failures keep the latest recognized words, mark them incomplete, and offer Copy.
   A saved final/recovery result survives app restart until acknowledgement,
-  explicit discard, or a new dictation. Foreground entry reads missed
+  explicit discard, or a new dictation that does not continue it. Foreground entry reads missed
   acknowledgements and exposes any remaining recovery text. Shared-file write
   failures are surfaced; if storage cannot be written, the in-memory text must
   be copied before leaving or process termination.
@@ -66,6 +68,49 @@ nothing to rewrite there.
   keyboard clears that request without inserting whitespace or waiting forever.
   Discarding nonempty text requires confirmation. Listening is a separate status
   capsule; finishing is explicit, and transcript text supports Dynamic Type.
+
+### The mic tapped again while the last dictation is finishing
+
+After Back, or after Done, the app is still recognizing the last audio for a
+moment: a few milliseconds usually, longer when the model was still loading or
+recognition had fallen behind. The keyboard is back on screen by then and its mic
+can be tapped. That tap used to start a new dictation that ended the old one on
+the spot and cancelled its recognizer. On iOS nothing of a dictation reaches the
+field before it is final, so the whole of the old dictation was lost, not only
+its last words. obadh-macos had the same fault in its own form and fixed it in
+its commit f7186dd; this is the same design, in the shape iOS has.
+
+* **Keyboard.** On a mic tap it first inserts the waiting dictation if its text
+  is final by now (the snapshot is in the file, its notification not handled
+  yet). If it is not final, and the field is still the one that dictation began
+  in, the new URL names it: `obadh://voice?d=<new>&after=<old>`. The keyboard
+  then waits for the new id only. A tap in another field names nothing.
+* **App.** `after` naming the dictation it has is a hand-over. The old
+  dictation's microphone closes and its recognizer is told to end at the audio
+  it has, which it then reads to the end with its own recognizer. The new
+  dictation starts at once with its own pipeline. The two are told apart by the
+  generation their callbacks were wired under.
+* **Order.** The old words come first in the text, on the voice screen and in
+  the final text, and the text is not final until the old dictation has ended.
+  The keyboard inserts both in one append under the new id. A mark tapped
+  before the first new word attaches to the old words.
+* **Bounds.** Never more than two dictations: a third tap ends the oldest with
+  what it has shown. An old dictation not done 0.4 s after handing over
+  (`VoiceSessionController.handOverDeadline`, the figure obadh-macos uses) ends
+  the same way. The new one finishing first also ends it. The pipeline holds the
+  whole process to two loaded recognizers whatever calls it; a third waits up to
+  two seconds for one to be freed, with its audio in its ring meanwhile.
+* **Not carried.** A dictation that failed (its words stay in the app for Copy
+  until the new one starts, as before), and a new dictation whose URL does not
+  name the one here. A final text the keyboard had not inserted is carried the
+  same way as a finishing one, without a second recognizer.
+* Cancel on the voice screen discards the earlier words too, after the usual
+  confirmation.
+
+obadh-macos also ignores a second key down within 50 ms as key bounce. That is
+about a key's contacts and has no counterpart on a touch screen. A second tap
+before the app has opened starts a second trip that replaces the first, which
+has heard nothing yet.
 
 The host's `insertText` API has no transactional receipt: a crash across the
 pending-state/proxy-edit/acknowledgement boundary cannot be made exactly-once
@@ -81,7 +126,9 @@ xcodebuild test -scheme ObadhKeyboardLifecycleTests -destination 'platform=iOS S
 xcodebuild test -scheme ObadhVoiceTests -destination 'platform=iOS Simulator,id=F6869131-DA8E-4E6D-B984-A7CCBB299818'
 ```
 
-Coverage includes startup/cancel/replacement races, stale recognizer callbacks,
+Coverage includes startup/cancel/replacement races, the mic tapped again while
+the last dictation is finishing (with fakes and with the real pipeline), the
+two-recognizer limit, the unrecognized-speech report, stale recognizer callbacks,
 post-roll interruption, finish deadlines, audio overflow, unavailable/write-failed
 IPC, hidden/successor/reentrant delivery, slow final arrival, cancellation and
 empty results, missed acknowledgements, 10,000-word serialization/insertion,
@@ -118,6 +165,64 @@ mic tap ─▶ VoiceAudioRing ─▶ worker (own cursor) ─▶ streaming recogn
   with onset / offset hysteresis and a hangover. Eight seconds without voice
   ends the dictation.
 
+* **Unrecognized speech.** Four seconds of speech-level audio with no new text
+  is logged once per such stretch, in numbers only (see "Reading the log").
+
+## Reading the log
+
+`idevicesyslog -m OBADH-VOICE` on a device, or Console filtered to subsystem
+`org.unmukto.obadh`, category `voice` (`org.unmukto.obadh.keyboard` for the
+keyboard). No line holds text or audio, only numbers and dictation ids, which
+are random.
+
+- `dictation started as <id>` and `dictation ended (Done), 42 characters final,
+  <id>; microphone released`: every dictation, with what stopped it (Done,
+  silence, leaving the screen, an interruption) and how much it wrote.
+  `dictation failed (<failure>), N characters kept for Copy, <id>` and
+  `dictation cancelled, <id>` for the other endings.
+- `mic tapped while still waiting for the last dictation; the app keeps its
+  words` (keyboard), then `dictation <old> hands over to <new>` and `dictation
+  <old> ended (it wrote its last words), N characters shown` (app): a tap during
+  the last dictation's ending. The reason reads `not done 400 ms after handing
+  over` when the old one ran out of time. `2 recognizers loaded` is the same
+  moment seen from the pipeline.
+- `dictation <old> was not inserted yet; its N characters go before <new>`: the
+  old text was final and the keyboard had not inserted it.
+- `unrecognized speech: 4.0 s of speech-level audio and no new text for 7.3 s
+  (peak, rms, zero crossings, noise floor, chars so far, lag). Recognizer: N
+  samples fed this dictation at rms R, stream took N samples in D decode steps,
+  R resets, flushed as finished: false, stop requested: false`: a dictation that
+  hears someone talking and writes nothing. It says whether audio reached the
+  recognizer, whether it was decoded (about one decode step per 0.32 s of audio
+  when healthy), and whether the stream had been closed. A voice has zero
+  crossings near 0.05 to 0.15 per sample; hiss is toward 0.5, a hum or thumps
+  near 0.
+- `streaming model not loaded: 2 recognizers are still loaded`: a third
+  recognizer waited two seconds for a slot and got none.
+
+## Shared with obadh-macos
+
+obadh-macos keeps copies of these files in its `Sources/Voice/Shared/`. Change
+them here first, then copy them there. The copies are byte-identical unless the
+table says otherwise.
+
+| File | Here | In obadh-macos |
+| --- | --- | --- |
+| `VoiceAudioRing.swift` | `Shared/Sources/Voice/` | identical |
+| `VoiceTranscript.swift` | `Shared/Sources/Voice/` | identical |
+| `VoicePunctuation.swift` | `Shared/Sources/Voice/` | identical |
+| `VoicePhraseArbiter.swift` | `Shared/Sources/Voice/` | identical |
+| `VoiceDraftReconciler.swift` | `Shared/Sources/Voice/` | `VoiceDraftWriter` removed (it edits an iOS document proxy) |
+| `SherpaRecognizers.swift` | `ObadhApp/Sources/Voice/` | identical |
+| `VoiceRecognitionPipeline.swift` | `ObadhApp/Sources/Voice/` | identical |
+| `VoiceSessionProtocol.swift`, `VoiceSessionDependencies.swift` | `Shared/Sources/Voice/`, `ObadhApp/Sources/Voice/` | not copied: `VoiceSessionTypes.swift` there holds only the types the files above need (`VoiceStreamingRecognizing` and `VoiceStreamActivity` among them, which must match) |
+
+The unrecognized-speech report, the stream's `activity` counts and the limit of
+two loaded recognizers were written in obadh-macos (its commit 39db417) and
+copied here unchanged. What surrounds these files is each platform's own:
+`VoiceSessionController` and `VoiceKeyboardCoordinator` here,
+`VoiceTypingCoordinator` there.
+
 ## App ↔ keyboard (App Group `group.org.unmukto.obadh`)
 
 | Channel | Direction | Carries |
@@ -125,6 +230,9 @@ mic tap ─▶ VoiceAudioRing ─▶ worker (own cursor) ─▶ streaming recogn
 | `session.json` + Darwin notification | app → keyboard | the dictation id, its final text once final, a failure |
 | `command.json` + Darwin notification | keyboard → app | acknowledge (inserted), cancel |
 | `levels.bin` (mmap) | app → app | audio level and spectrum for the light, written from the audio thread |
+
+The voice URL is the third message: `obadh://voice?d=<id>`, with `&after=<id>`
+when the keyboard was still waiting for an earlier dictation in the same field.
 
 Snapshots are written only when the keyboard needs something (a dictation
 started, its text became final), never per partial. Messages carry monotonic
@@ -197,4 +305,11 @@ fixed User-Agent) and goes only to the catalog's pinned URLs.
 
 1. Device verification of the one-shot flow across hosts (Messages, WhatsApp,
    Notes, Messenger), including leaving mid-dictation.
-2. The owner's real-recording benchmark grown to a few hundred clips.
+2. Device verification of the mic tapped again while the last dictation is
+   finishing: dictate a long sentence, go Back mid-word and tap the mic at once;
+   both dictations should be in the field after the second trip, in order, and
+   the log should show the hand-over lines. The window is short on a fast
+   phone; it is widest right after a cold start, while the model loads. The
+   tests cover the logic with a fake microphone, not the real audio session
+   being closed and opened in quick succession.
+3. The owner's real-recording benchmark grown to a few hundred clips.
