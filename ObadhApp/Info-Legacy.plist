@@ -35,6 +35,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Obadh listens only while you dictate from the Obadh keyboard. Speech is recognized on this iPhone and never leaves it.</string>
+	<key>OBADHKlipyAppKey</key>
+	<string>$(OBADH_KLIPY_APP_KEY)</string>
 	<key>OBADHBuildTime</key>
 	<string>$(OBADH_BUILD_TIME)</string>
 	<key>OBADHGitRevision</key>

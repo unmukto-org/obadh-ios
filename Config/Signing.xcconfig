@@ -13,6 +13,12 @@ CURRENT_PROJECT_VERSION = 1
 OBADH_GIT_SHA = local
 OBADH_BUILD_TIME = unstamped
 
+// KLIPY app key for GIFs and stickers. Empty means the feature does not appear.
+// scripts/configure-klipy.sh writes the real value into the untracked
+// Config/Klipy.local.xcconfig; the key never enters Git. See docs/klipy.md.
+OBADH_KLIPY_APP_KEY =
+#include? "Klipy.local.xcconfig"
+
 // Local device signing lives outside Git. Create Config/Signing.local.xcconfig
 // with DEVELOPMENT_TEAM when running on a real iPhone/iPad.
 #include? "Signing.local.xcconfig"

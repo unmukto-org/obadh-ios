@@ -6,6 +6,17 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-11-29: Experimental GIF and sticker search (not in any build)
+
+- On the `experiment/klipy` branch only. An opt-in picker for KLIPY GIFs and
+  stickers, opened from a GIF button in the emoji panel. iOS lets a keyboard
+  insert text only, so a tap copies the animation and the user pastes it.
+- It exists only in a build made with an iOS KLIPY key, needs Full Access, and
+  is off until the user turns it on. Search words, the copied item and a random
+  per-install ID go to KLIPY; nothing else typed does.
+- Built and tested against a stand-in, since no iOS key exists yet. Not run
+  against the live service or on a device. See docs/klipy.md.
+
 ### 2026-11-28: Engine 0.11.0 and stricter auto-insert
 
 - Engine 0.11.0, from an audit of 0.10.0. A damaged model file is refused at
