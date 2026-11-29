@@ -314,12 +314,15 @@ case "human": try runHuman(options)
 case "features": try runFeatures(options)
 case "synthetic": try runSynthetic(options)
 case "memory": try runMemory(options)
+case "sentences": try runSentences(options)
 default:
     print("""
         usage: swipe-eval human <lexicon.bin> <traces.jsonl> [--stride N] [--skip N] [--sample N] [--lengths 1] [--misses N] [--near-ends 1]
                swipe-eval synthetic <lexicon.bin> [--words N] [--draw tokens|types] [--top N] [--like traces.jsonl] [--seed S]
                swipe-eval features <lexicon.bin> <traces.jsonl> <out.f32> [--stride N] [--skip N]
                swipe-eval memory <lexicon.bin>
+               swipe-eval sentences <lexicon.bin> <sentences.tsv> --engine <libobadh_engine.dylib> --model <ngram.bin>
+                          [--split dev|test] [--source dakshina|banglatlit] [--context own|gold] [--results out.tsv] [--features out.f32]
         Any of them takes --set <parameter>=<value> to try a decoder setting.
         """)
     exit(2)
