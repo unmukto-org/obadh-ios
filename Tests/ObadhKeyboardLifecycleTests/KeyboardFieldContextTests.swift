@@ -616,6 +616,29 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertTrue(proxy.text.isEmpty)
     }
 
+    func testSpaceBarNamesTheSearchLanguage() throws {
+        let proxy = FieldDocumentProxy()
+        let controller = make(proxy)
+        func caption() throws -> String? {
+            let buttons: [KeyboardKeyButton] = try stored("keyButtons", controller)
+            let space = try XCTUnwrap(buttons.first { $0.key == .space })
+            let label = Mirror(reflecting: space).children.first { $0.label == "spaceLanguageLabel" }?.value as? UILabel
+            return try XCTUnwrap(label).text
+        }
+        XCTAssertEqual(try caption(), "বাংলা")
+        let panel = EmojiPanelView()
+        var buttons: [KeyboardKeyButton] = try stored("keyButtons", controller)
+        XCTAssertTrue(try XCTUnwrap(buttons.first { $0.key == .emoji }).accessibilityActivate())
+        controller.emojiPanelViewDidRequestSearch(panel)
+        let first = try caption()
+        controller.emojiPanelViewDidToggleSearchLanguage(panel)
+        let second = try caption()
+        XCTAssertEqual(Set([first, second]), ["English", "বাংলা"], "the space bar follows the search's language toggle")
+        controller.emojiPanelViewDidRequestKeyboard(panel)
+        buttons = try stored("keyButtons", controller)
+        XCTAssertEqual(try caption(), "বাংলা")
+    }
+
     /// Drags in 1 pt steps. The controller maps points to characters linearly;
     /// acceleration is applied by the touch surface, which these tests bypass.
     private func slowDrag(_ controller: KeyboardViewController, _ surface: KeyboardTouchSurfaceView, by points: Int) {
