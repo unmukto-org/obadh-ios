@@ -17,6 +17,15 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   English it reads 91% of words right first time and has the word in its top
   three 96% of the time. For Bangla there are no recordings of people; with
   generated swipes it measures 87% and 94%.
+- A swipe is read in its sentence. The engine's next-word model scores the
+  decoder's candidates after the text before the cursor, and a swipe that
+  directly follows another may change the earlier word when the two read
+  clearly better with another of its readings. On held-out real sentences
+  swiped by the generator, first-choice accuracy rose from 82.9% to 85.3%
+  (from 77.7% to 83.1% on social media comments); look-back changed one swipe
+  in 400 and was wrong for 2 of its 160 changes. A word in an empty field is
+  read as before. This needs an engine build that is not published yet; see
+  the note in rust/ObadhBridge/Cargo.toml.
 - Not yet tried on a device, and not for iPad. See docs/swipe-typing.md for
   the measurements and the list of what is not known.
 
