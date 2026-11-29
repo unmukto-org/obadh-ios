@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "inputs": {
-  "rust/ObadhBridge/Cargo.toml": "deef5b9bc8c5fbef50dc1b35df9cfe2d363432a85b22e5c9ae9ac80ea41bfa60",
-  "rust/ObadhBridge/Cargo.lock": "2daa3c97ef8ddb9030b8a72f037f252c551f7635182be26805995b619d859046",
+  "rust/ObadhBridge/Cargo.toml": "0ca0bfc26d2dbc2370011ba23dc3fbfeea783319e26a48aea02409b8def262e7",
+  "rust/ObadhBridge/Cargo.lock": "e9d3727f9adf8c6e6c2f30ba89641be98cd49bbd34e9db219316a821e15e910f",
   "scripts/fetch-sherpa-onnx.sh": "76b878274045fed90997231cabdb03fc7765d5f4c33edee345343637888723a7",
   "scripts/build-sherpa-onnx.sh": "812b11ba539e8061afc4fcf50dcaff8f20c5328bdd50fe2c0d9635834b8ca521",
   "ObadhApp/Resources/VoiceModelCatalog.json": "1448b031c3d41d340d7265160a0860715cc5ae3f26719f7081aadcbbaf375aa9"
@@ -364,6 +364,16 @@
       0,
       31,
       34
+     ]
+    },
+    {
+     "name": "Swipe typing context weights",
+     "version": "",
+     "license": "MIT",
+     "url": "https://github.com/farhanishmam/BanglaTLit",
+     "note": "The weights that combine the swipe decoder with the next-word model were fitted by Obadh on generated swipes of the Bengali sentences in BanglaTLit's validation split (MIT, Copyright (c) 2024 Aplycaebous). No text from the dataset is included.",
+     "texts": [
+      30
      ]
     },
     {

@@ -43,6 +43,7 @@ Obadh for iOS is licensed under the Mozilla Public License 2.0 (see `LICENSE`). 
 | [emoticon](https://github.com/wooorm/emoticon) | 4.1.0 | MIT | Emoticon to emoji table, built into the keyboard and the engine |
 | [Next-word model training data](https://github.com/nsssayom/obadh_engine/tree/main/data) |  | MIT AND CC-BY-4.0 AND CC-BY-2.0-FR | The next-word model was built by Obadh from Bangla text that includes BanglaTLit (MIT, Copyright (c) 2024 Aplycaebous), Tatoeba sentences (CC BY 2.0 FR, Tatoeba contributors) and Bengali YouTube drama comments (CC BY 4.0, Salim Sazzed). Changes: sentences tokenized and counted into an n-gram model. |
 | [Suggestion safety list](https://github.com/nsssayom/obadh_engine/tree/main/data/safety) |  | MIT AND Apache-2.0 AND CC-BY-4.0 AND CC0-1.0 | Words never offered as suggestions, built into the engine. Derived in part from the Bengali Hate Speech Dataset (Md. Rezaul Karim et al., MIT), the Vulgar Lexicon of Chittagonian Dialect of Bangla (T. Mahmud, M. Ptaszynski, F. Masui, Apache-2.0), deshi-slang (amirulsizan, CC BY 4.0), ToxLex_bn (Mamun Or Rashid, CC BY 4.0, doi:10.17632/9pz8ssmc49.2) and Bengali Abusive Language Based on Feminism (Rahman, Hosen, Sajid, Sifat, CC0). Changes: extracted, normalized, filtered by hand, tiered and inflected. |
+| [Swipe typing context weights](https://github.com/farhanishmam/BanglaTLit) |  | MIT | The weights that combine the swipe decoder with the next-word model were fitted by Obadh on generated swipes of the Bengali sentences in BanglaTLit's validation split (MIT, Copyright (c) 2024 Aplycaebous). No text from the dataset is included. |
 | [Swipe typing scoring weights](https://huggingface.co/datasets/futo-org/swipe.futo.org) |  | MIT | The swipe decoder's scoring weights were fitted by Obadh on part of the swipe.futo.org dataset (MIT, Copyright (c) 2025 FUTO). No swipes from the dataset are included. |
 | [Transliteration model training data](https://huggingface.co/datasets/ai4bharat/Aksharantar) |  | CC-BY-4.0 AND CC0-1.0 AND MIT | translit.bin was trained by Obadh on AI4Bharat Aksharantar (ben, CC BY 4.0 manual data, CC0 mined data; rows sourced from Dakshina excluded) and BanglaTLit (MIT, Copyright (c) 2024 Aplycaebous). Changes: word pairs aligned and counted into a graphone model. |
 | [Unicode emoji data and CLDR annotations](https://www.unicode.org/emoji/) |  | Unicode-3.0 | Emoji list, names and keywords in English and Bangla |
@@ -8239,7 +8240,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### Text 31
 
-Covers: Next-word model training data, Transliteration model training data.
+Covers: Next-word model training data, Swipe typing context weights, Transliteration model training data.
 
 ```text
 MIT License

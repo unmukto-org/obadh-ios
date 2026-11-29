@@ -111,18 +111,6 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertGreaterThan(candidates.count, 1)
     }
 
-    func testContextCanLiftAWordThatSharesItsPathWithAMoreCommonOne() throws {
-        let decoder = try decoder()
-        // আড্ডা and আদা are both spelled along a-d-a.
-        let path = straight("ada", geometry: geometry)
-        let plain = decoder.decode(path, geometry: geometry).map(\.text)
-        let first = try XCTUnwrap(plain.first)
-        let other = try XCTUnwrap(plain.dropFirst().first { ["আড্ডা", "আদা"].contains($0) })
-        XCTAssertTrue(["আড্ডা", "আদা"].contains(first))
-        let lifted = decoder.decode(path, geometry: geometry) { $0 == other ? 3 : 0 }
-        XCTAssertEqual(lifted.first?.text, other)
-    }
-
     /// The headline regression gate: words drawn as often as people use them,
     /// swiped by the generator. The floors sit a few points under the measured
     /// 86% and 93% so that noise in a small sample cannot fail the test, while
@@ -286,15 +274,15 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertTrue(session.isAvailable)
         var delivered: [[String]] = []
         // Forced: the result is in hand before the next line runs.
-        session.decode(straight("ami", geometry: geometry), geometry: geometry, limit: 3, predictions: { [] }) {
-            delivered.append($0.map(\.text))
+        session.decode(straight("ami", geometry: geometry), geometry: geometry, limit: 3) {
+            delivered.append($0.candidates.map(\.text))
         }
         session.finishPending()
         XCTAssertEqual(delivered.first?.first, "আমি")
         session.finishPending()
         // Awaited: it arrives by itself, and only once.
-        session.decode(straight("tumi", geometry: geometry), geometry: geometry, limit: 3, predictions: { [] }) {
-            delivered.append($0.map(\.text))
+        session.decode(straight("tumi", geometry: geometry), geometry: geometry, limit: 3) {
+            delivered.append($0.candidates.map(\.text))
         }
         for _ in 0..<200 where delivered.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
         try await Task.sleep(for: .milliseconds(20))
@@ -307,8 +295,8 @@ final class SwipeDecoderTests: XCTestCase {
         let session = SwipeTypingSession(lexiconURL: Self.lexiconURL, queue: DispatchQueue(label: "swipe-test"))
         var delivered: [String] = []
         for keys in ["ami", "tumi", "kore"] {
-            session.decode(straight(keys, geometry: geometry), geometry: geometry, limit: 1, predictions: { [] }) {
-                delivered.append($0.first?.text ?? "")
+            session.decode(straight(keys, geometry: geometry), geometry: geometry, limit: 1) {
+                delivered.append($0.candidates.first?.text ?? "")
             }
         }
         session.finishPending()
@@ -316,17 +304,25 @@ final class SwipeDecoderTests: XCTestCase {
     }
 
     @MainActor
-    func testPredictedWordsAreFavouredAndACancelledDecodeIsNeverDelivered() throws {
+    func testContextReordersADecodeAndACancelledDecodeIsNeverDelivered() throws {
         let session = SwipeTypingSession(lexiconURL: Self.lexiconURL, queue: DispatchQueue(label: "swipe-test"))
         var delivered: [[String]] = []
+        // আড্ডা and আদা are both spelled along a-d-a.
         let path = straight("ada", geometry: geometry)
-        session.decode(path, geometry: geometry, limit: 4, predictions: { [] }) { delivered.append($0.map(\.text)) }
+        session.decode(path, geometry: geometry, limit: 4) { delivered.append($0.candidates.map(\.text)) }
         session.finishPending()
         let runnerUp = try XCTUnwrap(delivered[0].dropFirst().first)
-        session.decode(path, geometry: geometry, limit: 4, predictions: { [runnerUp] }) { delivered.append($0.map(\.text)) }
+        // The model has seen only the runner-up after the text before.
+        let scores: SwipeTypingSession.ContextScores = { words, _ in
+            words.map { $0 == runnerUp ? SwipeContextScore(cost: 2048, order: 2) : SwipeContextScore(cost: 8192, order: 0) }
+        }
+        session.decode(path, geometry: geometry, limit: 4, before: "আমি ", scores: scores) {
+            delivered.append($0.candidates.map(\.text))
+        }
         session.finishPending()
         XCTAssertEqual(delivered[1].first, runnerUp)
-        session.decode(path, geometry: geometry, limit: 4, predictions: { [] }) { delivered.append($0.map(\.text)) }
+        XCTAssertEqual(delivered[1].count, 4)
+        session.decode(path, geometry: geometry, limit: 4) { delivered.append($0.candidates.map(\.text)) }
         session.cancelPending()
         session.finishPending()
         XCTAssertEqual(delivered.count, 2)
@@ -337,8 +333,8 @@ final class SwipeDecoderTests: XCTestCase {
         let session = SwipeTypingSession(lexiconURL: nil, queue: DispatchQueue(label: "swipe-test"))
         XCTAssertFalse(session.isAvailable)
         var delivered: [[SwipeCandidate]] = []
-        session.decode(straight("ami", geometry: geometry), geometry: geometry, limit: 3, predictions: { [] }) {
-            delivered.append($0)
+        session.decode(straight("ami", geometry: geometry), geometry: geometry, limit: 3) {
+            delivered.append($0.candidates)
         }
         session.finishPending()
         XCTAssertEqual(delivered, [[]])

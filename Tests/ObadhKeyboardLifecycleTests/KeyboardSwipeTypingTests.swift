@@ -464,6 +464,94 @@ final class KeyboardSwipeTypingTests: XCTestCase {
         XCTAssertEqual(proxy.text, "", "The replacement is still one swiped word")
     }
 
+    // MARK: Sentence context
+
+    func testTheNextSwipeChangesTheWordBeforeItWhenThePairReadsClearlyBetter() throws {
+        let proxy = SwipeDocumentProxy()
+        let controller = make(proxy)
+        // The path s-a-r-a is সারা (all) and সাড়া (response). Alone, the
+        // commoner সারা is written.
+        controller.handleDebugCommand("swipe", argument: "sara")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "সারা ")
+        // দিয়েছে follows সাড়া (responded), and almost never সারা.
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "সাড়া দিয়েছে ")
+        backspace(controller)
+        XCTAssertEqual(proxy.text, "সাড়া ", "Backspace takes back the new word only")
+        backspace(controller)
+        XCTAssertEqual(proxy.text, "সাড়া", "The changed word is ordinary text by now")
+    }
+
+    func testAWordThatFitsEitherReadingLeavesThePreviousSwipeAlone() throws {
+        let proxy = SwipeDocumentProxy()
+        let controller = make(proxy)
+        controller.handleDebugCommand("swipe", argument: "sara")
+        controller.handleDebugCommand("swipe", argument: "bangladesh")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "সারা বাংলাদেশ ")
+    }
+
+    func testATappedWordAndASwipedWordTheUserTouchedAreNeverChangedByTheNextSwipe() throws {
+        // Tapped: the same letters typed key by key.
+        var proxy = SwipeDocumentProxy()
+        var controller = make(proxy)
+        type("sara", controller)
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "সারা দিয়েছে ")
+
+        // Swiped, then the space key pressed: the user has moved on from it.
+        proxy = SwipeDocumentProxy()
+        controller = make(proxy)
+        controller.handleDebugCommand("swipe", argument: "sara")
+        try settle(controller)
+        controller.handleDebugCommand("tap", argument: "space")
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "সারা দিয়েছে ")
+
+        // Swiped, then a reading chosen from the bar and chosen back.
+        proxy = SwipeDocumentProxy()
+        controller = make(proxy)
+        controller.handleDebugCommand("swipe", argument: "sara")
+        try settle(controller)
+        let bar: SuggestionBarView = try stored("suggestionBar", controller)
+        let other = try XCTUnwrap(try suggestions(controller).first)
+        controller.suggestionBar(bar, didSelect: KeyboardSuggestion(text: other, source: .autocorrect))
+        controller.suggestionBar(bar, didSelect: KeyboardSuggestion(text: "সারা", source: .autocorrect))
+        XCTAssertEqual(proxy.text, "সারা ")
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "সারা দিয়েছে ")
+
+        // Swiped, then the document changed under the keyboard.
+        proxy = SwipeDocumentProxy()
+        controller = make(proxy)
+        controller.handleDebugCommand("swipe", argument: "sara")
+        try settle(controller)
+        proxy.insertText("x ")
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "সারা x দিয়েছে ")
+    }
+
+    func testASentenceSwipedWordByWordIsWrittenAsSwiped() throws {
+        // The first word, in an empty field, is read by the decoder alone;
+        // the rest are read after the words before them. Clean paths of an
+        // ordinary sentence come out as themselves, with nothing changed back.
+        let proxy = SwipeDocumentProxy()
+        let controller = make(proxy)
+        controller.handleDebugCommand("swipe", argument: "ami")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "আমি ")
+        controller.handleDebugCommand("swipe", argument: "bhat")
+        controller.handleDebugCommand("swipe", argument: "khai")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "আমি ভাত খাই ")
+    }
+
     func testAPathThatSpellsNothingFallsBackToTheKeyUnderTheFinger() throws {
         let proxy = SwipeDocumentProxy()
         let controller = make(proxy)

@@ -3239,8 +3239,9 @@ class KeyboardViewController: UIInputViewController {
 
     /// The text a decoded swipe inserts, or the key under the finger when the
     /// path spelled nothing.
-    private func commitSwipe(_ candidates: [SwipeCandidate], fallbackKey: KeyboardKey?) {
+    private func commitSwipe(_ reading: SwipeReading, fallbackKey: KeyboardKey?) {
         guard !isContentSuspended else { return }
+        let candidates = reading.candidates
         guard let best = candidates.first, swipeTypingAllowed else {
             // No word fits: the touch falls back to what a slide always did.
             if let fallbackKey { handleKeyPress(fallbackKey) }
@@ -3253,10 +3254,25 @@ class KeyboardViewController: UIInputViewController {
         shiftEngagedAtTouchDown = false
         // A word half typed by tapping is finished as it stands; the swiped
         // word follows it as the next word.
-        _ = commitActiveInputIfNeeded()
+        let finishedTappedWord = commitActiveInputIfNeeded()
+        // Look-back: this swipe made another reading of the one before it
+        // clearly more likely. Only a word a swipe wrote, still exactly as the
+        // swipe left it, is ever changed.
+        var revised = false
+        if let word = reading.revisedPrevious, !finishedTappedWord, let previous = swipeCommit,
+           previous.readings.contains(where: { $0.text == word }),
+           previous.lookBack(contextBefore: textDocumentProxy.documentContextBeforeInput) != nil {
+            let replacement = previous.replacing(with: word)
+            performTextUpdate {
+                compositionController.replaceWordBeforeCursor(previous.inserted, with: replacement.inserted, in: documentEditor)
+            }
+            observeCommittedToken(word)
+            revised = true
+        }
         let commit = SwipeCommit(
             word: best.text,
             alternatives: candidates.dropFirst().map(\.text),
+            readings: reading.readings,
             contextBefore: textDocumentProxy.documentContextBeforeInput,
             insertsSpaces: fieldPolicy.allowsSmartSpacing)
         performTextUpdate {
@@ -3270,7 +3286,9 @@ class KeyboardViewController: UIInputViewController {
         observeAutosuggestBoundary(" ")
         #if DEBUG
         // Durations and counts only; never the word.
-        lifecycleLog.notice("OBADH-SWIPE decode_ms=\(self.swipeSession.lastDecodeSeconds * 1000, format: .fixed(precision: 2)) candidates=\(candidates.count)")
+        lifecycleLog.notice("OBADH-SWIPE decode_ms=\(self.swipeSession.lastDecodeSeconds * 1000, format: .fixed(precision: 2)) candidates=\(candidates.count) revised=\(revised)")
+        #else
+        _ = revised
         #endif
         refreshKeyboard()
     }
@@ -3299,7 +3317,9 @@ class KeyboardViewController: UIInputViewController {
 
     /// Swaps the swiped word for another reading of the same gesture.
     private func replaceSwipedWord(_ commit: SwipeCommit, with alternative: String) {
-        let replacement = commit.replacing(with: alternative)
+        // The user chose this reading, so look-back must leave it alone.
+        var replacement = commit.replacing(with: alternative)
+        replacement.readings = []
         performTextUpdate {
             compositionController.replaceWordBeforeCursor(commit.inserted, with: replacement.inserted, in: documentEditor)
         }
@@ -3527,13 +3547,20 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         }
         let engine = self.engine
         let context = textDocumentProxy.documentContextBeforeInput ?? ""
-        // A word still being tapped out is part of the context once committed.
+        // A word still being tapped out is part of the context once committed,
+        // and it stands between this swipe and the one before it.
         let preceding = composer.hasActiveInput ? context + " " : context
+        let previous = composer.hasActiveInput ? nil : swipeCommit?.lookBack(contextBefore: context)
         swipeSession.decode(
             points, geometry: geometry, limit: suggestionSlotCount + 1,
-            predictions: { engine.autosuggestSuggestions(for: preceding, limit: 8) },
-            completion: { [weak self] candidates in
-                self?.commitSwipe(candidates, fallbackKey: fallbackKey)
+            before: preceding, previous: previous,
+            scores: { words, before in
+                SwipeContextScore.parse(
+                    engine.autosuggestCandidateScores(packedCandidates: SwipeContextScore.pack(words), after: before),
+                    count: words.count)
+            },
+            completion: { [weak self] reading in
+                self?.commitSwipe(reading, fallbackKey: fallbackKey)
             })
     }
 

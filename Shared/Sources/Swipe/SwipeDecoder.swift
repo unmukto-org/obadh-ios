@@ -8,6 +8,15 @@ public struct SwipeCandidate: Sendable, Equatable {
     /// Log score. Only differences between candidates of one decode mean
     /// anything.
     public let score: Float
+    /// Natural log of the word's count in the vocabulary.
+    public let logFrequency: Float
+
+    public init(text: String, keys: String, score: Float, logFrequency: Float = 0) {
+        self.text = text
+        self.keys = keys
+        self.score = score
+        self.logFrequency = logFrequency
+    }
 }
 
 /// Turns a finger path into ranked words.
@@ -116,32 +125,28 @@ public struct SwipeDecoder: Sendable {
         self.parameters = parameters
     }
 
-    /// Ranked words for `trace`, best first, at most `limit`.
-    ///
-    /// `prior` may add to a word's score from context the decoder cannot see,
-    /// such as a next-word model. It is asked only about the candidates that
-    /// reach the last pass.
+    /// Ranked words for `trace`, best first, at most `limit`. The decoder
+    /// reads the path alone; what the sentence adds is `SwipeContextRescorer`'s.
     public func decode(
         _ trace: [SwipePoint],
         geometry: SwipeKeyboardGeometry,
-        limit: Int = 4,
-        prior: ((String) -> Float)? = nil
+        limit: Int = 4
     ) -> [SwipeCandidate] {
         let weights = parameters.weights
         precondition(weights.count == Feature.allCases.count)
-        var scored: [(text: String, keys: String, score: Float)] = []
+        var scored: [(text: String, keys: String, score: Float, logFrequency: Float)] = []
         measure(trace, geometry: geometry) { text, keys, features in
             var score: Float = 0
             for index in 0..<weights.count { score += weights[index] * features[index] }
-            let word = text()
-            if let prior { score += prior(word) }
-            scored.append((word, keys(), score))
+            scored.append((text(), keys(), score, features[Feature.logFrequency.rawValue]))
         }
         scored.sort { $0.score > $1.score }
         var seen = Set<String>()
         var output: [SwipeCandidate] = []
         for candidate in scored where seen.insert(candidate.text).inserted {
-            output.append(SwipeCandidate(text: candidate.text, keys: candidate.keys, score: candidate.score))
+            output.append(SwipeCandidate(
+                text: candidate.text, keys: candidate.keys, score: candidate.score,
+                logFrequency: candidate.logFrequency))
             if output.count == limit { break }
         }
         return output
