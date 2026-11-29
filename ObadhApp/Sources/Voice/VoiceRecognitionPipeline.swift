@@ -36,6 +36,47 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     /// `afterWord` words (see `anchorMark`). Always before the transcript that
     /// commits those words.
     var onMarkAnchored: (@Sendable (_ dictationID: String, _ markID: Int, _ afterWord: Int) -> Void)?
+    /// Called on `queue` when a dictation has heard speech-level audio for
+    /// `unrecognizedSpeechSamples` without the recognizer producing any new text.
+    /// At most once per such stretch. It is also logged. Numbers only, no audio.
+    var onUnrecognizedSpeech: (@Sendable (_ dictationID: String, _ report: UnrecognizedSpeech) -> Void)?
+
+    /// What a dictation heard while the recognizer wrote nothing: enough to tell,
+    /// from the log alone, a recognizer that has gone deaf from audio that was
+    /// never speech, without keeping any of the audio.
+    struct UnrecognizedSpeech: Equatable, Sendable {
+        /// Speech-level audio heard since the text last changed, in seconds.
+        var speechSeconds: Double
+        /// All audio since the text last changed, in seconds.
+        var sinceTextSeconds: Double
+        /// The loudest sample and the RMS of the speech-level audio, 0 to 1.
+        var peak: Float
+        var rms: Float
+        /// Sign changes per sample in it: about 0.05 to 0.15 for a voice, toward
+        /// 0.5 for hiss, near 0 for a hum or a thump.
+        var zeroCrossingRate: Float
+        /// Characters recognized in the dictation so far.
+        var characters: Int
+        /// Samples this dictation has fed the recognizer, and the RMS of all of
+        /// them since the text last changed (after resampling to 16 kHz).
+        var samplesFed: Int
+        var fedRMS: Float
+        /// What the recognizer's stream has been asked to do: samples it took,
+        /// decode steps it ran, resets, and whether it was flushed as finished.
+        var stream: VoiceStreamActivity
+        /// Whether the dictation had already been told to stop.
+        var isStopping: Bool
+    }
+
+    /// How many recognizers may be loaded at once, in the whole process: the
+    /// dictation that is listening, and the one before it writing its last
+    /// words. A third waits for one of them to be freed, which takes
+    /// milliseconds; its audio is in its ring meanwhile.
+    static let maximumLoadedRecognizers = 2
+    private static let slots = DispatchSemaphore(value: maximumLoadedRecognizers)
+    private static let census = OSAllocatedUnfairLock(initialState: (loaded: 0, peak: 0))
+    /// Recognizers loaded right now, and the most there have been at once.
+    static var loadedRecognizers: (loaded: Int, peak: Int) { census.withLock { $0 } }
 
     /// Audio kept from before the tap: the first syllable often starts with it.
     static let preRollSamples = 16_000 * 35 / 100
@@ -48,6 +89,13 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     static let anchorSettleSamples = 16_000 * 8 / 10
     /// A mark tapped during continuous speech is pinned no later than this.
     static let anchorGiveUpSamples = 16_000 * 4
+    /// This much speech-level audio with no new text is reported (see
+    /// `onUnrecognizedSpeech`). A healthy dictation shows text within a second
+    /// or so of speech, so four seconds of it with nothing is not a slow start.
+    static let unrecognizedSpeechSamples = 16_000 * 4
+    /// A 100 ms step this loud, while the voice detector says voice, counts as
+    /// speech-level. Close speech into a laptop microphone is several times this.
+    static let speechLevelRMS: Float = 0.012
 
     private let log = Logger(subsystem: "org.unmukto.obadh", category: "voice")
     private let queue = DispatchQueue(label: "org.unmukto.obadh.voice.recognition", qos: .userInteractive)
@@ -100,20 +148,69 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     private var statSamples = 0
     private var statPeak: Float = 0
     private var statSince = CFAbsoluteTimeGetCurrent()
+    // Audio heard since the text last changed, for `onUnrecognizedSpeech`.
+    private var unheard = Unheard()
+
+    private struct Unheard {
+        var samples = 0
+        var speechSamples = 0
+        var peak: Float = 0
+        var squares: Double = 0
+        var crossings = 0
+        var allSquares: Double = 0
+        var reported = false
+    }
+    /// Samples fed to the recognizer in this dictation.
+    private var fedSamples = 0
+    private var holdsSlot = false
+
+    deinit {
+        if holdsSlot { Self.release() }
+    }
+
+    private static func release() {
+        census.withLock { $0.loaded -= 1 }
+        slots.signal()
+    }
+
+    /// Drops the recognizer and gives its slot back. On `queue`.
+    private func freeRecognizer() {
+        streaming = nil
+        guard holdsSlot else { return }
+        holdsSlot = false
+        Self.release()
+    }
 
     // MARK: Loading
 
     func load(streaming configuration: StreamingConfiguration) {
         queue.async { [self] in
             guard !pumpLock.withLock({ cancelled }) else { return }
+            // Never more than `maximumLoadedRecognizers` in memory, however fast
+            // the presses come.
+            guard Self.slots.wait(timeout: .now() + 2) == .success else {
+                log.error("OBADH-VOICE streaming model not loaded: \(Self.maximumLoadedRecognizers, privacy: .public) recognizers are still loaded")
+                onStreamingReady?(false)
+                return
+            }
+            holdsSlot = true
+            let loaded = Self.census.withLock { census in
+                census.loaded += 1
+                census.peak = max(census.peak, census.loaded)
+                return census.loaded
+            }
             let start = CFAbsoluteTimeGetCurrent()
             do {
                 streaming = try makeRecognizer(configuration)
-                guard !pumpLock.withLock({ cancelled }) else { streaming = nil; return }
+                guard !pumpLock.withLock({ cancelled }) else { freeRecognizer(); return }
+                if loaded > 1 {
+                    log.notice("OBADH-VOICE \(loaded, privacy: .public) recognizers loaded (the last dictation is writing its last words)")
+                }
                 log.notice("OBADH-VOICE streaming model loaded in \(CFAbsoluteTimeGetCurrent() - start, privacy: .public)s")
                 onStreamingReady?(true)
                 pump()
             } catch {
+                freeRecognizer()
                 log.error("OBADH-VOICE streaming model failed: \(String(describing: error), privacy: .public)")
                 onStreamingReady?(false)
             }
@@ -123,7 +220,7 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     /// Frees the model and forgets all audio (the session ended).
     func unload() {
         queue.async { [self] in
-            streaming = nil
+            freeRecognizer()
             dictationID = nil
             stopAt = nil
             ring.reset()
@@ -165,6 +262,8 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
             lastPublished = .empty
             pendingAnchors = []
             voiceOnsetAt = -1
+            unheard = Unheard()
+            fedSamples = 0
             streaming?.reset()
             publish(force: true)
             pump()
@@ -242,12 +341,16 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
             guard !read.samples.isEmpty else { break }
             cursor = read.next
             read.samples.withUnsafeBufferPointer { streaming.accept($0) }
-            detectVoice(read.samples)
+            fedSamples += read.samples.count
+            let rms = detectVoice(read.samples)
             recordHealth(read.samples)
             let hypothesis = streaming.text
             if hypothesis != lastHypothesis {
                 lastHypothesis = hypothesis
                 builder.setOpenPhrase(hypothesis)
+                unheard = Unheard()
+            } else {
+                noteUnrecognized(read.samples, rms: rms, dictationID: dictationID, stream: streaming.activity)
             }
             let endpoint = streaming.isEndpoint
             if endpoint {
@@ -337,7 +440,8 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
     /// quiet ending is not cut off and room noise does not flicker in and out.
     /// Silence detection runs on this, not on recognized text, so a quiet or unclear
     /// word never ends a dictation.
-    private func detectVoice(_ samples: [Float]) {
+    @discardableResult
+    private func detectVoice(_ samples: [Float]) -> Float {
         var sum: Float = 0
         for sample in samples { sum += sample * sample }
         let rms = (sum / Float(max(samples.count, 1))).squareRoot()
@@ -355,9 +459,45 @@ final class VoiceRecognitionPipeline: @unchecked Sendable {
             if belowOffsetSince == 0 { belowOffsetSince = now }
             if now - belowOffsetSince > Self.hangover { inVoice = false }
         }
-        guard inVoice, now - lastVoiceReport > 0.25 else { return }
+        guard inVoice, now - lastVoiceReport > 0.25 else { return rms }
         lastVoiceReport = now
         onVoiceActivity?()
+        return rms
+    }
+
+    /// Audio went by and the text did not change. Once enough of it was at speech
+    /// level, say so, clearly and once: a dictation that listens to someone
+    /// talking and writes nothing must be diagnosable from the log afterwards.
+    private func noteUnrecognized(_ samples: [Float], rms: Float, dictationID: String, stream: VoiceStreamActivity) {
+        unheard.samples += samples.count
+        unheard.allSquares += Double(rms * rms) * Double(samples.count)
+        guard inVoice, rms >= Self.speechLevelRMS else { return }
+        unheard.speechSamples += samples.count
+        var previous: Float = 0
+        for sample in samples {
+            if abs(sample) > unheard.peak { unheard.peak = abs(sample) }
+            unheard.squares += Double(sample * sample)
+            if (sample < 0) != (previous < 0) { unheard.crossings += 1 }
+            previous = sample
+        }
+        guard !unheard.reported, unheard.speechSamples >= Self.unrecognizedSpeechSamples else { return }
+        unheard.reported = true
+        let count = Double(unheard.speechSamples)
+        let report = UnrecognizedSpeech(
+            speechSeconds: count / 16_000,
+            sinceTextSeconds: Double(unheard.samples) / 16_000,
+            peak: unheard.peak,
+            rms: Float((unheard.squares / count).squareRoot()),
+            zeroCrossingRate: Float(Double(unheard.crossings) / count),
+            characters: lastPublished.text.count,
+            samplesFed: fedSamples,
+            fedRMS: Float((unheard.allSquares / Double(max(unheard.samples, 1))).squareRoot()),
+            stream: stream,
+            isStopping: stopAt != nil
+        )
+        let lagMs = Int(Double(ring.writeIndex - cursor) / 16)
+        log.notice("OBADH-VOICE unrecognized speech: \(String(format: "%.1f", report.speechSeconds), privacy: .public) s of speech-level audio and no new text for \(String(format: "%.1f", report.sinceTextSeconds), privacy: .public) s (peak \(String(format: "%.3f", report.peak), privacy: .public), rms \(String(format: "%.3f", report.rms), privacy: .public), zero crossings \(String(format: "%.3f", report.zeroCrossingRate), privacy: .public), noise floor \(String(format: "%.4f", self.noiseFloor), privacy: .public), \(report.characters, privacy: .public) chars so far, lag \(lagMs, privacy: .public) ms). Recognizer: \(report.samplesFed, privacy: .public) samples fed this dictation at rms \(String(format: "%.4f", report.fedRMS), privacy: .public) since the last text, stream took \(stream.samples, privacy: .public) samples in \(stream.decodes, privacy: .public) decode steps, \(stream.resets, privacy: .public) resets, flushed as finished: \(stream.isFinished, privacy: .public), stop requested: \(report.isStopping, privacy: .public)")
+        onUnrecognizedSpeech?(dictationID, report)
     }
 
     /// Once a second while dictating: how much audio arrived and how far recognition

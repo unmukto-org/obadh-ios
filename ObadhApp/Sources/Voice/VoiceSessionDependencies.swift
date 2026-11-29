@@ -38,6 +38,25 @@ protocol VoiceStreamingRecognizing: AnyObject, Sendable {
     func accept(_ samples: UnsafeBufferPointer<Float>)
     func reset()
     func finishPhrase() -> String
+    /// What has been done to the stream since it was made, for diagnosis.
+    var activity: VoiceStreamActivity { get }
+}
+
+/// Counts of the calls made on a recognizer's stream. Numbers only.
+struct VoiceStreamActivity: Equatable, Sendable {
+    /// Samples handed to the stream.
+    var samples = 0
+    /// Decode steps the recognizer ran on it.
+    var decodes = 0
+    /// Times the stream was reset.
+    var resets = 0
+    /// Whether the stream has been flushed as finished (`finishPhrase`) since its
+    /// last reset. A stream in that state is not meant to be fed again.
+    var isFinished = false
+}
+
+extension VoiceStreamingRecognizing {
+    var activity: VoiceStreamActivity { .init() }
 }
 
 extension SherpaStreamingRecognizer: VoiceStreamingRecognizing {}

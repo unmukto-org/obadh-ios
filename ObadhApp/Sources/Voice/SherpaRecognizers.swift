@@ -29,6 +29,7 @@ enum SherpaError: Error {
 final class SherpaStreamingRecognizer: @unchecked Sendable {
     private let recognizer: OpaquePointer
     private var stream: OpaquePointer
+    private(set) var activity = VoiceStreamActivity()
 
     struct Paths {
         let encoder: URL, decoder: URL, joiner: URL, tokens: URL
@@ -80,8 +81,10 @@ final class SherpaStreamingRecognizer: @unchecked Sendable {
     func accept(_ samples: UnsafeBufferPointer<Float>) {
         guard let base = samples.baseAddress, !samples.isEmpty else { return }
         SherpaOnnxOnlineStreamAcceptWaveform(stream, 16_000, base, Int32(samples.count))
+        activity.samples += samples.count
         while SherpaOnnxIsOnlineStreamReady(recognizer, stream) == 1 {
             SherpaOnnxDecodeOnlineStream(recognizer, stream)
+            activity.decodes += 1
         }
     }
 
@@ -102,12 +105,15 @@ final class SherpaStreamingRecognizer: @unchecked Sendable {
     func finishPhrase() -> String {
         var tail = [Float](repeating: 0, count: 8_000)  // 0.5 s of silence
         tail.withUnsafeBufferPointer { accept($0) }
+        activity.isFinished = true
         return text
     }
 
     /// Start a new phrase; the model state carries no text across.
     func reset() {
         SherpaOnnxOnlineStreamReset(recognizer, stream)
+        activity.resets += 1
+        activity.isFinished = false
     }
 }
 
