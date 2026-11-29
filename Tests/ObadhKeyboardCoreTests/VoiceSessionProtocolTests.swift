@@ -31,6 +31,11 @@ final class VoiceSessionProtocolTests: XCTestCase {
         XCTAssertEqual(url.absoluteString, "obadh://voice?d=xyz")
     }
 
+    func testVoiceURLNamesTheDictationTheKeyboardWasStillWaitingFor() {
+        let url = VoiceSessionChannel.voiceURL(dictationID: "xyz", after: "abc")
+        XCTAssertEqual(url.absoluteString, "obadh://voice?d=xyz&after=abc")
+    }
+
     func testLevelPageRoundTripsBetweenWriterAndReader() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("levels-\(UUID().uuidString).bin")
         defer { try? FileManager.default.removeItem(at: url) }

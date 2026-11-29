@@ -116,6 +116,18 @@ final class VoiceKeyboardCoordinator {
             showProblem("ভয়েস টাইপিংয়ের জন্য সেটিংসে Allow Full Access চালু করুন")
             return
         }
+        // Tapped again before the last dictation's text arrived. If it is final
+        // by now it goes in first. If the app is still recognizing it, the app is
+        // told, and puts its words before the new dictation's: starting the new
+        // one must not lose them.
+        deliverIfReady()
+        var earlierID: String?
+        if isPresented, Self.presented === self, reconciler.isActive,
+           reconciler.isSameDestination(documentIdentifier: host.voiceDocumentIdentifier,
+                                        contextBefore: host.voiceDocument.contextBeforeInput) {
+            earlierID = reconciler.dictationID
+            log.notice("OBADH-VOICE mic tapped while still waiting for the last dictation; the app keeps its words")
+        }
         host.voiceWillBeginDictation()
         let dictationID = UUID().uuidString.lowercased()
         reconciler.begin(dictationID: dictationID, contextBefore: host.voiceDocument.contextBeforeInput,
@@ -124,7 +136,7 @@ final class VoiceKeyboardCoordinator {
         // Disable delivery immediately, even before UIKit's disappearance callback.
         hostDidDisappear()
         log.notice("OBADH-VOICE opening the voice screen")
-        host.voiceOpenContainingApp(VoiceSessionChannel.voiceURL(dictationID: dictationID)) { [weak self] opened in
+        host.voiceOpenContainingApp(VoiceSessionChannel.voiceURL(dictationID: dictationID, after: earlierID)) { [weak self] opened in
             guard let self, !opened, self.pending()?.dictationID == dictationID else { return }
             self.showProblem("অবাধ অ্যাপ খোলা যায়নি")
             self.clearPending()

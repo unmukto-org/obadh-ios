@@ -109,13 +109,19 @@ enum VoiceSessionChannel {
     static let urlScheme = "obadh"
     static let urlHost = "voice"
     static let dictationQueryItem = "d"
+    /// The dictation the keyboard was still waiting for, in the same field, when
+    /// its mic was tapped again. The app puts that one's text before the new one's.
+    static let earlierDictationQueryItem = "after"
 
-    static func voiceURL(dictationID: String?) -> URL {
+    static func voiceURL(dictationID: String?, after earlierDictationID: String? = nil) -> URL {
         var components = URLComponents()
         components.scheme = urlScheme
         components.host = urlHost
         if let dictationID {
             components.queryItems = [URLQueryItem(name: dictationQueryItem, value: dictationID)]
+            if let earlierDictationID {
+                components.queryItems?.append(URLQueryItem(name: earlierDictationQueryItem, value: earlierDictationID))
+            }
         }
         return components.url!
     }

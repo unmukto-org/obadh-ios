@@ -17,6 +17,9 @@ import os
 /// session, no background recording, and no indicator between dictations. While
 /// dictating nothing crosses to the keyboard: the text is shown on this screen and
 /// handed over once, when it is final.
+///
+/// One dictation has the microphone. At most one more, the one before it, may
+/// still be writing its last words (see `handOver`).
 @MainActor
 final class VoiceSessionController: ObservableObject {
     static let shared = VoiceSessionController()
@@ -34,8 +37,43 @@ final class VoiceSessionController: ObservableObject {
     @Published private(set) var transcript = VoiceTranscript.empty
     /// Punctuation tapped in during this dictation, oldest first.
     @Published private(set) var marks: [VoicePunctuation.Placed] = []
-    /// The recognizer's words alone.
+    /// The recognizer's words alone, for the dictation that has the microphone.
     private var recognized = VoiceTranscript.empty
+    /// The finished text of the dictations before this one that the keyboard was
+    /// still waiting for when its mic was tapped again. It goes in first, under
+    /// this dictation's id (see `handOver`).
+    private var earlierText = ""
+    /// The dictation before this one, when the mic was tapped again while it was
+    /// still finishing: closed to audio, writing its last words.
+    private var closing: ClosingDictation?
+    /// What asked the dictation to stop, for the log.
+    private var stopReason = ""
+
+    private final class ClosingDictation {
+        let id: String
+        /// The generation its pipeline's callbacks were wired under.
+        let attempt: UInt64
+        let pipeline: any VoiceRecognizing
+        var recognized: VoiceTranscript
+        var marks: [VoicePunctuation.Placed]
+        var deadline: Task<Void, Never>?
+
+        init(id: String, attempt: UInt64, pipeline: any VoiceRecognizing,
+             recognized: VoiceTranscript, marks: [VoicePunctuation.Placed]) {
+            self.id = id
+            self.attempt = attempt
+            self.pipeline = pipeline
+            self.recognized = recognized
+            self.marks = marks
+        }
+
+        var text: String { VoicePunctuation.merge(recognized, marks: marks).text }
+    }
+
+    /// The longest a dictation that has handed over to the next one (see
+    /// `handOver`) may take to write its last words. Past this it ends with what
+    /// it has shown. The same figure as obadh-macos.
+    static let handOverDeadline: TimeInterval = 0.4
     private var nextMarkID = 0
     @Published private(set) var failure: VoiceSessionFailure?
     @Published private(set) var dictationID: String?
@@ -57,6 +95,7 @@ final class VoiceSessionController: ObservableObject {
     private let deactivateSession: () -> Void
     private let makePipeline: () -> any VoiceRecognizing
     private let finishTimeout: TimeInterval
+    private let handOverDeadline: TimeInterval
     private let directory: URL?
     private let levelWriter: VoiceLevelWriter?
     private let capture: any VoiceAudioCapturing
@@ -96,6 +135,7 @@ final class VoiceSessionController: ObservableObject {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         },
         finishTimeout: TimeInterval = VoiceSessionTiming.finishTimeout,
+        handOverDeadline: TimeInterval = VoiceSessionController.handOverDeadline,
         observeSystem: Bool = true
     ) {
         self.directory = directory
@@ -105,6 +145,7 @@ final class VoiceSessionController: ObservableObject {
         self.deactivateSession = deactivateSession
         self.makePipeline = makePipeline
         self.finishTimeout = finishTimeout
+        self.handOverDeadline = handOverDeadline
         levelWriter = directory.flatMap { VoiceLevelWriter(url: VoiceSessionChannel.levelsURL(in: $0)) }
         self.capture = capture ?? VoiceAudioCapture(levelWriter: levelWriter)
         levels.attach(directory.map(VoiceSessionChannel.levelsURL(in:)))
@@ -126,19 +167,31 @@ final class VoiceSessionController: ObservableObject {
 
     // MARK: Entry points
 
-    /// The keyboard opened `obadh://voice?d=<id>`: start dictating at once.
+    /// The keyboard opened `obadh://voice?d=<id>`: start dictating at once. With
+    /// `after=<id>` the keyboard was still waiting for that dictation's text when
+    /// its mic was tapped again.
     func handleVoiceURL(_ url: URL) {
-        guard let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == VoiceSessionChannel.dictationQueryItem })?.value else { return }
-        Task { await startDictation(id) }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        guard let id = items?.first(where: { $0.name == VoiceSessionChannel.dictationQueryItem })?.value else { return }
+        let earlier = items?.first(where: { $0.name == VoiceSessionChannel.earlierDictationQueryItem })?.value
+        Task { await startDictation(id, after: earlier) }
     }
 
-    func startDictation(_ id: String) async {
+    /// `earlierID` is the dictation the keyboard was still waiting for, in the
+    /// same field, when its mic was tapped again. If that is the dictation here,
+    /// its words are kept and go in before the new one's (see `handOver`).
+    /// Otherwise the new dictation replaces whatever was here.
+    func startDictation(_ id: String, after earlierID: String? = nil) async {
         guard !id.isEmpty, dictationID != id else { return }
-        release()
+        if let earlierID, earlierID == dictationID, failure == nil {
+            handOver(to: id)
+        } else {
+            release()
+            clearTranscript()
+        }
         let attempt = generation
         dictationID = id
-        clearTranscript()
+        stopReason = ""
         failure = nil
         phase = .starting
         guard publishNow() else { fail(.deliveryUnavailable); return }
@@ -170,6 +223,7 @@ final class VoiceSessionController: ObservableObject {
         // up from there, so nothing said during the load is lost.
         pipeline.load(streaming: streaming)
         phase = .listening
+        log.notice("OBADH-VOICE dictation started as \(id, privacy: .public)")
         capture.isMetering = true
         lastVoiceAt = CACurrentMediaTime()
         recoveryAttempted = false
@@ -186,9 +240,11 @@ final class VoiceSessionController: ObservableObject {
     /// Done: take the last moment of audio, recognize it, then release the mic.
     /// `postRoll` is off when the microphone is about to stop anyway (leaving the
     /// screen, a call): the dictation then ends at what was already heard.
-    func finishDictation(postRoll: Bool = true) {
+    /// `reason` is what asked for it, for the log.
+    func finishDictation(postRoll: Bool = true, because reason: String = "Done") {
         guard phase == .listening || phase == .finishing else { return }
         let wasFinishing = phase == .finishing
+        if !wasFinishing { stopReason = reason }
         phase = .finishing
         capture.isMetering = false
         pipeline?.finish(postRoll: postRoll)
@@ -220,6 +276,9 @@ final class VoiceSessionController: ObservableObject {
     /// Cancel: nothing is kept or inserted.
     func cancelDictation() {
         let cancelledID = dictationID
+        if let cancelledID, phase != .idle {
+            log.notice("OBADH-VOICE dictation cancelled, \(cancelledID, privacy: .public)")
+        }
         release()
         dictationID = nil
         clearTranscript()
@@ -227,9 +286,79 @@ final class VoiceSessionController: ObservableObject {
         publishNow(dictationID: cancelledID)
     }
 
+    // MARK: The mic tapped again while the last dictation is finishing
+
+    /// The keyboard's mic was tapped again while it was still waiting for the
+    /// dictation here: back before Done, or a recognizer still reading its last
+    /// audio. Starting the new one used to end the old one on the spot, cancel
+    /// its recognizer, and lose everything it had heard: nothing of a dictation
+    /// reaches the field before it is final.
+    ///
+    /// Now the old dictation hands over. Its microphone closes here and its
+    /// recognizer is told to end at the audio it has, which takes a few
+    /// milliseconds, last words included. It stays alive as `closing` only to
+    /// write them; the caller starts the new dictation at once, with its own
+    /// pipeline. The two are told apart by the generation their callbacks were
+    /// wired under. The old one's words come first in the text, and the text is
+    /// not final (so nothing goes to the keyboard) until the old one has ended.
+    /// The keyboard is waiting for the new id by now, and inserts both under it.
+    ///
+    /// Never more than two: a third ends the oldest with what it has shown. An
+    /// old dictation still not done `handOverDeadline` later ends the same way.
+    /// A final text the keyboard had not inserted yet is kept the same way,
+    /// without a second recognizer.
+    private func handOver(to newID: String) {
+        // One at a time: the one before that has had its moment.
+        settleClosing(because: "a third dictation started")
+        guard let oldID = dictationID else { return release() }
+        if let pipeline, phase == .listening || phase == .finishing {
+            let old = ClosingDictation(id: oldID, attempt: generation, pipeline: pipeline,
+                                       recognized: recognized, marks: marks)
+            self.pipeline = nil
+            capture.isMetering = false
+            capture.stop()
+            pipeline.finish(postRoll: false)
+            closing = old
+            log.notice("OBADH-VOICE dictation \(oldID, privacy: .public) hands over to \(newID, privacy: .public); it has the audio so far to write out")
+            let deadline = handOverDeadline
+            old.deadline = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(deadline))
+                guard !Task.isCancelled, let self, self.closing?.id == oldID else { return }
+                self.settleClosing(because: "not done \(Int(deadline * 1000)) ms after handing over")
+            }
+        } else if phase == .idle, transcript.isFinal {
+            earlierText = transcript.text
+            log.notice("OBADH-VOICE dictation \(oldID, privacy: .public) was not inserted yet; its \(self.earlierText.count, privacy: .public) characters go before \(newID, privacy: .public)")
+        }
+        release(keepingClosing: true)
+        recognized = .empty
+        marks = []
+        mergeMarks()
+    }
+
+    /// The closing dictation ends: its recognizer is freed and what it has shown
+    /// is its text, for good.
+    private func settleClosing(because reason: String) {
+        guard let old = closing else { return }
+        closing = nil
+        old.deadline?.cancel()
+        old.pipeline.cancel()
+        old.pipeline.unload()
+        let text = old.text
+        earlierText = Self.joined(earlierText, text)
+        log.notice("OBADH-VOICE dictation \(old.id, privacy: .public) ended (\(reason, privacy: .public)), \(text.count, privacy: .public) characters shown")
+    }
+
+    private static func joined(_ first: String, _ second: String) -> String {
+        if first.isEmpty { return second }
+        if second.isEmpty || VoicePunctuation.startsAttachedLeft(second) { return first + second }
+        return first + " " + second
+    }
+
     /// Microphone off, model unloaded, all audio forgotten. The final text (if any)
     /// stays until the keyboard has inserted it.
-    private func release() {
+    private func release(keepingClosing: Bool = false) {
+        if !keepingClosing { settleClosing(because: "the dictation after it ended") }
         generation &+= 1
         finishDeadline?.cancel()
         finishDeadline = nil
@@ -256,10 +385,18 @@ final class VoiceSessionController: ObservableObject {
     // MARK: Pipeline
 
     private func wirePipeline(_ pipeline: any VoiceRecognizing, attempt: UInt64) {
+        // A pipeline that has handed over (see `handOver`) still reports here:
+        // `closing(attempt, id)` finds it.
         pipeline.onTranscript = { [weak self] id, transcript in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.generation == attempt, self.dictationID == id else { return }
+                    guard let self else { return }
+                    if let closing = self.closing(attempt, id) {
+                        closing.recognized = transcript
+                        self.mergeMarks()
+                        return
+                    }
+                    guard self.generation == attempt, self.dictationID == id else { return }
                     // Shown on the voice screen directly; nothing crosses to the
                     // keyboard until the text is final.
                     self.recognized = transcript
@@ -270,7 +407,14 @@ final class VoiceSessionController: ObservableObject {
         pipeline.onMarkAnchored = { [weak self] id, markID, afterWord in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.generation == attempt, self.dictationID == id,
+                    guard let self else { return }
+                    if let closing = self.closing(attempt, id) {
+                        guard let index = closing.marks.firstIndex(where: { $0.id == markID }) else { return }
+                        closing.marks[index].afterWord = afterWord
+                        self.mergeMarks()
+                        return
+                    }
+                    guard self.generation == attempt, self.dictationID == id,
                           let index = self.marks.firstIndex(where: { $0.id == markID }) else { return }
                     self.marks[index].afterWord = afterWord
                     self.mergeMarks()
@@ -288,9 +432,16 @@ final class VoiceSessionController: ObservableObject {
         pipeline.onFinished = { [weak self] id in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.generation == attempt, self.dictationID == id else { return }
+                    guard let self else { return }
+                    if self.closing(attempt, id) != nil {
+                        // Its final transcript came before this and is in.
+                        self.settleClosing(because: "it wrote its last words")
+                        self.mergeMarks()
+                        return
+                    }
+                    guard self.generation == attempt, self.dictationID == id else { return }
                     self.release()
-                    self.log.notice("OBADH-VOICE dictation final: \(self.transcript.text.count, privacy: .public) chars; microphone released")
+                    self.log.notice("OBADH-VOICE dictation ended (\(self.stopReason, privacy: .public)), \(self.transcript.text.count, privacy: .public) characters final, \(id, privacy: .public); microphone released")
                     self.publishNow()
                 }
             }
@@ -298,7 +449,13 @@ final class VoiceSessionController: ObservableObject {
         pipeline.onStreamingReady = { [weak self] ready in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.generation == attempt, self.phase != .idle else { return }
+                    guard let self else { return }
+                    if !ready, let closing = self.closing, closing.attempt == attempt {
+                        self.settleClosing(because: "its model did not load")
+                        self.mergeMarks()
+                        return
+                    }
+                    guard self.generation == attempt, self.phase != .idle else { return }
                     self.recognizerReady = ready
                     self.lastVoiceAt = CACurrentMediaTime()
                     if ready { self.modelDeadline?.cancel() }
@@ -320,11 +477,24 @@ final class VoiceSessionController: ObservableObject {
         pipeline.onFailure = { [weak self] id, failure in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.generation == attempt, self.dictationID == id else { return }
+                    guard let self else { return }
+                    if self.closing(attempt, id) != nil {
+                        // The screen is the next dictation's by now: the old one
+                        // keeps what it has shown.
+                        self.settleClosing(because: "recognition failed: \(failure.rawValue)")
+                        self.mergeMarks()
+                        return
+                    }
+                    guard self.generation == attempt, self.dictationID == id else { return }
                     self.fail(failure)
                 }
             }
         }
+    }
+
+    private func closing(_ attempt: UInt64, _ id: String) -> ClosingDictation? {
+        guard let closing, closing.attempt == attempt, closing.id == id else { return nil }
+        return closing
     }
 
     // MARK: Punctuation
@@ -371,7 +541,15 @@ final class VoiceSessionController: ObservableObject {
     }
 
     private func mergeMarks() {
-        transcript = VoicePunctuation.merge(recognized, marks: marks)
+        var merged = VoicePunctuation.merge(recognized, marks: marks)
+        // What the dictations before this one wrote comes first, settled.
+        let earlier = Self.joined(earlierText, closing?.text ?? "")
+        if !earlier.isEmpty {
+            let text = Self.joined(earlier, merged.text)
+            merged.stableLength += text.count - merged.text.count
+            merged.text = text
+        }
+        transcript = merged
         // After the dictation the keyboard reads the snapshot: keep it current.
         if phase == .idle, transcript.isFinal { publishNow() }
     }
@@ -379,6 +557,7 @@ final class VoiceSessionController: ObservableObject {
     private func clearTranscript() {
         recognized = .empty
         marks = []
+        earlierText = ""
         transcript = .empty
     }
 
@@ -457,8 +636,7 @@ final class VoiceSessionController: ObservableObject {
         guard phase == .listening else { return }
         let now = CACurrentMediaTime()
         if recognizerReady, now - lastVoiceAt > VoiceSessionTiming.silenceEndsDictation {
-            log.notice("OBADH-VOICE silence ended the dictation")
-            finishDictation()
+            finishDictation(because: "silence")
             return
         }
         let delivered = capture.hasDelivered
@@ -522,7 +700,7 @@ final class VoiceSessionController: ObservableObject {
                 guard let self, typeValue == AVAudioSession.InterruptionType.began.rawValue,
                       self.phase == .listening || self.phase == .finishing else { return }
                 // A call took the microphone: keep what was said.
-                self.finishDictation(postRoll: false)
+                self.finishDictation(postRoll: false, because: "an interruption")
             }
         })
         notificationTokens.append(center.addObserver(
@@ -570,6 +748,9 @@ final class VoiceSessionController: ObservableObject {
     }
 
     private func fail(_ failure: VoiceSessionFailure) {
+        if let dictationID {
+            log.notice("OBADH-VOICE dictation failed (\(failure.rawValue, privacy: .public)), \(self.transcript.text.count, privacy: .public) characters kept for Copy, \(dictationID, privacy: .public)")
+        }
         release()
         // Keep the last recognized words for explicit copy/recovery. Never
         // silently auto-insert an incomplete result as if it were successful.
@@ -582,6 +763,6 @@ final class VoiceSessionController: ObservableObject {
     func applicationWillResignActive() {
         guard phase == .listening || phase == .finishing else { return }
         beginFinishingTask()
-        finishDictation(postRoll: false)
+        finishDictation(postRoll: false, because: "leaving the screen")
     }
 }

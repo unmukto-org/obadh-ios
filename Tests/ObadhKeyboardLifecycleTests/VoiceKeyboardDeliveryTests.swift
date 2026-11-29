@@ -227,6 +227,69 @@ final class VoiceKeyboardDeliveryTests: XCTestCase {
         host.onUpdate = nil
         voice.hostDidDisappear()
     }
+
+    // MARK: The mic tapped again before the last dictation's text arrived
+
+    func testMicTappedWhileStillWaitingAsksTheAppToKeepTheEarlierWords() throws {
+        let host = DeliveryHost()
+        let voice = coordinator(host)
+        voice.micTapped()
+        let first = host.id
+        // Back from the voice screen; the app is still recognizing the last audio.
+        voice.hostDidAppear()
+        voice.micTapped()
+        XCTAssertNotEqual(host.id, first)
+        XCTAssertEqual(host.after, first, "The app must know the keyboard never got the first text")
+        // The app answers the new id with both dictations, in order.
+        try publish(host.id, text: "আগের কথা পরের কথা")
+        voice.hostDidAppear()
+        XCTAssertEqual(host.document.insertions, ["আগের কথা পরের কথা"])
+        let ack = VoiceMessageFile.read(VoiceCommand.self, from: VoiceSessionChannel.commandURL(in: directory))
+        XCTAssertEqual(ack?.dictationID, host.id)
+        voice.hostDidDisappear()
+    }
+
+    func testMicTappedAsTheLastTextBecomesFinalInsertsItBeforeStartingAgain() throws {
+        let host = DeliveryHost()
+        let voice = coordinator(host)
+        voice.micTapped()
+        let first = host.id
+        voice.hostDidAppear()
+        // Final in the file; its notification has not been handled when the mic
+        // is tapped.
+        try publish(first)
+        voice.micTapped()
+        XCTAssertEqual(host.document.insertions, ["আমার বাংলা"])
+        let ack = VoiceMessageFile.read(VoiceCommand.self, from: VoiceSessionChannel.commandURL(in: directory))
+        XCTAssertEqual(ack?.dictationID, first)
+        XCTAssertNil(host.after, "Already inserted: nothing for the app to keep")
+        try publish(host.id, text: "পরের কথা")
+        voice.hostDidAppear()
+        XCTAssertEqual(host.document.insertions, ["আমার বাংলা", " পরের কথা"])
+        voice.hostDidDisappear()
+    }
+
+    func testMicTappedInAnotherFieldDoesNotCarryTheEarlierDictationThere() throws {
+        let host = DeliveryHost()
+        host.document.insertText("Dear team")
+        host.voiceDocumentIdentifier = UUID()
+        let voice = coordinator(host)
+        voice.micTapped()
+        voice.hostDidAppear()
+        host.voiceDocumentIdentifier = UUID()
+        host.document.insertions = ["Shopping list"]
+        voice.micTapped()
+        XCTAssertNil(host.after)
+        voice.hostDidDisappear()
+    }
+
+    func testAFirstMicTapNamesNoEarlierDictation() {
+        let host = DeliveryHost()
+        let voice = coordinator(host)
+        voice.micTapped()
+        XCTAssertNil(host.after)
+        voice.hostDidDisappear()
+    }
 }
 
 @MainActor
@@ -237,6 +300,8 @@ private final class DeliveryHost: VoiceKeyboardHost {
     var voiceDocumentIdentifier: UUID?
     var voiceDocument: TextDocumentEditing { document }
     var id = ""
+    /// The dictation the keyboard said it was still waiting for, if it did.
+    var after: String?
     var openCompletion: ((Bool) -> Void)?
     var onUpdate: (() -> Void)?
     func voiceWillBeginDictation() {}
@@ -249,7 +314,9 @@ private final class DeliveryHost: VoiceKeyboardHost {
         return true
     }
     func voiceOpenContainingApp(_ url: URL, completion: @escaping (Bool) -> Void) {
-        id = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.first!.value!
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
+        id = items.first!.value!
+        after = items.first(where: { $0.name == "after" })?.value
         openCompletion = completion
     }
 }

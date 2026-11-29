@@ -7,7 +7,8 @@ final class VoiceSessionReliabilityTests: XCTestCase {
     private func session(
         capture: FakeCapture = FakeCapture(), pipelines: PipelineFactory = PipelineFactory(),
         permission: @escaping () async -> Bool = { true }, timeout: TimeInterval = 4,
-        directory: URL? = nil
+        handOverDeadline: TimeInterval = 5, directory: URL? = nil,
+        makePipeline: (() -> any VoiceRecognizing)? = nil
     ) -> VoiceSessionController {
         let folder = directory ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         if directory == nil {
@@ -15,9 +16,10 @@ final class VoiceSessionReliabilityTests: XCTestCase {
             addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         }
         return VoiceSessionController(
-            directory: folder, capture: capture, makePipeline: { pipelines.make() },
+            directory: folder, capture: capture, makePipeline: makePipeline ?? { pipelines.make() },
             modelConfiguration: { fakeConfiguration }, permission: permission,
-            configureSession: {}, deactivateSession: {}, finishTimeout: timeout, observeSystem: false)
+            configureSession: {}, deactivateSession: {}, finishTimeout: timeout,
+            handOverDeadline: handOverDeadline, observeSystem: false)
     }
 
     private func drain() async {
@@ -257,6 +259,268 @@ final class VoiceSessionReliabilityTests: XCTestCase {
         controller.cancelDictation()
     }
 
+    // MARK: The mic tapped again while the last dictation is still finishing
+
+    /// The keyboard's URL for a mic tapped while it was still waiting for `old`.
+    private func url(_ id: String, after old: String) -> URL {
+        URL(string: "obadh://voice?d=\(id)&after=\(old)")!
+    }
+
+    private func wait(for condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = Date().addingTimeInterval(2)
+        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(condition(), "Timed out", file: file, line: line)
+    }
+
+    private func folder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    func testMicTappedAgainWhileFinishingKeepsTheEarlierDictationsLastWords() async throws {
+        let capture = FakeCapture()
+        let pipes = PipelineFactory()
+        let directory = try folder()
+        let controller = session(capture: capture, pipelines: pipes, directory: directory)
+        await controller.startDictation("old")
+        let old = pipes.items[0]
+        old.emit("আমি ভাত", final: false)
+        await drain()
+        // Back before Done: the dictation is finishing when the mic is tapped again.
+        controller.applicationWillResignActive()
+        XCTAssertEqual(controller.phase, .finishing)
+        controller.handleVoiceURL(url("new", after: "old"))
+        await wait { controller.dictationID == "new" && controller.phase == .listening }
+        XCTAssertTrue(capture.running, "The new dictation has the microphone at once")
+        XCTAssertEqual(old.cancels, 0, "The old recognizer still has words to write")
+        XCTAssertEqual(old.finishes.last, false, "It ends at the audio it has")
+
+        // The old recognizer reads its last audio: the words it had not shown yet.
+        old.emit("আমি ভাত খাই", final: true)
+        old.onFinished?("old")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই")
+        XCTAssertFalse(controller.transcript.isFinal, "The new dictation is still listening")
+        XCTAssertEqual(old.unloads, 1, "Its recognizer is freed as soon as it is done")
+
+        let new = pipes.items[1]
+        new.emit("তুমি কি খাবে", final: true)
+        new.onFinished?("new")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই তুমি কি খাবে")
+        XCTAssertTrue(controller.hasFinalText)
+        // The keyboard is waiting for the new id and inserts both, in order.
+        let snapshot = try XCTUnwrap(VoiceMessageFile.read(VoiceSessionSnapshot.self,
+                                                           from: VoiceSessionChannel.snapshotURL(in: directory)))
+        XCTAssertEqual(snapshot.dictationID, "new")
+        XCTAssertEqual(snapshot.transcript.text, "আমি ভাত খাই তুমি কি খাবে")
+        XCTAssertTrue(snapshot.transcript.isFinal)
+    }
+
+    /// The same with the real pipeline: audio the old recognizer had not read
+    /// when the mic was tapped again (its model was still loading) is recognized
+    /// by that recognizer, and written before the new dictation's words.
+    func testWordsStillInTheOldDictationsAudioAreRecognizedAfterHandOver() async throws {
+        let capture = FakeCapture()
+        let gate = DispatchSemaphore(value: 0)
+        let made = MadeRecognizers()
+        let controller = session(capture: capture, makePipeline: {
+            VoiceRecognitionPipeline { _ in
+                // The first model is slow to load; its audio waits in the ring.
+                let earlier = made.next()
+                if earlier == 0 { _ = gate.wait(timeout: .now() + 5) }
+                return HeardWordsRecognizer(earlier == 0 ? ["আমি", "ভাত", "খাই"] : ["তুমি"])
+            }
+        })
+        let second = [Float](repeating: 0.1, count: 16_000)
+        await controller.startDictation("old")
+        // Three words' worth of speech, none of it recognized yet.
+        for _ in 0..<3 { second.withUnsafeBufferPointer { capture.onSamples?($0) } }
+        controller.applicationWillResignActive()
+        XCTAssertEqual(controller.phase, .finishing)
+        XCTAssertEqual(controller.transcript.text, "")
+
+        await controller.startDictation("new", after: "old")
+        XCTAssertEqual(controller.phase, .listening)
+        gate.signal()
+        await wait { controller.transcript.text == "আমি ভাত খাই" }
+
+        second.withUnsafeBufferPointer { capture.onSamples?($0) }
+        controller.finishDictation(postRoll: false)
+        await wait { controller.hasFinalText }
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই তুমি")
+        XCTAssertLessThanOrEqual(VoiceRecognitionPipeline.loadedRecognizers.peak, 2)
+        controller.cancelDictation()
+    }
+
+    func testAnEarlierDictationNotDoneBySoonAfterHandOverEndsWithWhatItHasShown() async throws {
+        let pipes = PipelineFactory()
+        let controller = session(pipelines: pipes, handOverDeadline: 0.05)
+        await controller.startDictation("old")
+        let old = pipes.items[0]
+        old.emit("আমি ভাত", final: false)
+        await drain()
+        controller.finishDictation()
+        await controller.startDictation("new", after: "old")
+        XCTAssertEqual(old.cancels, 0)
+        await wait { old.cancels == 1 }
+        XCTAssertEqual(old.unloads, 1)
+        // Too late: its time is over, and what it showed is what it wrote.
+        old.emit("আমি ভাত খাই", final: true)
+        old.onFinished?("old")
+        let new = pipes.items[1]
+        new.emit("তুমি", final: true)
+        new.onFinished?("new")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত তুমি")
+        controller.cancelDictation()
+    }
+
+    func testTheNewDictationFinishingFirstStillWritesAfterTheEarlierOne() async throws {
+        let pipes = PipelineFactory()
+        let controller = session(pipelines: pipes)
+        await controller.startDictation("old")
+        let old = pipes.items[0]
+        old.emit("প্রথম কথা", final: false)
+        await drain()
+        controller.finishDictation()
+        await controller.startDictation("new", after: "old")
+        let new = pipes.items[1]
+        new.emit("পরের কথা", final: true)
+        new.onFinished?("new")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "প্রথম কথা পরের কথা")
+        XCTAssertTrue(controller.hasFinalText)
+        XCTAssertEqual(old.cancels, 1, "The earlier dictation ended as it stood")
+        // Nothing of it can arrive after the text went to the keyboard.
+        old.emit("প্রথম কথা বদল", final: true)
+        old.onFinished?("old")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "প্রথম কথা পরের কথা")
+        controller.cancelDictation()
+    }
+
+    func testNeverMoreThanTwoDictationsAndEveryOnesWordsStayInOrder() async throws {
+        let pipes = PipelineFactory()
+        let controller = session(pipelines: pipes)
+        await controller.startDictation("a")
+        pipes.items[0].emit("এক", final: false)
+        await drain()
+        controller.finishDictation()
+        await controller.startDictation("b", after: "a")
+        pipes.items[1].emit("দুই", final: false)
+        await drain()
+        controller.finishDictation()
+        await controller.startDictation("c", after: "b")
+        XCTAssertEqual(pipes.items[0].cancels, 1, "The oldest ended before a third began")
+        XCTAssertEqual(pipes.items[1].cancels, 0)
+        pipes.items[1].emit("দুই তিন", final: true)
+        pipes.items[1].onFinished?("b")
+        pipes.items[2].emit("চার", final: true)
+        pipes.items[2].onFinished?("c")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "এক দুই তিন চার")
+        XCTAssertEqual(pipes.items.map(\.unloads), [1, 1, 1])
+        controller.cancelDictation()
+    }
+
+    func testAFinalTextTheKeyboardWasStillWaitingForGoesBeforeTheNewDictation() async throws {
+        let pipes = PipelineFactory()
+        let controller = session(pipelines: pipes)
+        await controller.startDictation("old")
+        pipes.items[0].emit("আগের লেখা", final: true)
+        pipes.items[0].onFinished?("old")
+        await drain()
+        XCTAssertTrue(controller.hasFinalText)
+        // The final text became ready as the mic was tapped; the keyboard had not
+        // inserted it and says so.
+        await controller.startDictation("new", after: "old")
+        XCTAssertEqual(controller.transcript.text, "আগের লেখা")
+        XCTAssertFalse(controller.hasFinalText)
+        pipes.items[1].emit("নতুন লেখা", final: true)
+        pipes.items[1].onFinished?("new")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আগের লেখা নতুন লেখা")
+        controller.cancelDictation()
+    }
+
+    func testAMarkTappedFirstInTheNewDictationAttachesToTheEarlierWords() async throws {
+        let pipes = PipelineFactory()
+        let controller = session(pipelines: pipes)
+        await controller.startDictation("old")
+        pipes.items[0].emit("আমি ভাত খাই", final: false)
+        await drain()
+        controller.finishDictation()
+        await controller.startDictation("new", after: "old")
+        controller.insertPunctuation(.daari)
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই।")
+        pipes.items[1].onMarkAnchored?("new", pipes.items[1].anchored[0], 0)
+        pipes.items[1].emit("তুমি", final: true)
+        pipes.items[1].onFinished?("new")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আমি ভাত খাই। তুমি")
+        controller.cancelDictation()
+    }
+
+    func testCancelAfterHandOverDiscardsBothAndFreesBothRecognizers() async throws {
+        let pipes = PipelineFactory()
+        let directory = try folder()
+        let controller = session(pipelines: pipes, directory: directory)
+        await controller.startDictation("old")
+        pipes.items[0].emit("বাদ", final: false)
+        await drain()
+        controller.finishDictation()
+        await controller.startDictation("new", after: "old")
+        controller.cancelDictation()
+        XCTAssertEqual(pipes.items.map(\.cancels), [1, 1])
+        XCTAssertEqual(pipes.items.map(\.unloads), [1, 1])
+        pipes.items[0].emit("বাদ দেওয়া", final: true)
+        pipes.items[0].onFinished?("old")
+        await drain()
+        XCTAssertEqual(controller.transcript, .empty)
+        let tombstone = try XCTUnwrap(VoiceMessageFile.read(VoiceSessionSnapshot.self,
+                                                            from: VoiceSessionChannel.snapshotURL(in: directory)))
+        XCTAssertEqual(tombstone.dictationID, "new")
+        XCTAssertFalse(tombstone.transcript.isFinal)
+    }
+
+    func testAFailureAfterHandOverKeepsEveryWordForCopyAndInsertsNothing() async throws {
+        let pipes = PipelineFactory()
+        let controller = session(pipelines: pipes)
+        await controller.startDictation("old")
+        pipes.items[0].emit("আগের কথা", final: false)
+        await drain()
+        controller.finishDictation()
+        await controller.startDictation("new", after: "old")
+        pipes.items[1].emit("পরের", final: false)
+        pipes.items[1].onFailure?("new", .audioOverflow)
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "আগের কথা পরের")
+        XCTAssertEqual(controller.failure, .audioOverflow)
+        XCTAssertFalse(controller.hasFinalText)
+        XCTAssertEqual(pipes.items.map(\.unloads), [1, 1])
+        controller.cancelDictation()
+    }
+
+    func testAnotherDictationWithoutTheKeyboardsWordStillReplacesTheLast() async throws {
+        let pipes = PipelineFactory()
+        let controller = session(pipelines: pipes)
+        await controller.startDictation("old")
+        pipes.items[0].emit("অন্য জায়গার লেখা", final: false)
+        await drain()
+        controller.finishDictation()
+        // The keyboard was not waiting for "old" in this field: nothing is carried.
+        await controller.startDictation("new", after: "something-else")
+        XCTAssertEqual(pipes.items[0].cancels, 1)
+        pipes.items[1].emit("নতুন", final: true)
+        pipes.items[1].onFinished?("new")
+        await drain()
+        XCTAssertEqual(controller.transcript.text, "নতুন")
+        controller.cancelDictation()
+    }
+
     func testUnavailableSharedDirectoryFailsBeforeStartingMicrophone() async {
         let capture = FakeCapture()
         let controller = VoiceSessionController(directory: nil, capture: capture,
@@ -330,9 +594,33 @@ private final class FakePipeline: VoiceRecognizing, @unchecked Sendable {
     func begin(dictationID: String) { id = dictationID }
     func append(_ samples: UnsafeBufferPointer<Float>) {}
     func finish(postRoll: Bool) { finishes.append(postRoll) }
-    func cancel() {}
-    func unload() {}
+    var cancels = 0
+    var unloads = 0
+    func cancel() { cancels += 1 }
+    func unload() { unloads += 1 }
     func emit(_ text: String, final: Bool) {
         onTranscript?(id, VoiceTranscript(text: text, stableLength: text.count, isFinal: final))
+    }
+}
+
+private final class MadeRecognizers: @unchecked Sendable {
+    private let lock = NSLock()
+    private var made = 0
+    /// How many were made before this one.
+    func next() -> Int { lock.withLock { made += 1; return made - 1 } }
+}
+
+/// Recognizes one of `words` for each second of audio it has been given.
+private final class HeardWordsRecognizer: VoiceStreamingRecognizing, @unchecked Sendable {
+    private let words: [String]
+    private var samples = 0
+    init(_ words: [String]) { self.words = words }
+    var text: String { words.prefix(samples / 16_000).joined(separator: " ") }
+    var isEndpoint: Bool { false }
+    func accept(_ samples: UnsafeBufferPointer<Float>) { self.samples += samples.count }
+    func reset() {}
+    func finishPhrase() -> String {
+        samples += 8_000
+        return text
     }
 }
