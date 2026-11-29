@@ -2809,7 +2809,7 @@ class KeyboardViewController: UIInputViewController {
                 shifted: shifted,
                 traitCollection: traitCollection,
                 metrics: currentMetrics,
-                showsSpaceIntro: showsSpaceLanguageIntro,
+                showsSpaceIntro: showsSpaceLanguageIntro && !isEmojiSearchActive && fieldPolicy.usesBanglaComposition,
                 spaceCaption: spaceCaption,
                 capsLocked: capsLocked,
                 returnPresentation: returnPresentation
