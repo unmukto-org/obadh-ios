@@ -7,7 +7,8 @@ let package = Package(
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
         .library(name: "ObadhKeyboardCore", targets: ["ObadhKeyboardCore"]),
-        .executable(name: "typing-accuracy-report", targets: ["TypingAccuracyReport"])
+        .executable(name: "typing-accuracy-report", targets: ["TypingAccuracyReport"]),
+        .executable(name: "swipe-eval", targets: ["SwipeEval"])
     ],
     targets: [
         .target(name: "TypingAccuracyMetrics", path: "Tools/TypingAccuracy/Core"),
@@ -34,13 +35,17 @@ let package = Package(
                 "Keyboard/KeyboardTouchSurfaceView.swift",
                 "Keyboard/KeyboardVariantPopupView.swift",
                 "Keyboard/SuggestionBarView.swift",
+                "Keyboard/SwipeTrailView.swift",
                 "Keyboard/VoiceStripIndicatorView.swift",
                 "Engine/ObadhBridgeClient.swift"
             ]
         ),
+        // Offline accuracy and latency harness for the swipe decoder.
+        .target(name: "SwipeEvaluation", dependencies: ["ObadhKeyboardCore"], path: "Tools/Swipe/Support"),
+        .executableTarget(name: "SwipeEval", dependencies: ["ObadhKeyboardCore", "SwipeEvaluation"], path: "Tools/Swipe/Eval"),
         .testTarget(
             name: "ObadhKeyboardCoreTests",
-            dependencies: ["ObadhKeyboardCore"]
+            dependencies: ["ObadhKeyboardCore", "SwipeEvaluation"]
         ),
         // Fails when the bridge's dependencies or the sherpa-onnx pin change
         // without scripts/generate-acknowledgements.py being rerun.
