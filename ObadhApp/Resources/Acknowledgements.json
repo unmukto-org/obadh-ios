@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "inputs": {
-  "rust/ObadhBridge/Cargo.toml": "ad08e755e2a65e54fcf51d24b3c06158362979cac9113128d6995921a01c32ee",
-  "rust/ObadhBridge/Cargo.lock": "4ef3bba9287e0f2e719b9a2b07a174ecc0c01261a4ae1ccde3c30d6ba41e61c9",
+  "rust/ObadhBridge/Cargo.toml": "deef5b9bc8c5fbef50dc1b35df9cfe2d363432a85b22e5c9ae9ac80ea41bfa60",
+  "rust/ObadhBridge/Cargo.lock": "2daa3c97ef8ddb9030b8a72f037f252c551f7635182be26805995b619d859046",
   "scripts/fetch-sherpa-onnx.sh": "76b878274045fed90997231cabdb03fc7765d5f4c33edee345343637888723a7",
   "scripts/build-sherpa-onnx.sh": "812b11ba539e8061afc4fcf50dcaff8f20c5328bdd50fe2c0d9635834b8ca521",
   "ObadhApp/Resources/VoiceModelCatalog.json": "c619e0fdcdf24a7e9a043ed2da5fbf9ed2f89862ecd684fad33242ca1a84b048"
@@ -198,7 +198,7 @@
     },
     {
      "name": "obadh_engine",
-     "version": "0.10.0",
+     "version": "0.11.0",
      "license": "MIT",
      "url": "https://github.com/nsssayom/obadh_engine",
      "note": "Bangla transliteration, autocorrect, suggestions",

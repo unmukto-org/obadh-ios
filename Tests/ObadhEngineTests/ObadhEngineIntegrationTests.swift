@@ -60,7 +60,7 @@ struct ObadhEngineIntegrationTests {
             obadh_engine_version($0.baseAddress, $0.count)
         }
         #expect(written == count)
-        #expect(String(bytes: bytes, encoding: .utf8) == "0.10.0")
+        #expect(String(bytes: bytes, encoding: .utf8) == "0.11.0")
     }
 
     /// Pin the separately loaded release loanword artifact: the engine's existing

@@ -6,6 +6,17 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-11-28: Engine 0.11.0 and stricter auto-insert
+
+- Engine 0.11.0, from an audit of 0.10.0. A damaged model file is refused at
+  load instead of crashing the keyboard, and no engine call can crash the host.
+  Typing follows Avro where users know it: `bishwo` gives বিশ্ব, `oncol` অঞ্চল,
+  `rajniti` রাজনিতি with রাজনীতি offered (`jn` is now জ + ন; জ্ঞ is `gg`).
+  Offensive words in other Unicode spellings are no longer offered; anything can
+  still be typed. Personal word learning no longer stops once its store is full.
+- One- and two-letter words are never auto-corrected, and neither is a word typed
+  with a capital: `a` stays আ and `Na` stays ণা.
+
 ### 2026-11-28 — Engine 0.10.0, auto-insert by default, and license cleanup
 
 - Engine 0.10.0. A learned roman-to-Bangla model (`translit.bin`, 3.6 MB) ranks
