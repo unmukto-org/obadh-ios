@@ -98,7 +98,8 @@ final class KlipyAPITests: XCTestCase {
         // Only GIF and WebP renditions are kept, never jpg or mp4.
         XCTAssertEqual(Set(first.files.map(\.format)), [.gif, .webp])
         XCTAssertEqual(first.files.count, 8)
-        XCTAssertEqual(MediaSafety.copyRendition(from: first.files)?.url.lastPathComponent, "b-2-md.gif")
+        // The 498-pixel GIFs here are 3.7 and 4 MB; the 220-pixel one is copied instead.
+        XCTAssertEqual(MediaSafety.copyRendition(from: first.files)?.url.lastPathComponent, "b-2-sm.gif")
         XCTAssertEqual(first.blurPreview?.prefix(2), Data([0xFF, 0xD8]))
     }
 

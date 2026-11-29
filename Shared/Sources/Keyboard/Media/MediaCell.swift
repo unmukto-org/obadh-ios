@@ -9,6 +9,7 @@ final class MediaCell: UICollectionViewCell {
     private let artworkView = UIView()
     private let creditLabel = UILabel()
     private let creditBackdrop = UIView()
+    private let unavailableView = UIImageView(image: UIImage(systemName: "photo"))
     private let dimView = UIView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let checkmark = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
@@ -42,7 +43,10 @@ final class MediaCell: UICollectionViewCell {
         checkmark.alpha = 0
         checkmark.contentMode = .center
 
-        for view in [placeholderView, artworkView, creditBackdrop, dimView, spinner, checkmark] {
+        unavailableView.contentMode = .center
+        unavailableView.isHidden = true
+        unavailableView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
+        for view in [placeholderView, unavailableView, artworkView, creditBackdrop, dimView, spinner, checkmark] {
             contentView.addSubview(view)
         }
         creditBackdrop.addSubview(creditLabel)
@@ -57,6 +61,7 @@ final class MediaCell: UICollectionViewCell {
         super.layoutSubviews()
         let bounds = contentView.bounds
         placeholderView.frame = bounds
+        unavailableView.frame = bounds
         artworkView.frame = bounds
         dimView.frame = bounds
         spinner.center = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -71,6 +76,7 @@ final class MediaCell: UICollectionViewCell {
         slug = item.slug
         let isSticker = kind == .stickers
         contentView.backgroundColor = KeyboardTheme.emojiSearchBackgroundColor(for: traitCollection)
+        unavailableView.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
         artworkView.layer.contentsGravity = isSticker ? .resizeAspect : .resizeAspectFill
         if !isSticker, let blur = item.blurPreview { placeholderView.image = UIImage(data: blur) }
         // A caption bar under a free-floating sticker reads as part of the art;
@@ -87,7 +93,12 @@ final class MediaCell: UICollectionViewCell {
         let pixels = Int(min(side.rounded(.up), CGFloat(max(item.preview.width, item.preview.height))))
         let layer = artworkView.layer
         loadTask = Task { [weak self] in
-            guard let data = try? await load(), !Task.isCancelled else { return }
+            guard let data = try? await load() else {
+                // Nothing usable arrived. Say so quietly; the tile can still be tapped.
+                if !Task.isCancelled, let self, self.slug == item.slug { self.unavailableView.isHidden = false }
+                return
+            }
+            guard !Task.isCancelled else { return }
             let source = await Task.detached(priority: .userInitiated) {
                 MediaFrameSource(data: data, maxPixelSize: pixels)
             }.value
@@ -159,6 +170,7 @@ final class MediaCell: UICollectionViewCell {
         onReady = nil
         artworkView.layer.contents = nil
         placeholderView.image = nil
+        unavailableView.isHidden = true
         contentView.layer.removeAnimation(forKey: "pulse")
         creditBackdrop.isHidden = true
         spinner.stopAnimating()

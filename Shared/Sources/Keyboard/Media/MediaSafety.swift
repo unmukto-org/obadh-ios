@@ -3,13 +3,22 @@ import Foundation
 /// Bounds and container checks applied before anything is decoded, cached or
 /// copied. No decoder and no UIKit: every rule here is unit-tested off-device.
 enum MediaSafety {
-    static let maxMediaBytes = 6 * 1024 * 1024
-    static let maxThumbnailBytes = 384 * 1024
+    static let maxMediaBytes = 5 * 1024 * 1024
+    /// A copy this small is preferred even over a sharper one. The pasteboard
+    /// keeps the bytes in the keyboard's own process until they are replaced
+    /// (measured live: about one times the file, and the previous copy lingers
+    /// for a while as well).
+    static let preferredCopyBytes = 3 * 1024 * 1024
+    static let maxThumbnailBytes = 512 * 1024
     static let maxJSONBytes = 1024 * 1024
     static let maxDimension = 1024
-    static let maxThumbnailDimension = 256
-    static let maxFrames = 300
-    static let maxThumbnailFrames = 120
+    // Tiles decode one frame at a time, scaled to the tile, so neither the
+    // source's pixel size nor its length costs memory. These are sanity bounds:
+    // live results include 300-frame loops, and a 220-pixel-wide rendition is
+    // often taller than 256, so the tile bound is 320.
+    static let maxThumbnailDimension = 320
+    static let maxFrames = 2000
+    static let maxThumbnailFrames = 2000
     static let mediaHost = "static.klipy.com"
     static let apiHost = "api.klipy.com"
 
@@ -48,15 +57,19 @@ enum MediaSafety {
             && (1...side).contains(file.width) && (1...side).contains(file.height)
     }
 
-    /// The grid rendition: small, animated, GIF first because every decoder path
-    /// for it is the cheapest and best exercised.
-    static func preview(from files: [MediaFile]) -> MediaFile? {
+    /// Grid renditions, best first: sharp enough for a tile before anything
+    /// else (the 90-pixel size is a last resort), then GIF before WebP, then
+    /// the fewest bytes. The first is shown; the next is the fallback when the
+    /// first turns out to be unusable.
+    static func previewCandidates(from files: [MediaFile]) -> [MediaFile] {
         files.filter { $0.format != .png && isPlausible($0, thumbnail: true) }
-            .min { lhs, rhs in previewRank(lhs) < previewRank(rhs) }
+            .sorted { lhs, rhs in previewRank(lhs) < previewRank(rhs) }
     }
 
+    static func preview(from files: [MediaFile]) -> MediaFile? { previewCandidates(from: files).first }
+
     private static func previewRank(_ file: MediaFile) -> (Int, Int, Int) {
-        (file.format == .gif ? 0 : 1, min(file.width, file.height) >= 120 ? 0 : 1, file.bytes)
+        (max(file.width, file.height) >= 200 ? 0 : 1, file.format == .gif ? 0 : 1, file.bytes)
     }
 
     /// The rendition copied to the pasteboard. Only GIF: it is the one animated
@@ -68,8 +81,11 @@ enum MediaSafety {
             .min { lhs, rhs in copyRank(lhs) < copyRank(rhs) }
     }
 
+    /// Sharp and light first, then smaller but light, then whatever fits.
     private static func copyRank(_ file: MediaFile) -> (Int, Int) {
-        (max(file.width, file.height) >= 300 ? 0 : 1, file.bytes)
+        let side = max(file.width, file.height)
+        let light = file.bytes <= preferredCopyBytes
+        return (light && side >= 300 ? 0 : light && side >= 200 ? 1 : 2, file.bytes)
     }
 
     /// Whether `data` is a complete, well-formed container of the declared format

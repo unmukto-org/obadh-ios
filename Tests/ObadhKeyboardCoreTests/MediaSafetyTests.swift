@@ -26,9 +26,11 @@ final class MediaSafetyTests: XCTestCase {
         let data = MediaTestSupport.gif(width: 24, height: 16, frames: 3)
         XCTAssertFalse(MediaSafety.isValid(data, as: MediaTestSupport.file("a", width: 16, height: 24, bytes: data.count), thumbnail: true))
         XCTAssertFalse(MediaSafety.isValid(data, as: MediaTestSupport.file("a", format: .webp, width: 24, height: 16, bytes: data.count), thumbnail: true))
-        let long = MediaTestSupport.gif(width: 4, height: 4, frames: MediaSafety.maxThumbnailFrames + 1)
+        // Live KLIPY results include loops of 300 frames and more. A tile decodes
+        // one frame at a time, so length alone is not a reason to refuse one.
+        let long = MediaTestSupport.gif(width: 4, height: 4, frames: 302)
         let longFile = MediaTestSupport.file("l", width: 4, height: 4, bytes: long.count)
-        XCTAssertFalse(MediaSafety.isValid(long, as: longFile, thumbnail: true))
+        XCTAssertTrue(MediaSafety.isValid(long, as: longFile, thumbnail: true))
         XCTAssertTrue(MediaSafety.isValid(long, as: longFile, thumbnail: false))
     }
 
@@ -51,9 +53,9 @@ final class MediaSafetyTests: XCTestCase {
     }
 
     func testSizeBounds() {
-        let ok = MediaTestSupport.file("a", width: 256, height: 256, bytes: MediaSafety.maxThumbnailBytes)
+        let ok = MediaTestSupport.file("a", width: 320, height: 320, bytes: MediaSafety.maxThumbnailBytes)
         XCTAssertTrue(MediaSafety.isPlausible(ok, thumbnail: true))
-        XCTAssertFalse(MediaSafety.isPlausible(MediaTestSupport.file("a", width: 257, height: 10, bytes: 10), thumbnail: true))
+        XCTAssertFalse(MediaSafety.isPlausible(MediaTestSupport.file("a", width: 321, height: 10, bytes: 10), thumbnail: true))
         XCTAssertFalse(MediaSafety.isPlausible(MediaTestSupport.file("a", width: 10, height: 10, bytes: MediaSafety.maxThumbnailBytes + 1), thumbnail: true))
         XCTAssertFalse(MediaSafety.isPlausible(MediaTestSupport.file("a", width: 1025, height: 10, bytes: 10), thumbnail: false))
         XCTAssertFalse(MediaSafety.isPlausible(MediaTestSupport.file("a", width: 10, height: 10, bytes: MediaSafety.maxMediaBytes + 1), thumbnail: false))
@@ -72,6 +74,41 @@ final class MediaSafetyTests: XCTestCase {
         XCTAssertEqual(MediaSafety.copyRendition(from: files)?.url.lastPathComponent, "md.gif")
     }
 
+    /// Shapes seen in live results on 2026-11-29.
+    func testPreviewPrefersATileSharpRenditionOverTheTinyOne() {
+        // A portrait item: the 220-wide size is 258 tall, the tiny one 77 by 90.
+        let portrait = [
+            MediaTestSupport.file("xs", width: 77, height: 90, bytes: 13_000),
+            MediaTestSupport.file("xs", format: .webp, width: 77, height: 90, bytes: 8_000),
+            MediaTestSupport.file("sm", width: 220, height: 258, bytes: 59_000),
+            MediaTestSupport.file("sm", format: .webp, width: 220, height: 258, bytes: 27_000),
+            MediaTestSupport.file("md", width: 426, height: 498, bytes: 456_000)
+        ]
+        XCTAssertEqual(MediaSafety.previewCandidates(from: portrait).prefix(2).map(\.url.lastPathComponent), ["sm.gif", "sm.webp"])
+        // A long loop whose 240-pixel GIF is 2 MB: nothing sharp is light enough,
+        // so the tiny GIF is shown, with the tiny WebP behind it.
+        let heavy = [
+            MediaTestSupport.file("xs", width: 90, height: 90, bytes: 355_000),
+            MediaTestSupport.file("xs", format: .webp, width: 90, height: 90, bytes: 234_000),
+            MediaTestSupport.file("sm", width: 240, height: 240, bytes: 2_090_000),
+            MediaTestSupport.file("sm", format: .webp, width: 240, height: 240, bytes: 1_099_000)
+        ]
+        XCTAssertEqual(MediaSafety.previewCandidates(from: heavy).map(\.url.lastPathComponent), ["xs.gif", "xs.webp"])
+    }
+
+    func testCopyPrefersALightRenditionOverTheSharpestOne() {
+        let files = [
+            MediaTestSupport.file("xs", width: 90, height: 90, bytes: 355_000),
+            MediaTestSupport.file("sm", width: 240, height: 240, bytes: 2_090_000),
+            MediaTestSupport.file("hd", width: 648, height: 648, bytes: 4_895_000)
+        ]
+        XCTAssertEqual(MediaSafety.copyRendition(from: files)?.url.lastPathComponent, "sm.gif")
+        XCTAssertEqual(MediaSafety.copyRendition(from: [files[0], files[2]])?.url.lastPathComponent, "xs.gif")
+        XCTAssertEqual(MediaSafety.copyRendition(from: [files[2]])?.url.lastPathComponent, "hd.gif")
+        let tooBig = MediaTestSupport.file("x", width: 648, height: 648, bytes: MediaSafety.maxMediaBytes + 1)
+        XCTAssertNil(MediaSafety.copyRendition(from: [tooBig]))
+    }
+
     func testCopyRenditionShrinksWithAvailableMemory() {
         let megabyte = 1024 * 1024
         XCTAssertEqual(MediaSafety.copyByteBudget(availableMemory: nil), MediaSafety.maxMediaBytes)
@@ -81,7 +118,7 @@ final class MediaSafetyTests: XCTestCase {
         XCTAssertEqual(MediaSafety.copyByteBudget(availableMemory: 4 * megabyte), 0)
         let files = [
             MediaTestSupport.file("sm", width: 220, height: 220, bytes: 300_000),
-            MediaTestSupport.file("md", width: 498, height: 498, bytes: 3_700_000)
+            MediaTestSupport.file("md", width: 498, height: 498, bytes: 2_700_000)
         ]
         XCTAssertEqual(MediaSafety.copyRendition(from: files, byteBudget: 6 * megabyte)?.url.lastPathComponent, "md.gif")
         XCTAssertEqual(MediaSafety.copyRendition(from: files, byteBudget: 2 * megabyte)?.url.lastPathComponent, "sm.gif")

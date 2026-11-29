@@ -1,8 +1,8 @@
 # GIFs and stickers (KLIPY): experimental
 
-Status: experimental, on the `experiment/klipy` branch. Built and tested against
-a stand-in for KLIPY, because no iOS KLIPY key exists yet. It has not run
-against the live service and has not run on a physical device. Both are needed
+Status: experimental, on the `experiment/klipy` branch. It has run against the
+live KLIPY service with an iOS testing key, on the simulator, in Debug and
+Release (2026-11-29). It has not run on a physical device, which is needed
 before it ships; see [What is not yet known](#what-is-not-yet-known).
 
 The feature is an optional online picker for GIFs and stickers from
@@ -55,7 +55,7 @@ host shows it as a sticker or as an image is the host's choice.
 
 | Host | Result | Evidence |
 |---|---|---|
-| Messages | Pasted as an attachment. The draft shows the first frame; the sent bubble animates. | Run on the iOS 26.5 simulator, 2026-11-29: an XCUITest wrote a four-color GIF the way the keyboard does, chose Paste from the field's menu, sent it, and captured the bubble showing all four frames in turn. |
+| Messages | Pasted as an attachment. The draft shows the first frame; the sent bubble animates. | Run on the iOS 26.5 simulator, 2026-11-29, end to end with live KLIPY: the picker, open over a Messages conversation, copied a trending GIF; Paste from the field's menu attached it; it was sent and marked Delivered; captures 0.4 s apart show the bubble's frames changing. Repeated with a Release build and real touches. |
 | Telegram | Reads `com.compuserve.gif` first and sends it as a GIF. | Telegram's published source (`ChatControllerPaste.swift`). Not run. |
 | Signal | Prefers the non-text media type; its code says "We want to paste the animated GIF itself". | Signal's published source (`PasteboardAttachment.swift`). Not run. |
 | WhatsApp, Instagram, Messenger, Slack, Discord, X | Unknown. Reports vary between animated, first frame only, and no paste offered. | Forum anecdotes only. Must be tested on a device. |
@@ -237,10 +237,14 @@ The picker avoids that by design:
   when nothing is animating.
 - Only tiles on screen load, and at most 12 animate. A tile that leaves the
   screen cancels its download and frees its frame.
-- The thumbnail cache is in memory, at most 48 entries or 6 MB, least recently
+- The thumbnail cache is in memory, at most 40 entries or 4 MB, least recently
   used out first.
-- Results stop at 120 items. A thumbnail is at most 256 pixels and 384 KB, a
-  copied GIF at most 6 MB and 1024 pixels.
+- Results stop at 120 items. A thumbnail is at most 320 pixels and 512 KB. A
+  copied GIF is at most 5 MB and 1024 pixels, and one of 3 MB or less is
+  preferred even when a sharper one exists.
+- The pasteboard keeps a copied GIF in the keyboard's own process until it is
+  replaced or expires. Measured live: about one times the file size, with the
+  previous copy lingering for a while. That is why copies are kept light.
 - When the system reports how much memory is left, a copy picks the largest GIF
   that fits a third of it after an 8 MB margin (the download and the
   pasteboard's copy coexist briefly), and the grid shows stills when less than
@@ -251,27 +255,43 @@ The picker avoids that by design:
 - KLIPY's "Powered by" marks are 4867 pixels wide. They are downsampled when
   loaded; decoded whole they would cost 16 MB each.
 
-Measured on the iPhone 17 Pro simulator (iOS 26.5, Debug build), with
-`phys_footprint` sampled every 50 ms through the DEBUG channel
-(`media:sweep=<passes>`), scrolling end to end and back across 120 animated
-220-pixel GIFs with 8 to 10 tiles animating:
+Measured on the iPhone 17 Pro simulator (iOS 26.5) on 2026-11-29 with live
+KLIPY content: 120 trending items, scrolled end to end and back, 7 to 10 tiles
+animating.
+
+Debug build, in the app's test field, `phys_footprint` sampled every 50 ms
+through the DEBUG channel (`media:sweep=<passes>`):
 
 | | Footprint |
 |---|---|
-| Keyboard, panel just opened | 39.6 MB |
-| After each of five full passes | 40.0 to 40.6 MB |
-| Highest sample in those passes | 42.2 MB |
-| Same with stickers, after four passes | 41.2 MB |
+| Keyboard, no panel | 40.3 MB |
+| Picker open on live trending | 42.0 MB |
+| GIFs, after each of five passes | 41.2 to 46.4 MB |
+| Stickers, after each of ten further passes | 46.6 to 47.0 MB |
+| Highest sample in all fifteen passes | 48.5 MB |
 
-So the picker costs about 1 MB at rest and under 3 MB at its busiest. The first
-pass of a session is excluded: the stand-in draws its animations in the keyboard
-process then, which a real network response does not.
+Release build, inside Messages, driven by real touches from an XCUITest and
+measured from the Mac with `footprint` (1 MB resolution):
 
-Limits of this measurement: the simulator reports no memory limit, a Debug
-build's baseline is not a Release build's, and the stand-in's GIFs are simpler
-than real ones. The device numbers that matter are still to be taken:
-`idevicesyslog -m OBADH-MEM` on an iPhone with a keyed build, while scrolling
-and copying.
+| | Footprint |
+|---|---|
+| Keyboard | 44 to 45 MB |
+| Emoji panel | 50 to 51 MB (54 for a moment while opening) |
+| Picker, across four passes of 120 live GIFs | 51 to 53 MB |
+
+So the picker settles about 6 MB above the plain keyboard, most of it the
+thumbnail cache, and about 2 MB above the emoji panel it replaces on screen. It
+did not grow over fifteen passes. The cache was 6 MB during the Debug run and
+has since been lowered to 4 MB, which the Release run used.
+
+On the 13-inch iPad simulator the keyboard alone is 66 to 84 MB in a Debug
+build, before the picker is opened. Opening and using the picker did not raise
+it. That baseline is not new, but it is worth a look on a real iPad.
+
+Limits of this measurement: the simulator reports no memory limit, and its
+baseline is not a device's. The device numbers that matter are still to be
+taken: `idevicesyslog -m OBADH-MEM` on an iPhone with a keyed build, while
+scrolling and copying.
 
 ### Accessibility
 
@@ -285,10 +305,10 @@ emoji search field does.
 
 ## Testing
 
-- `swift test`: 40 unit tests cover request building, parsing, ad and unsafe
+- `swift test`: 42 unit tests cover request building, parsing, ad and unsafe
   entry filtering, container validation, cache bounds, copy and share ordering,
   recents, the opt-in identifier, and the search and paging state machine.
-- `ObadhKeyboardLifecycleTests/KeyboardMediaPanelTests`: 11 tests drive the
+- `ObadhKeyboardLifecycleTests/KeyboardMediaPanelTests`: 13 tests drive the
   production controller against the stand-in. They check that nothing is
   requested before opt-in or without Full Access, that typing five letters sends
   one search and never reaches the document, that a copy is an animated GIF and
@@ -300,14 +320,33 @@ emoji search field does.
   `media:gifs`, `media:stickers`, `media:recents`, `media:search=<text>`,
   `media:enter`, `media:scroll=<0-100>`, `media:copy=<index>`,
   `media:sweep=<passes>`, `media:close`. The stand-in understands the searches
-  `empty`, `offline`, `limit` and `denied`.
+  `empty`, `offline`, `limit` and `denied`. Without `media:fixtures`, the same
+  commands drive the live service in a keyed build (`media:open`,
+  `media:consent`, `media:lang`, `media:item=<index>`).
+- A simulator keyboard has no Full Access by default. For a live run, shut the
+  simulator down and add a `kTCCServiceKeyboardNetwork` row for
+  `org.unmukto.obadh.keyboard` to its `data/Library/TCC/TCC.db`
+  (`auth_value` 2), then boot it.
 
 ## What is not yet known
 
-1. **Live KLIPY.** Nothing here has spoken to the real service. The response
-   shape follows KLIPY's documentation and Android's working client, but real
-   thumbnails, real latency and the 100 requests per hour limit are untested.
-   Needs an iOS testing key from the owner.
+1. **Live KLIPY: done on the simulator.** Trending, English and Bangla
+   search, paging to 120 items, both tabs, recents, copy and the share call all
+   worked against the live service. What the live run changed:
+   - Loops of 300 frames and more exist, and were refused as thumbnails by a
+     frame limit inherited from Android. Tiles decode one frame at a time, so
+     the limit was raised to a sanity bound.
+   - A 220-pixel-wide rendition is often taller than 256 pixels, so those items
+     fell back to a blurry 90-pixel preview. The bound is now 320, and
+     sharpness is ranked before format.
+   - Some items offer only a 4 to 5 MB GIF at full size. The copy now prefers a
+     rendition of 3 MB or less.
+   - A tile whose preview cannot be used tries one fallback rendition, then
+     shows a placeholder glyph instead of staying blank.
+   - The recents tab left a finished search in the field.
+   Not exercised live: the rate-limit and offline messages (covered by the
+   stand-in and unit tests), and KLIPY's creator fields, which none of the
+   sampled results carried.
 2. **A physical device.** Memory headroom, scrolling smoothness, haptics and the
    real pasteboard behaviour with and without Full Access are unmeasured.
 3. **Third-party hosts.** Whether WhatsApp, Instagram, Messenger and others keep
@@ -317,5 +356,9 @@ emoji search field does.
 5. **Entry point.** The GIF button sits in the emoji panel, as in Gboard. A
    suggestion-bar control, as on Android, would be more visible and is a design
    choice for the owner.
-6. **Paste friction.** Two extra taps after choosing a GIF is inherent to iOS.
+6. **Bangla search spelling.** The search field transliterates like the
+   keyboard does but shows no suggestions, so `bhalobasha` searches ভালবাশা,
+   not ভালোবাসা, and finds little. Offering the engine's corrections there
+   would help.
+7. **Paste friction.** Two extra taps after choosing a GIF is inherent to iOS.
    It will not feel as direct as Android or as Apple's own #images.

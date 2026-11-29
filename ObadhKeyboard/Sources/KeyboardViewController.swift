@@ -3776,6 +3776,10 @@ extension KeyboardViewController: MediaPanelViewDelegate {
     }
 
 
+    func mediaPanelViewDidDiscardSearch(_ view: MediaPanelView) {
+        mediaSearchQuery = ""
+    }
+
     func mediaPanelViewDidRequestKeyboard(_ view: MediaPanelView) {
         feedbackController.suggestionAccepted()
         hideMediaPanel()
@@ -4103,6 +4107,12 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
         case "scroll": mediaPanelView?.debugScroll(toFraction: CGFloat(Double(value) ?? 0) / 100, animated: true)
         case "copy": mediaPanelView?.debugCopy(index: Int(value) ?? 0)
         case "mem": break
+        case "item":
+            lifecycleLog.notice("OBADH-MEDIA item \(value, privacy: .public): \(self.mediaPanelView?.debugDescribeItem(Int(value) ?? 0) ?? "-", privacy: .public)")
+            return
+        case "lang":
+            mediaSearchLanguage = mediaSearchLanguage.toggled
+            syncMediaSearchQuery()
         case "sweep":
             runMediaMemorySweep(passes: max(1, Int(value) ?? 3))
             return
@@ -4119,7 +4129,7 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
         let megabyte = 1_048_576.0
         let footprint = Double(MemoryProbe.physicalFootprint()) / megabyte
         let headroom = Double(os_proc_available_memory()) / megabyte
-        lifecycleLog.notice("OBADH-MEDIA \(moment, privacy: .public): footprint=\(footprint, format: .fixed(precision: 1), privacy: .public)MB headroom=\(headroom, format: .fixed(precision: 1), privacy: .public)MB shown=\(self.showsMediaPanel) height=\(Int(self.view.bounds.height)) \(self.mediaPanelView?.debugStateSummary ?? "-", privacy: .public)")
+        lifecycleLog.notice("OBADH-MEDIA \(moment, privacy: .public): footprint=\(footprint, format: .fixed(precision: 1), privacy: .public)MB headroom=\(headroom, format: .fixed(precision: 1), privacy: .public)MB shown=\(self.showsMediaPanel) fullAccess=\(self.hasFullAccess) height=\(Int(self.view.bounds.height)) \(self.mediaPanelView?.debugStateSummary ?? "-", privacy: .public)")
     }
 
     /// A long scroll session: end to end and back, `passes` times, pausing at

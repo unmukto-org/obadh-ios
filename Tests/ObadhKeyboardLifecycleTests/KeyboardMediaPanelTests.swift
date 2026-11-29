@@ -199,6 +199,58 @@ final class KeyboardMediaPanelTests: XCTestCase {
         XCTAssertTrue(state(controller).contains("source=search"), state(controller))
     }
 
+    /// Found in the live run: the recents tab showed recents under a search
+    /// field that still read "hello".
+    func testRecentsTabDropsAFinishedSearch() async {
+        let controller = makeController()
+        controller.handleDebugCommand("media", argument: "open")
+        await wait("trending") { self.state(controller).contains("phase=loaded") }
+        controller.handleDebugCommand("media", argument: "search=hello")
+        await wait("results", timeout: 10) { self.state(controller).contains("source=search(\"hello\") phase=loaded") }
+        controller.handleDebugCommand("media", argument: "enter")
+        XCTAssertTrue(state(controller).contains("search=false query=5ch"), state(controller))
+
+        controller.handleDebugCommand("media", argument: "recents")
+        XCTAssertTrue(state(controller).contains("source=recents"), state(controller))
+        XCTAssertTrue(state(controller).contains("query=0ch"), state(controller))
+        let requests = browseRequests().count
+
+        // The tab again goes back to trending, not to the old search.
+        controller.handleDebugCommand("media", argument: "recents")
+        await wait("trending again") { self.state(controller).contains("source=trending phase=loaded") }
+        XCTAssertEqual(browseRequests().count, requests + 1)
+        XCTAssertEqual(browseRequests().last?.url?.path, "/api/v1/TESTKEY/gifs/trending")
+        // And the search field starts empty next time.
+        if let panel = panel(controller) { controller.mediaPanelViewDidRequestSearch(panel) }
+        XCTAssertTrue(state(controller).contains("search=true query=0ch"), state(controller))
+    }
+
+    /// A reused panel must not keep the colors of the appearance it was last shown in.
+    func testPanelColorsFollowTheAppearanceItIsShownIn() async throws {
+        let controller = makeController()
+        window?.overrideUserInterfaceStyle = .light
+        controller.handleDebugCommand("media", argument: "open")
+        let panel = try XCTUnwrap(panel(controller))
+        func placeholder() -> UILabel? {
+            func find(_ view: UIView) -> UILabel? {
+                if let label = view as? UILabel, label.text == "Search KLIPY" { return label }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            return find(panel)
+        }
+        let light = UITraitCollection(userInterfaceStyle: .light), dark = UITraitCollection(userInterfaceStyle: .dark)
+        window?.layoutIfNeeded()
+        XCTAssertEqual(placeholder()?.textColor, KeyboardTheme.emojiPlaceholderColor(for: light))
+
+        // Closed, the appearance flips, and the panel is opened again.
+        controller.handleDebugCommand("media", argument: "close")
+        window?.overrideUserInterfaceStyle = .dark
+        controller.handleDebugCommand("media", argument: "open")
+        window?.layoutIfNeeded()
+        XCTAssertEqual(panel.traitCollection.userInterfaceStyle, .dark)
+        XCTAssertEqual(placeholder()?.textColor, KeyboardTheme.emojiPlaceholderColor(for: dark))
+    }
+
     func testCopyPutsAnAnimatedGIFOnThePasteboardThenReportsTheShare() async throws {
         let controller = makeController()
         controller.handleDebugCommand("media", argument: "open")
@@ -235,7 +287,7 @@ final class KeyboardMediaPanelTests: XCTestCase {
                 let cached = Int(summary.components(separatedBy: "cache=").last?.prefix { $0.isNumber } ?? "") ?? -1
                 let visible = Int(summary.components(separatedBy: "visible=").last?.prefix { $0.isNumber } ?? "") ?? -1
                 XCTAssertLessThanOrEqual(animating, 12, summary)
-                XCTAssertLessThanOrEqual(cached, 48, summary)
+                XCTAssertLessThanOrEqual(cached, 40, summary)
                 XCTAssertLessThanOrEqual(visible, 20, summary)
             }
         }

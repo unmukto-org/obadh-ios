@@ -5,6 +5,9 @@ import UIKit
 protocol MediaPanelViewDelegate: AnyObject {
     func mediaPanelViewDidRequestSearch(_ view: MediaPanelView)
     func mediaPanelViewDidRequestClearSearch(_ view: MediaPanelView)
+    /// The panel left a finished search by itself (the recents tab); the typed
+    /// text held by the keyboard must be forgotten too.
+    func mediaPanelViewDidDiscardSearch(_ view: MediaPanelView)
     func mediaPanelViewDidRequestKeyboard(_ view: MediaPanelView)
     func mediaPanelViewDidToggleSearchLanguage(_ view: MediaPanelView)
     func mediaPanelViewDidBeginBackspace(_ view: MediaPanelView)
@@ -75,6 +78,7 @@ final class MediaPanelView: UIView {
     private var copyingSlug: String?
     private var lastKind = MediaKind.gifs
     private var isOpen = false
+    private var appliedStyle = UIUserInterfaceStyle.unspecified
     /// What the collection view was last told it holds, for incremental paging updates.
     private var shownItems = 0
     private var shownStatus = false
@@ -97,6 +101,7 @@ final class MediaPanelView: UIView {
         isOpen = true
         isSearchActive = false
         searchQuery = ""
+        applyThemeIfAppearanceChanged()
         refreshGate()
     }
 
@@ -523,6 +528,7 @@ final class MediaPanelView: UIView {
 
     private func applyTheme() {
         let dark = traitCollection.userInterfaceStyle == .dark
+        appliedStyle = traitCollection.userInterfaceStyle
         searchChrome.backgroundColor = KeyboardTheme.emojiSearchBackgroundColor(for: traitCollection)
         searchIcon.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
         searchCaret.backgroundColor = KeyboardTheme.textColor(for: traitCollection)
@@ -573,8 +579,24 @@ final class MediaPanelView: UIView {
         return available > 0 ? available : nil
     }
 
+    /// The panel is created the first time it is opened and is reused after
+    /// that, so it can be shown again under a different appearance than the one
+    /// it last drew. Its colors are checked against the current appearance
+    /// whenever it is opened or laid out, not only when a trait change arrives.
+    private func applyThemeIfAppearanceChanged() {
+        guard appliedStyle != traitCollection.userInterfaceStyle else { return }
+        applyTheme()
+        collectionView.reloadData()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyThemeIfAppearanceChanged()
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        applyThemeIfAppearanceChanged()
         if window == nil { MediaAnimationClock.shared.stop() } else { updateAnimations() }
     }
 
@@ -602,6 +624,11 @@ final class MediaPanelView: UIView {
         delegate?.mediaPanelView(self, feedbackForSuccess: false)
         switch tab {
         case .recents:
+            // Recents are not search results: a finished search does not stay in the field.
+            if !searchQuery.isEmpty {
+                searchQuery = ""
+                delegate?.mediaPanelViewDidDiscardSearch(self)
+            }
             model.source == .recents ? model.showTrending() : model.showRecents()
         case .gifs, .stickers:
             let kind: MediaKind = tab == .gifs ? .gifs : .stickers
@@ -679,6 +706,14 @@ final class MediaPanelView: UIView {
     }
 
     #if DEBUG
+    func debugDescribeItem(_ index: Int) -> String {
+        guard let model, model.items.indices.contains(index) else { return "none" }
+        let item = model.items[index]
+        let files = item.files.map { "\($0.format.rawValue) \($0.width)x\($0.height) \($0.bytes / 1024)KB" }.joined(separator: ", ")
+        let copy = MediaSafety.copyRendition(from: item.files).map { "\($0.width)x\($0.height) \($0.bytes / 1024)KB" } ?? "none"
+        return "preview=\(item.preview.format.rawValue) \(item.preview.width)x\(item.preview.height) \(item.preview.bytes / 1024)KB copy=\(copy) credit=\(item.attribution.count)ch blur=\(item.blurPreview?.count ?? 0)B files=[\(files)]"
+    }
+
     /// Panel state for the DEBUG-only control channel. Never compiled into Release.
     var debugStateSummary: String {
         let phase = model.map { "\($0.phase)" } ?? "none"
@@ -730,13 +765,28 @@ extension MediaPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
             return cell
         }
         let item = model.items[indexPath.item]
-        let cache = cache, client = client, file = item.preview
+        // The chosen preview, then one fallback if it cannot be used.
+        let cache = cache, client = client
+        let candidates = Array(MediaSafety.previewCandidates(from: item.files).prefix(2))
         cell.configure(item: item, kind: model.kind, traitCollection: traitCollection) {
-            if let cached = cache.data(for: file.url) { return cached }
             guard let client else { throw MediaFailure.unauthorized }
-            let data = try await client.media(file, thumbnail: true)
-            cache.insert(data, for: file.url)
-            return data
+            var failure: Error = MediaFailure.invalid
+            for file in candidates {
+                if let cached = cache.data(for: file.url) { return cached }
+                do {
+                    let data = try await client.media(file, thumbnail: true)
+                    cache.insert(data, for: file.url)
+                    return data
+                } catch {
+                    #if DEBUG
+                    await MediaDebugLog.thumbnailFailed(item: item, file: file, error: error, client: client)
+                    #endif
+                    failure = error
+                    // Only a bad file is worth a second try; offline is offline.
+                    guard (error as? MediaFailure) == .invalid || (error as? MediaFailure) == .tooLarge else { break }
+                }
+            }
+            throw failure
         }
         cell.onReady = { [weak self] in self?.updateAnimations() }
         if copyingSlug == item.slug { cell.setCopying(true) }
@@ -750,6 +800,8 @@ extension MediaPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        // A tile is a button, not a selection: VoiceOver must not keep calling it "selected".
+        collectionView.deselectItem(at: indexPath, animated: false)
         guard let model, model.phase != .loading else { return }
         if indexPath.item >= model.items.count {
             if model.pagingFailure != nil { model.retry() }
@@ -765,3 +817,32 @@ extension MediaPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
         if remaining < scrollView.bounds.width * 1.5 { model.loadMore() }
     }
 }
+
+#if DEBUG
+import OSLog
+
+/// DEBUG-only diagnosis of a thumbnail that could not be shown. Logs sizes and
+/// the container header, never a URL: request URLs can carry the app key.
+enum MediaDebugLog {
+    private static let log = Logger(subsystem: "org.unmukto.obadh.keyboard", category: "media")
+
+    static func thumbnailFailed(item: MediaItem, file: MediaFile, error: Error, client: KlipyClient) async {
+        // Scrolling a tile away cancels its load; that is not a failure.
+        if (error as? MediaFailure) == .cancelled || error is CancellationError { return }
+        var detail = "error=\(error)"
+        if let failure = error as? MediaFailure, failure == .invalid,
+           let request = KlipyAPI.mediaRequest(for: file, version: client.version),
+           let raw = try? await client.transport.send(request, maxBytes: MediaSafety.maxMediaBytes) {
+            let bytes = [UInt8](raw.data.prefix(16))
+            let header = String(decoding: bytes.prefix(6), as: UTF8.self).filter { $0.isASCII && $0.isLetter || $0.isNumber }
+            var actual = ""
+            if bytes.count >= 10, header.hasPrefix("GIF") {
+                actual = " actual=\(Int(bytes[6]) | Int(bytes[7]) << 8)x\(Int(bytes[8]) | Int(bytes[9]) << 8)"
+            }
+            let frames = CGImageSourceCreateWithData(raw.data as CFData, nil).map { CGImageSourceGetCount($0) } ?? -1
+            detail += " status=\(raw.status) got=\(raw.data.count)B header=\(header)\(actual) frames=\(frames) lastByte=\(raw.data.last.map { String($0, radix: 16) } ?? "-")"
+        }
+        log.notice("OBADH-MEDIA thumbnail failed: slug=\(item.slug.prefix(40), privacy: .public) declared=\(file.format.rawValue, privacy: .public) \(file.width)x\(file.height) \(file.bytes)B \(detail, privacy: .public)")
+    }
+}
+#endif

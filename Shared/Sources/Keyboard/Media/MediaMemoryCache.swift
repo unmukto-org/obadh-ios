@@ -13,7 +13,7 @@ final class MediaMemoryCache: @unchecked Sendable {
     private var order: [URL] = []
     private var bytes = 0
 
-    init(byteLimit: Int = 6 * 1024 * 1024, countLimit: Int = 48) {
+    init(byteLimit: Int = 4 * 1024 * 1024, countLimit: Int = 40) {
         self.byteLimit = byteLimit
         self.countLimit = countLimit
     }
