@@ -81,7 +81,7 @@ final class MemoryProbe {
         Self.log.notice("OBADH-MEM hierarchy controller=\(self.controllerAddress ?? "unknown", privacy: .public) views=[\(views, privacy: .public)] layers=[\(layers, privacy: .public)]")
     }
 
-    private static func physicalFootprint() -> UInt64 {
+    static func physicalFootprint() -> UInt64 {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {

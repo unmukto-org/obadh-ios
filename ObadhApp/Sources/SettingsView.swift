@@ -47,6 +47,9 @@ struct SettingsView: View {
                 voiceSection
                 autocorrectSection
                 emojiSection
+                if MediaSettingsView.isAvailable {
+                    mediaSection
+                }
                 aboutSection
                 #if DEBUG
                 debugSection
@@ -156,6 +159,17 @@ struct SettingsView: View {
             .onChange(of: emojiSearchLanguage) { _, language in
                 preferences.defaultEmojiSearchLanguage = language
             }
+        }
+    }
+
+    /// Present only in builds made with a KLIPY key.
+    private var mediaSection: some View {
+        Section {
+            NavigationLink { MediaSettingsView() } label: {
+                Label("GIFs & Stickers", systemImage: "photo.on.rectangle.angled")
+            }.accessibilityIdentifier("media-settings")
+        } footer: {
+            Text("Optional and off until you turn it on. Search online GIFs and stickers from the emoji panel.")
         }
     }
 

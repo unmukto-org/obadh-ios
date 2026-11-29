@@ -72,6 +72,10 @@ def sh(cmd: list[str], timeout: float = 30) -> str:
 def booted_udid() -> str:
     import json
 
+    # Several simulators may be booted at once (other test runs); name one.
+    if os.environ.get("OBADH_SIM_UDID"):
+        return os.environ["OBADH_SIM_UDID"]
+
     data = json.loads(sh(["xcrun", "simctl", "list", "devices", "booted", "-j"]))
     for runtime in data["devices"].values():
         for dev in runtime:
