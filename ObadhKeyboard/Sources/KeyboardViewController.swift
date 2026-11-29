@@ -83,6 +83,16 @@ class KeyboardViewController: UIInputViewController {
     private var themeNotificationToken: Int32?
     private var keyboardBackgroundView = UIInputView(frame: .zero, inputViewStyle: .keyboard)
     private let keyboardTouchSurface = KeyboardTouchSurfaceView()
+    // Swipe typing (docs/swipe-typing.md). Off unless the preference is on.
+    private let swipeTrail = SwipeTrailView()
+    private lazy var swipeSession = SwipeTypingSession(
+        lexiconURL: Bundle(for: KeyboardViewController.self)
+            .url(forResource: "bn-swipe", withExtension: "bin", subdirectory: "ObadhModels/swipe"),
+        queue: engineQueue)
+    /// The word the last swipe inserted, until the next edit.
+    private var swipeCommit: SwipeCommit?
+    /// The preference, read when the keyboard appears.
+    private var swipeTypingEnabled = false
     #if DEBUG
     private var timingPreviewOrigin: TypingTiming.Origin?
     #endif
@@ -366,8 +376,11 @@ class KeyboardViewController: UIInputViewController {
         }
         keyboardStack.removeFromSuperview()
         // Removing each owned subview also removes its constraints to the root.
+        swipeSession.cancelPending()
+        swipeCommit = nil
+        swipeTrail.clear()
         for child in [keyboardBackgroundView, suggestionBar, emojiPanelView,
-                      keyboardTouchSurface, keyPreviewCallout] { child.removeFromSuperview() }
+                      keyboardTouchSurface, swipeTrail, keyPreviewCallout] { child.removeFromSuperview() }
         keyboardGlassContainer?.removeFromSuperview()
         keyboardGlassContainer = nil
         // UIStackView keeps layout bookkeeping for removed arranged subviews.
@@ -685,6 +698,7 @@ class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         isPresentationActive = true
+        swipeTypingEnabled = keyboardPreferences.swipeTypingEnabled
         restoreContentIfNeeded()
         reloadTheme()
         memoryProbe.record("viewWillAppear")
@@ -1362,6 +1376,9 @@ class KeyboardViewController: UIInputViewController {
             if self.synchronizeHostInputTraits() { self.refreshKeyboard() }
         }
         view.addSubview(keyboardTouchSurface)
+        // Above the surface, and deaf to touches, so the trail draws over the
+        // keys without taking anything from them.
+        view.addSubview(swipeTrail)
         keyPreviewCallout.alpha = 0
         keyPreviewCallout.isHidden = true
         view.addSubview(keyPreviewCallout)
@@ -1417,7 +1434,12 @@ class KeyboardViewController: UIInputViewController {
             // bar) and, below the bottom command row down to the view edge, the
             // resolver clamps low thumb taps to the last row.
             keyboardTouchSurface.topAnchor.constraint(equalTo: view.topAnchor),
-            keyboardTouchSurface.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            keyboardTouchSurface.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            swipeTrail.leadingAnchor.constraint(equalTo: keyboardTouchSurface.leadingAnchor),
+            swipeTrail.trailingAnchor.constraint(equalTo: keyboardTouchSurface.trailingAnchor),
+            swipeTrail.topAnchor.constraint(equalTo: keyboardTouchSurface.topAnchor),
+            swipeTrail.bottomAnchor.constraint(equalTo: keyboardTouchSurface.bottomAnchor)
         ])
     }
 
@@ -1588,6 +1610,9 @@ class KeyboardViewController: UIInputViewController {
         emojiPanelBottomToKeyboardConstraint?.isActive = isEmojiSearchActive
         keyboardStackTopConstraint?.constant = keyboardTopConstant(for: metrics)
         updateKeyAppearanceIfNeeded(metrics: metrics)
+        // The field, the page or the preference may have changed since the
+        // keys were last laid out.
+        keyboardTouchSurface.swipeStartDistance = swipeStartDistance(for: keyboardTouchSurface.keyRows)
         refreshSuggestions()
     }
 
@@ -1674,6 +1699,19 @@ class KeyboardViewController: UIInputViewController {
             pendingSuggestionWork = nil
             suggestionBar.update(suggestions: [])
             return
+        }
+
+        if let commit = swipeCommit, !composer.hasActiveInput {
+            // Right after a swipe the bar holds the gesture's other readings.
+            if commit.isIntact(contextBefore: textDocumentProxy.documentContextBeforeInput) {
+                pendingSuggestionWork?.cancel()
+                pendingSuggestionWork = nil
+                suggestionBar.update(suggestions: commit.alternatives.prefix(suggestionSlotCount).map {
+                    KeyboardSuggestion(text: $0, source: .autocorrect)
+                })
+                return
+            }
+            swipeCommit = nil
         }
 
         if composer.hasActiveInput {
@@ -1924,6 +1962,7 @@ class KeyboardViewController: UIInputViewController {
         switch key {
         case .character, .symbol, .space, .returnKey, .tab:
             commitUndo = nil
+            swipeCommit = nil
         default: break
         }
 
@@ -2298,6 +2337,22 @@ class KeyboardViewController: UIInputViewController {
                 performTextUpdate {
                     compositionController.clearComposition(in: documentEditor)
                 }
+                refreshSuggestions()
+                return true
+            }
+        }
+
+        if let commit = swipeCommit {
+            swipeCommit = nil
+            // Backspace right after a swipe takes the whole word back, as it
+            // was one gesture that put it there.
+            if unit == .character, !composer.hasActiveInput,
+               commit.isIntact(contextBefore: textDocumentProxy.documentContextBeforeInput) {
+                performTextUpdate {
+                    compositionController.replaceWordBeforeCursor(commit.inserted, with: "", in: documentEditor)
+                }
+                engine.clearAutosuggestSession()
+                previousKeyWasSpace = false
                 refreshSuggestions()
                 return true
             }
@@ -2903,6 +2958,8 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func beginTouch(on key: KeyboardKey) {
+        // Nothing may be typed ahead of a swiped word still being decoded.
+        swipeSession.finishPending()
         // Any touch removes the space-bar language name at once, as native does.
         hideSpaceLanguageIntro(animated: false)
         activeTouchKey = key
@@ -3146,6 +3203,75 @@ class KeyboardViewController: UIInputViewController {
         // Native drag thresholds: iPhone 18 then 12 pt, iPad 42 then 34 pt.
         keyboardTouchSurface.dragThreshold = isPadIdiom ? 42 : 18
         keyboardTouchSurface.subsequentDragThreshold = isPadIdiom ? 34 : 12
+        keyboardTouchSurface.swipeStartDistance = swipeStartDistance(for: rows)
+    }
+
+    // MARK: Swipe typing
+
+    /// Swipe typing is offered only where a guessed Bangla word is welcome: on
+    /// the letters page of an iPhone, in a field that takes Bangla prose and
+    /// corrections. A password, a URL, an address or a name is typed by tapping.
+    /// VoiceOver explores by touch, so a moving finger there is never a swipe.
+    private var swipeTypingAllowed: Bool {
+        swipeTypingEnabled && !isPadIdiom && keyboardMode == .letters
+            && fieldPolicy.usesBanglaComposition && fieldPolicy.allowsCorrections
+            && !isEmojiSearchActive && !showsEmojiPanel
+            && !UIAccessibility.isVoiceOverRunning && swipeSession.isAvailable
+    }
+
+    /// The distance at which a touch becomes a swipe, or nil when swipe typing
+    /// does not apply to the keyboard as it stands.
+    private func swipeStartDistance(for rows: [[KeyboardTouchKeyRegion]]) -> CGFloat? {
+        guard swipeTypingAllowed, let geometry = SwipeKeyboardGeometry(rows: rows) else { return nil }
+        return CGFloat(geometry.keyPitch * SwipeGestureTracker.startDistanceInKeyPitches)
+    }
+
+    /// The text a decoded swipe inserts, or the key under the finger when the
+    /// path spelled nothing.
+    private func commitSwipe(_ candidates: [SwipeCandidate], fallbackKey: KeyboardKey?) {
+        guard !isContentSuspended else { return }
+        guard let best = candidates.first, swipeTypingAllowed else {
+            // No word fits: the touch falls back to what a slide always did.
+            if let fallbackKey { handleKeyPress(fallbackKey) }
+            return
+        }
+        voice.finishBeforeTyping()
+        commitUndo = nil
+        carriedEmojis = []
+        lastShiftTapAt = nil
+        shiftEngagedAtTouchDown = false
+        // A word half typed by tapping is finished as it stands; the swiped
+        // word follows it as the next word.
+        _ = commitActiveInputIfNeeded()
+        let commit = SwipeCommit(
+            word: best.text,
+            alternatives: candidates.dropFirst().map(\.text),
+            contextBefore: textDocumentProxy.documentContextBeforeInput,
+            insertsSpaces: fieldPolicy.allowsSmartSpacing)
+        performTextUpdate {
+            textDocumentProxy.insertText(commit.inserted)
+        }
+        swipeCommit = commit
+        shifted = capsLocked
+        manualShiftOverride = nil
+        previousKeyWasSpace = false
+        observeCommittedToken(best.text)
+        observeAutosuggestBoundary(" ")
+        #if DEBUG
+        lifecycleLog.notice("OBADH-SWIPE committed keys=\(best.keys, privacy: .public) candidates=\(candidates.count)")
+        #endif
+        refreshKeyboard()
+    }
+
+    /// Swaps the swiped word for another reading of the same gesture.
+    private func replaceSwipedWord(_ commit: SwipeCommit, with alternative: String) {
+        let replacement = commit.replacing(with: alternative)
+        performTextUpdate {
+            compositionController.replaceWordBeforeCursor(commit.inserted, with: replacement.inserted, in: documentEditor)
+        }
+        swipeCommit = replacement
+        observeCommittedToken(alternative)
+        refreshKeyboard()
     }
 }
 
@@ -3335,6 +3461,52 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         cancelTouch()
     }
 
+    // MARK: Swipe typing
+
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginSwipe points: [SwipePoint]) {
+        // The touch stops being a key press: no highlight, no preview, and
+        // nothing typed for the key it started on.
+        clearHighlightedKey()
+        hideKeyPreview(animated: false)
+        activeTouchKey = nil
+        swipeTrail.strokeColor = themePalette?.accent.uiColor ?? .systemBlue
+        swipeTrail.begin(with: points)
+    }
+
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didContinueSwipe points: [SwipePoint]) {
+        swipeTrail.append(points)
+    }
+
+    func keyboardTouchSurface(
+        _ view: KeyboardTouchSurfaceView,
+        didEndSwipe points: [SwipePoint],
+        fallbackKey: KeyboardKey?
+    ) {
+        swipeTrail.end()
+        if synchronizeHostInputTraits() {
+            refreshKeyboard()
+            return // The swipe belonged to the previous field.
+        }
+        guard swipeTypingAllowed, let geometry = SwipeKeyboardGeometry(rows: view.keyRows) else {
+            if let fallbackKey { handleKeyPress(fallbackKey) }
+            return
+        }
+        let engine = self.engine
+        let context = textDocumentProxy.documentContextBeforeInput ?? ""
+        // A word still being tapped out is part of the context once committed.
+        let preceding = composer.hasActiveInput ? context + " " : context
+        swipeSession.decode(
+            points, geometry: geometry, limit: suggestionSlotCount + 1,
+            predictions: { engine.autosuggestSuggestions(for: preceding, limit: 8) },
+            completion: { [weak self] candidates in
+                self?.commitSwipe(candidates, fallbackKey: fallbackKey)
+            })
+    }
+
+    func keyboardTouchSurfaceDidCancelSwipe(_ view: KeyboardTouchSurfaceView) {
+        swipeTrail.end()
+    }
+
     // MARK: Held Shift
 
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginHolding modifier: KeyboardKey) {
@@ -3418,11 +3590,20 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
     }
 
     func suggestionBar(_ suggestionBar: SuggestionBarView, didSelect suggestion: KeyboardSuggestion) {
+        swipeSession.finishPending()
         guard !synchronizeHostInputTraits(),
               fieldPolicy.allowsSuggestions || (fieldPolicy.allowsEmoticonReplacement && composer.isEmoticonInput)
         else { refreshKeyboard(); return }
         commitUndo = nil
         feedbackController.suggestionAccepted()
+        if let commit = swipeCommit, !composer.hasActiveInput {
+            swipeCommit = nil
+            if commit.alternatives.contains(suggestion.text),
+               commit.isIntact(contextBefore: textDocumentProxy.documentContextBeforeInput) {
+                replaceSwipedWord(commit, with: suggestion.text)
+                return
+            }
+        }
         if composer.hasActiveInput {
             // Native-style: every shown slot is tappable. Tapping the deterministic
             // literal keeps the user's spelling (a strong "I mean this word" signal);
@@ -3760,6 +3941,34 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
             lifecycleLog.notice("OBADH-CONTEXT before=[\(before, privacy: .public)] after=[\(after, privacy: .public)]")
         case "autoinsert":
             keyboardPreferences.autoInsertTopCorrection = argument != "off"
+        case "swipe":
+            // `swipe:on` / `swipe:off` set the preference, since the simulator
+            // cannot carry it over from the app. `swipe:<letters>` swipes a
+            // straight path through those keys on the laid-out keyboard and
+            // sends it down the production path from the finger's lift on.
+            switch argument {
+            case "on", "off":
+                keyboardPreferences.swipeTypingEnabled = argument == "on"
+                swipeTypingEnabled = argument == "on"
+                refreshKeyboard()
+            case let letters?:
+                guard let geometry = SwipeKeyboardGeometry(rows: keyboardTouchSurface.keyRows) else { return }
+                var points: [SwipePoint] = []
+                let keys = letters.lowercased().utf8.filter { $0 >= 97 && $0 <= 122 }.map { geometry.centers[Int($0 - 97)] }
+                for (index, key) in keys.enumerated() {
+                    let steps = index == 0 ? 1 : 8
+                    let previous = index == 0 ? key : keys[index - 1]
+                    for step in 1...steps {
+                        let position = previous + (key - previous) * (Float(step) / Float(steps))
+                        points.append(SwipePoint(x: position.x, y: position.y, time: Float(points.count) / 60))
+                    }
+                }
+                guard points.count > 1 else { return }
+                keyboardTouchSurface(keyboardTouchSurface, didBeginSwipe: [points[0]])
+                keyboardTouchSurface(keyboardTouchSurface, didContinueSwipe: Array(points.dropFirst()))
+                keyboardTouchSurface(keyboardTouchSurface, didEndSwipe: points, fallbackKey: nil)
+            default: break
+            }
         case "pick":
             // Tap a suggestion slot through the real delegate path.
             if let argument, let index = Int(argument),
