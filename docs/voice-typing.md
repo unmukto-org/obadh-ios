@@ -161,6 +161,16 @@ SUBAK.KO test (Bangladeshi, read). Harness: `scripts/voice-eval/`.
 | Gemma 4 E2B (speech-LLM) | 26.6 / 8.3 | 30.0 / 10.8 | 40 utterances; Latin digits, stray tokens |
 | Meta Omnilingual CTC 300M | 36.5 / 9.4 | 53.6 / 21.9 | |
 
+A third set is synthetic conversational speech: 200 sentences (160 casual
+BanglaTLit messages, 40 Dakshina Wikipedia sentences) spoken by 16 ElevenLabs
+`eleven_v3` voices, 10.8 minutes, built with `scripts/voice-eval/make_tts_text.py`.
+The shipped model, greedy, scores WER 33.2 / CER 12.2 on it: 36.6 / 13.8 on the
+messages and 22.3 / 8.3 on the Wikipedia sentences; 31.3 on Bangladeshi voices and
+36.8 on West Bengal ones. Many counted errors are spelling variants of informal
+references (করবো and করব, কিভাবে and কীভাবে); the real misses are mostly English
+loanwords (ব্রো, প্লিজ, নাইস). Synthetic voices are cleaner than people, so this
+set ranks models and finds error classes; it does not predict real accuracy.
+
 Read speech flatters every model. The owner's own recordings
 (`~/Dev/obadh-voice-training/sayom-real-data`, `text/<n>.txt` + `voice/<n>.*`)
 are the benchmark that decides; `scripts/voice-eval/` builds them into a set.

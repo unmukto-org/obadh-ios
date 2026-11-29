@@ -19,6 +19,11 @@ Test sets (no account needed):
 * SUBAK.KO test (CC-BY-4.0, Bangladeshi Bangla): `make_subak.py` from
   `SUST-CSE-Speech/SUBAK.KO` `data/test-00000-of-00005.parquet`
 
+Synthetic conversational set (needs an ElevenLabs account): `make_tts_text.py`
+picks 200 sentences and voices into `eval/tts200/items.json`; each is spoken with
+`eleven_v3`, converted to 16 kHz mono WAV and listed in `eval/tts200/manifest.json`.
+The clips are test data only and are not redistributed.
+
 Runners write `{wav: hypothesis}` JSON; score with
 `python score.py eval/<set>/manifest.json <hyp.json>`.
 
