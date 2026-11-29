@@ -35,6 +35,7 @@ let package = Package(
                 "Keyboard/KeyboardTouchSurfaceView.swift",
                 "Keyboard/KeyboardVariantPopupView.swift",
                 "Keyboard/SuggestionBarView.swift",
+                "Keyboard/SwipeTrailView.swift",
                 "Keyboard/VoiceStripIndicatorView.swift",
                 "Engine/ObadhBridgeClient.swift"
             ]
