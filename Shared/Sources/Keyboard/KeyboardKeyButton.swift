@@ -698,10 +698,11 @@ final class KeyboardKeyButton: UIButton {
 
     /// The emoji key's grinning face. Native uses the private symbol
     /// `emoji.face.grinning`, which third parties cannot load, and no public
-    /// symbol grins (`face.smiling` is a closed smile). So Obadh draws its own:
-    /// a filled disc with two eyes and an open grin with a band of teeth, its
-    /// proportions fitted to native's rendering on a 440pt phone (ink within 1%).
-    /// The disc spans the control-glyph point size, as native's does. Template
+    /// symbol grins (`face.smiling` is a closed smile). So Obadh draws its own
+    /// line face in native's proportions, measured from native's rendering at
+    /// 19pt Regular (iOS 27.2): a ring a sixth of the radius thick, oval eyes,
+    /// and an open grin whose upper lip is a band over a gap for the teeth.
+    /// The ring spans the control-glyph point size, as native's does. Template
     /// rendering lets `tintColor` (the key's ink) apply.
     private func nativeEmojiGlyph(pointSize: CGFloat) -> UIImage {
         let side = ceil(pointSize) + 2
@@ -710,31 +711,42 @@ final class KeyboardKeyButton: UIButton {
         let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
             let r = pointSize / 2
             let c = CGPoint(x: side / 2, y: side / 2)
+            // Coordinates are in units of the radius, y growing downward.
             func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * r, y: c.y + y * r) }
-            let face = UIBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-            for sign in [-1.0, 1.0] as [CGFloat] {
-                face.append(UIBezierPath(ovalIn: CGRect(
-                    x: c.x + (sign * 0.3 - 0.125) * r, y: c.y + (-0.14 - 0.1375) * r,
-                    width: 0.25 * r, height: 0.275 * r
-                )))
+            func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> UIBezierPath {
+                UIBezierPath(ovalIn: CGRect(x: c.x + (x - rx) * r, y: c.y + (y - ry) * r, width: 2 * rx * r, height: 2 * ry * r))
             }
-            // Grin: a shallow upper arc and a deep lower one, both quadratic.
+            let face = oval(0, 0, 1, 1)
+            face.append(oval(0, 0, 5.0 / 6, 5.0 / 6))
+            for sign in [-1.0, 1.0] as [CGFloat] {
+                face.append(oval(sign * 0.29, -0.227, 0.117, 0.139))
+            }
+            // Grin: the upper edge is the parabola y = 0.148 - 0.28x^2; each
+            // corner turns down into a side that curves round to the chin.
             let mouth = UIBezierPath()
-            mouth.move(to: point(-0.775, 0.115))
-            mouth.addQuadCurve(to: point(0.775, 0.115), controlPoint: point(0, 0.36))
-            mouth.addQuadCurve(to: point(-0.775, 0.115), controlPoint: point(0, 1.48))
+            let lipY = 0.148 - 0.28 * 0.575 * 0.575
+            mouth.move(to: point(-0.575, lipY))
+            mouth.addQuadCurve(to: point(0.575, lipY), controlPoint: point(0, 2 * 0.148 - lipY))
+            mouth.addQuadCurve(to: point(0.643, 0.07), controlPoint: point(0.618, 0.0625))
+            mouth.addCurve(to: point(0, 0.673), controlPoint1: point(0.643, 0.07 + 0.55 * 0.603), controlPoint2: point(0.545 * 0.643, 0.673))
+            mouth.addCurve(to: point(-0.643, 0.07), controlPoint1: point(-0.545 * 0.643, 0.673), controlPoint2: point(-0.643, 0.07 + 0.55 * 0.603))
+            mouth.addQuadCurve(to: point(-0.575, lipY), controlPoint: point(-0.618, 0.0625))
             mouth.close()
             face.append(mouth)
-            // Teeth: a band just under the upper arc, filled back in by even-odd.
-            let teeth = UIBezierPath()
-            teeth.move(to: point(-0.67, 0.34))
-            teeth.addQuadCurve(to: point(0.67, 0.34), controlPoint: point(0, 0.585))
-            teeth.addQuadCurve(to: point(-0.67, 0.34), controlPoint: point(0, 0.31))
-            teeth.close()
-            face.append(teeth)
             face.usesEvenOddFillRule = true
             UIColor.black.setFill()
             face.fill()
+            // Teeth: a round-capped band parallel to the lip, cleared out of
+            // the mouth.
+            let teethY = 0.148 + 0.16 - 0.28 * 0.452 * 0.452
+            let teeth = UIBezierPath()
+            teeth.move(to: point(-0.452, teethY))
+            teeth.addQuadCurve(to: point(0.452, teethY), controlPoint: point(0, 2 * (0.148 + 0.16) - teethY))
+            let band = UIBezierPath(cgPath: teeth.cgPath.copy(
+                strokingWithWidth: 0.12 * r, lineCap: .round, lineJoin: .round, miterLimit: 10
+            ))
+            context.cgContext.setBlendMode(.clear)
+            band.fill()
         }
         return image.withRenderingMode(.alwaysTemplate)
     }
