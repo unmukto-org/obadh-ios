@@ -505,6 +505,24 @@ final class StoreScreenshotUITests: XCTestCase {
         try shot("voice-settings-\(suffix)")
     }
 
+    /// Sets the settings switch labelled `SHOT_SWITCH` to `SHOT_SWITCH_ON`
+    /// (1 or 0) in the app, as a user would.
+    func testSetSwitch() throws {
+        let label = env["SHOT_SWITCH"] ?? "Swipe Typing"
+        let want = env["SHOT_SWITCH_ON"] ?? "1"
+        launchApp()
+        finishOnboardingIfNeeded()
+        let toggle = obadh.switches[label].firstMatch
+        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) { obadh.swipeUp() }
+        XCTAssertTrue(toggle.isHittable, obadh.debugDescription)
+        if ((toggle.value as? String) == "1") != (want == "1") {
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        }
+        pause(1)
+        XCTAssertEqual(toggle.value as? String, want, obadh.debugDescription)
+        obadh.terminate()
+    }
+
     // MARK: Setup
 
     /// Adds Obadh in Settings ▸ General ▸ Keyboard ▸ Keyboards (fresh install).
