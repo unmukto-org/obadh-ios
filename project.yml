@@ -60,6 +60,7 @@ targets:
       - path: Shared/Sources/Appearance
       - path: Shared/Sources/Design
       - path: Shared/Sources/Keyboard
+      - path: Shared/Sources/Swipe
       - path: Shared/Sources/Engine
       - path: Shared/Sources/Settings
     settings:
@@ -154,6 +155,7 @@ targets:
       - path: Shared/Sources/Design
       - path: Shared/Sources/Engine
       - path: Shared/Sources/Keyboard
+      - path: Shared/Sources/Swipe
       - path: Shared/Sources/Voice
       - path: Shared/Sources/Settings/KeyboardPreferences.swift
       - path: Shared/Sources/Settings/MediaPreferences.swift
@@ -220,6 +222,7 @@ targets:
       - path: Shared/Sources/Design
       - path: Shared/Sources/Engine
       - path: Shared/Sources/Keyboard
+      - path: Shared/Sources/Swipe
       - path: Shared/Sources/Voice
       - path: Shared/Sources/Settings/KeyboardPreferences.swift
       - path: Shared/Sources/Settings/MediaPreferences.swift

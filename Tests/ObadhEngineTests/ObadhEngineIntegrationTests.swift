@@ -300,4 +300,53 @@ struct ObadhEngineIntegrationTests {
             isProtected: true
         ))
     }
+
+    // MARK: - Candidate context scores (swipe typing)
+
+    /// `obadh_autosuggest_score_candidates` through the bridge and the real
+    /// model: one 10-byte record per candidate, in order, and a word the model
+    /// has seen after the context costs less than one it has not.
+    @Test func candidateScoresComeBackOnePerCandidateAndFollowTheContext() {
+        func packed(_ words: [String]) -> [UInt8] {
+            var bytes: [UInt8] = []
+            func append(_ value: Int) { withUnsafeBytes(of: UInt32(value).littleEndian) { bytes.append(contentsOf: $0) } }
+            append(words.count)
+            for word in words {
+                append(word.utf8.count)
+                bytes.append(contentsOf: word.utf8)
+            }
+            return bytes
+        }
+        struct Record { let cost: UInt32, unigram: UInt32, order: UInt8, flags: UInt8 }
+        func records(_ bytes: [UInt8]) -> [Record] {
+            func word(_ offset: Int) -> UInt32 {
+                UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
+            }
+            guard bytes.count >= 4, bytes.count == 4 + Int(word(0)) * 10 else { return [] }
+            return (0..<Int(word(0))).map { index in
+                let offset = 4 + index * 10
+                return Record(cost: word(offset), unigram: word(offset + 4), order: bytes[offset + 8], flags: bytes[offset + 9])
+            }
+        }
+        let words = ["খাই", "বাংলাদেশ", "অচেনাশব্দটি"]
+        let scored = records(engine.autosuggestCandidateScores(packedCandidates: packed(words), after: "আমি ভাত "))
+        #expect(scored.count == 3)
+        guard scored.count == 3 else { return }
+        // খাই is listed after "আমি ভাত"; the made-up word is not in the vocabulary.
+        #expect(scored[0].order >= 2)
+        #expect(scored[0].flags & 1 == 1)
+        #expect(scored[2].order == 0)
+        #expect(scored[2].flags & 1 == 0)
+        #expect(scored[2].unigram == UInt32.max)
+        // The fit after this context: খাই is likelier here than it is alone,
+        // and likelier here than বাংলাদেশ.
+        let alone = records(engine.autosuggestCandidateScores(packedCandidates: packed(words), after: "কখগ "))
+        #expect(alone.count == 3)
+        if alone.count == 3, alone[0].order > 0 { #expect(scored[0].cost < alone[0].cost) }
+        if scored[1].order > 0 { #expect(scored[0].cost < scored[1].cost) }
+        // An empty list and a damaged one.
+        #expect(engine.autosuggestCandidateScores(packedCandidates: packed([]), after: "আমি ") == [0, 0, 0, 0])
+        #expect(engine.autosuggestCandidateScores(packedCandidates: [5, 0, 0, 0, 1], after: "আমি ").isEmpty)
+        #expect(engine.autosuggestCandidateScores(packedCandidates: [], after: "আমি ").isEmpty)
+    }
 }

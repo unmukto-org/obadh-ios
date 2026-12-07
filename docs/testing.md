@@ -79,6 +79,17 @@ an expected failure as evidence of native submission parity; see
 [field-context contract](input-field-context.md). A simulator named iPhone 11
 does not qualify A13 latency or physical-device behavior.
 
+## Swipe typing
+
+Swipe typing has its own three layers, described with their limits in
+[swipe-typing.md](swipe-typing.md#tests): `SwipeDecoderTests` under `swift test`
+(the decoder against the shipped vocabulary, with generated finger paths),
+`KeyboardSwipeTypingTests` in the lifecycle target (what stays a tap and what
+becomes a swipe, through the production touch surface and controller), and
+`KeyboardSwipeTypingUITests`, which sends a multi-point finger path through the
+system to the extension. Accuracy on recordings of people is measured offline
+with `swipe-eval`, not in a test: the recordings are not in the repository.
+
 ## The parity suite (`scripts/parity/`)
 
 Screenshot-measurement verification that the keyboard is geometrically and

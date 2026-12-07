@@ -25,6 +25,28 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   per-install ID go to KLIPY; nothing else typed does. KLIPY approved the iOS
   key for production on 2026-12-02. See docs/klipy.md.
 
+### 2026-12-07: Swipe typing, off by default
+
+- A switch in the app's settings, off by default, turns on swipe typing for
+  Bangla on the iPhone letters page: slide across the letters of a word's
+  spelling and lift, and Obadh writes the word. The bar shows the gesture's
+  other readings, and backspace right after removes the whole word. Tapping,
+  short slides, the space-bar cursor, delete and long press are unchanged.
+- The decoder is Obadh's own and open. On public recordings of people swiping
+  English it reads 91% of words right first time and has the word in its top
+  three 96% of the time. For Bangla there are no recordings of people; with
+  generated swipes it measures 87% and 94%.
+- A swipe is read in its sentence. The engine's next-word model scores the
+  decoder's candidates after the text before the cursor, and a swipe that
+  directly follows another may change the earlier word when the two read
+  clearly better with another of its readings. On held-out real sentences
+  swiped by the generator, first-choice accuracy rose from 82.9% to 85.3%
+  (from 77.7% to 83.1% on social media comments); look-back changed one swipe
+  in 400 and was wrong for 2 of its 160 changes. A word in an empty field is
+  read as before. The scoring call is in engine 0.12.0, which this adopts.
+- Tried on the owner's iPhone from a test build; not for iPad. See docs/swipe-typing.md for
+  the measurements and the list of what is not known.
+
 ### 2026-11-28: Engine 0.11.0 and stricter auto-insert
 
 - Engine 0.11.0, from an audit of 0.10.0. A damaged model file is refused at

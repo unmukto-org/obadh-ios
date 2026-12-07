@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var hapticFeedbackEnabled: Bool
     @State private var emojiSearchLanguage: EmojiSearchLanguage
     @State private var autoInsertTopCorrection: Bool
+    @State private var swipeTypingEnabled: Bool
 
     init(install: KeyboardInstallState) {
         self.install = install
@@ -21,6 +22,7 @@ struct SettingsView: View {
         _hapticFeedbackEnabled = State(initialValue: preferences.hapticFeedbackEnabled)
         _emojiSearchLanguage = State(initialValue: preferences.defaultEmojiSearchLanguage)
         _autoInsertTopCorrection = State(initialValue: preferences.autoInsertTopCorrection)
+        _swipeTypingEnabled = State(initialValue: preferences.swipeTypingEnabled)
     }
 
     /// Regular width means iPad, where a full-width form puts a toggle most of a
@@ -46,6 +48,7 @@ struct SettingsView: View {
                 }
                 voiceSection
                 autocorrectSection
+                swipeSection
                 emojiSection
                 if MediaSettingsView.isAvailable {
                     mediaSection
@@ -147,6 +150,20 @@ struct SettingsView: View {
             Text("Autocorrect")
         } footer: {
             Text("Space inserts the word you most likely meant. Backspace right after it puts back what you typed, and Obadh keeps that spelling from then on. Exact English loanwords always use their Bangla spelling, even when this is off.")
+        }
+    }
+
+    private var swipeSection: some View {
+        Section {
+            Toggle("Swipe Typing", isOn: $swipeTypingEnabled)
+                .accessibilityIdentifier("swipe-typing-toggle")
+                .onChange(of: swipeTypingEnabled) { _, enabled in
+                    preferences.swipeTypingEnabled = enabled
+                }
+        } header: {
+            Text("Experimental")
+        } footer: {
+            Text("Slide your finger across the letters of a Bangla word's spelling, then lift. Obadh writes the word it most likely was and shows other readings above the keys. Backspace right after it removes the whole word. Tapping works as before. iPhone only for now.")
         }
     }
 

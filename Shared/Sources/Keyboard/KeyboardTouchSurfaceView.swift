@@ -48,6 +48,21 @@ protocol KeyboardTouchSurfaceViewDelegate: AnyObject {
         typedWhileHeld: Bool,
         cancelled: Bool
     )
+    /// A finger that landed on a letter has travelled far enough to be swiping
+    /// a word. From here its movement and lift are reported below instead of
+    /// as key changes and a key press. `points` is the path so far, in this
+    /// view's coordinates.
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginSwipe points: [SwipePoint])
+    /// The samples added since the last report.
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didContinueSwipe points: [SwipePoint])
+    /// The finger lifted. `fallbackKey` is the key under it, for a path that
+    /// turns out to spell nothing.
+    func keyboardTouchSurface(
+        _ view: KeyboardTouchSurfaceView,
+        didEndSwipe points: [SwipePoint],
+        fallbackKey: KeyboardKey?
+    )
+    func keyboardTouchSurfaceDidCancelSwipe(_ view: KeyboardTouchSurfaceView)
 }
 
 extension KeyboardTouchSurfaceViewDelegate {
@@ -67,6 +82,14 @@ extension KeyboardTouchSurfaceViewDelegate {
         typedWhileHeld: Bool,
         cancelled: Bool
     ) {}
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginSwipe points: [SwipePoint]) {}
+    func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didContinueSwipe points: [SwipePoint]) {}
+    func keyboardTouchSurface(
+        _ view: KeyboardTouchSurfaceView,
+        didEndSwipe points: [SwipePoint],
+        fallbackKey: KeyboardKey?
+    ) {}
+    func keyboardTouchSurfaceDidCancelSwipe(_ view: KeyboardTouchSurfaceView) {}
 }
 
 class KeyboardTouchSurfaceView: UIView {
@@ -124,11 +147,16 @@ class KeyboardTouchSurfaceView: UIView {
     /// key the finger landed on. iPhone 18/12; iPad 42/34.
     var dragThreshold: CGFloat = 18
     var subsequentDragThreshold: CGFloat = 12
+    /// How far a finger that landed on a letter must get from where it landed
+    /// before it is swiping a word. Nil turns swipe typing off, and then this
+    /// view behaves exactly as it did before swipe typing existed.
+    var swipeStartDistance: CGFloat?
     private final class Contact {
         #if DEBUG
         var timingOrigin: TypingTiming.Origin?
         #endif
         let touch: UITouch
+        let beganTimestamp: TimeInterval
         let beganLocation: CGPoint
         let beganKey: KeyboardKey
         var location: CGPoint
@@ -148,12 +176,17 @@ class KeyboardTouchSurfaceView: UIView {
         /// Zero for a key without a flick secondary.
         let flickThreshold: CGFloat
         let flickLongPressCancelTravel: CGFloat
+        /// The path of a finger that may be, or is, swiping a word. Nil for a
+        /// touch that can only ever be a tap.
+        var swipe: SwipeGestureTracker?
+        var isSwiping: Bool { swipe?.isSwiping == true }
 
         init(touch: UITouch, location: CGPoint, region: KeyboardTouchResolvedRegion, flicks: Bool) {
             flickThreshold = flicks ? KeyboardTouchSurfaceView.flickThreshold(for: region) : 0
             flickLongPressCancelTravel = flicks
                 ? KeyboardTouchSurfaceView.flickLongPressCancelTravel(for: region) : 0
             self.touch = touch
+            beganTimestamp = touch.timestamp
             beganLocation = location
             beganKey = region.key
             self.location = location
@@ -184,7 +217,7 @@ class KeyboardTouchSurfaceView: UIView {
             // enough). Re-picking then would retarget a finger that has only
             // rolled a few points, which the drag threshold exists to prevent.
             guard keyRows != oldValue else { return }
-            for contact in contacts where !contact.ended {
+            for contact in contacts where !contact.ended && !contact.isSwiping {
                 // Rows that really changed: pick again from where this finger
                 // last chose its key, not from wherever it has drifted to.
                 let region = resolve(contact.dragAnchor)
@@ -244,6 +277,9 @@ class KeyboardTouchSurfaceView: UIView {
         // Once the spacebar owns a cursor drag, other fingers cannot queue text
         // that would unexpectedly appear when the dragging finger lifts.
         guard contacts.first?.cursorDragActive != true else { return }
+        // Without rollover commit (iPad) a second finger cannot end a swipe, so
+        // it must not queue text behind one either.
+        guard contacts.first?.isSwiping != true || forceCommitsOnNewContact else { return }
         prepareForNewContacts?()
         if contacts.first?.cursorDragHold != nil,
            touches.contains(where: { touch in !contacts.contains(where: { $0.touch === touch }) }) {
@@ -267,6 +303,9 @@ class KeyboardTouchSurfaceView: UIView {
         }
         for touch in ordered where !contacts.contains(where: { $0.touch === touch }) && heldModifier?.touch !== touch {
             holdLeadingModifier(for: touch)
+            // Two fingers down is typing, not swiping: a finger that has not
+            // started a swipe yet no longer can.
+            for contact in contacts where !contact.isSwiping { contact.swipe = nil }
             // Native processes each landing finger in turn, so a finger also
             // commits one that landed earlier in the same event. A commit may
             // replace the layout or dismiss the keyboard (cancelling tracking);
@@ -280,6 +319,12 @@ class KeyboardTouchSurfaceView: UIView {
             contact.timingOrigin = TypingTiming.shared.origin(for: ObjectIdentifier(touch))
             TypingTiming.shared.record("queue_enter", origin: contact.timingOrigin)
             #endif
+            if let swipeStartDistance, contacts.isEmpty, heldModifier == nil,
+               contact.flickThreshold == 0, Self.isLetter(region.key) {
+                contact.swipe = SwipeGestureTracker(
+                    origin: SwipePoint(x: Float(point.x), y: Float(point.y), time: 0),
+                    startDistance: Float(swipeStartDistance))
+            }
             contacts.append(contact)
         }
         drainContacts()
@@ -287,6 +332,21 @@ class KeyboardTouchSurfaceView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for contact in contacts where !contact.ended && touches.contains(contact.touch) {
+            if contact.swipe != nil, contact === contacts.first, contact.announced {
+                let count = contact.swipe?.points.count ?? 0
+                let began = recordSwipeSamples(contact, event: event)
+                if let swipe = contact.swipe, swipe.isSwiping {
+                    contact.location = contact.touch.location(in: self)
+                    if began {
+                        cancelCursorDragHold(contact)
+                        cancelLongPressHold(contact)
+                        delegate?.keyboardTouchSurface(self, didBeginSwipe: swipe.points)
+                    } else {
+                        delegate?.keyboardTouchSurface(self, didContinueSwipe: Array(swipe.points.dropFirst(count)))
+                    }
+                    continue
+                }
+            }
             let previousKey = contact.region?.key
             let previousLocation = contact.location
             update(contact)
@@ -331,6 +391,12 @@ class KeyboardTouchSurfaceView: UIView {
             lastTouchUpTimestamp = max(lastTouchUpTimestamp ?? latest, latest)
         }
         for contact in contacts where !contact.ended && touches.contains(contact.touch) {
+            if contact.isSwiping {
+                _ = recordSwipeSamples(contact, event: event)
+                contact.location = contact.touch.location(in: self)
+                contact.ended = true
+                continue
+            }
             let previousLocation = contact.location
             update(contact)
             if contact.cursorDragActive, contact === contacts.first {
@@ -366,6 +432,7 @@ class KeyboardTouchSurfaceView: UIView {
             // visible. Reconcile the caret just as for a normal finger lift.
             if first.cursorDragActive { delegate?.keyboardTouchSurfaceDidEndCursorDrag(self) }
             if first.longPressActive { delegate?.keyboardTouchSurfaceDidCancelLongPress(self) }
+            if first.isSwiping { delegate?.keyboardTouchSurfaceDidCancelSwipe(self) }
             delegate?.keyboardTouchSurfaceDidCancel(self)
         }
         drainContacts()
@@ -388,6 +455,7 @@ class KeyboardTouchSurfaceView: UIView {
         if let first { resetFlick(first) }
         if first?.cursorDragActive == true { delegate?.keyboardTouchSurfaceDidCancelCursorDrag(self) }
         if first?.longPressActive == true { delegate?.keyboardTouchSurfaceDidCancelLongPress(self) }
+        if first?.isSwiping == true { delegate?.keyboardTouchSurfaceDidCancelSwipe(self) }
         delegate?.keyboardTouchSurfaceDidCancel(self)
         endHeldModifier(cancelled: true)
     }
@@ -424,8 +492,31 @@ class KeyboardTouchSurfaceView: UIView {
         key == .shift
     }
 
+    /// Adds the touch's new samples to its swipe path. UIKit delivers one
+    /// event a frame but samples the finger more often; the coalesced touches
+    /// are those samples, and the decoder is better for having them. Returns
+    /// true when one of them turned the touch into a swipe.
+    private func recordSwipeSamples(_ contact: Contact, event: UIEvent?) -> Bool {
+        var began = false
+        for sample in event?.coalescedTouches(for: contact.touch) ?? [contact.touch] {
+            let point = sample.location(in: self)
+            let added = contact.swipe?.add(SwipePoint(
+                x: Float(point.x), y: Float(point.y), time: Float(sample.timestamp - contact.beganTimestamp)))
+            if added == true { began = true }
+        }
+        return began
+    }
+
+    static func isLetter(_ key: KeyboardKey) -> Bool {
+        guard case let .character(value) = key, value.utf8.count == 1,
+              let letter = value.lowercased().utf8.first else { return false }
+        return letter >= 97 && letter <= 122
+    }
+
     private func update(_ contact: Contact) {
         contact.location = contact.touch.location(in: self)
+        // A swiping finger types a word, not the key it happens to be over.
+        guard !contact.isSwiping else { return }
         let threshold = contact.dragged ? subsequentDragThreshold : dragThreshold
         let travel = max(
             abs(contact.location.x - contact.dragAnchor.x),
@@ -498,6 +589,8 @@ class KeyboardTouchSurfaceView: UIView {
             contact.longPressHold = nil
             contact.longPressActive = self.delegate?.keyboardTouchSurface(
                 self, shouldBeginLongPressOn: contact.beganKey) == true
+            // The popup owns the finger from here; sliding along it is not a swipe.
+            if contact.longPressActive { contact.swipe = nil }
         }
         contact.longPressHold = hold
         DispatchQueue.main.asyncAfter(deadline: .now() + longPressDuration, execute: hold)
@@ -578,6 +671,17 @@ class KeyboardTouchSurfaceView: UIView {
             }
             if contact.longPressActive {
                 delegate?.keyboardTouchSurface(self, didEndLongPressAt: contact.location)
+                continue
+            }
+            if let swipe = contact.swipe, swipe.isSwiping {
+                #if DEBUG
+                // A swipe is not a keystroke; close its timing record unmeasured.
+                TypingTiming.shared.cancelTracked(ObjectIdentifier(contact.touch), origin: contact.timingOrigin)
+                #endif
+                let under = resolve(contact.location)?.key
+                delegate?.keyboardTouchSurface(
+                    self, didEndSwipe: swipe.points,
+                    fallbackKey: under.flatMap { Self.canCaptureSlide($0) ? $0 : nil })
                 continue
             }
             #if DEBUG

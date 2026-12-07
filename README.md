@@ -79,7 +79,8 @@ records, nothing else.
 | [CHANGELOG.md](CHANGELOG.md) | Unreleased work and release versions, dates, tags and commits |
 | [autocorrect.md](docs/autocorrect.md) | The engine/client policy split and the auto-insert confidence gate |
 | [emoji.md](docs/emoji.md) | The CLDR + colloquial data pipeline, ranking, search |
-| [klipy.md](docs/klipy.md) | Experimental: opt-in GIF and sticker search, what it sends, KLIPY's rules, memory design |
+| [klipy.md](docs/klipy.md) | Opt-in GIF and sticker search: what it sends, KLIPY's rules, memory design |
+| [swipe-typing.md](docs/swipe-typing.md) | Swipe typing, off by default: the decoder, its measured accuracy, and what is not yet known |
 | [testing.md](docs/testing.md) | Unit tests, engine integration tests, the parity suite, mouse-free simulator automation |
 | [build-and-release.md](docs/build-and-release.md) | Setup, the Rust bridge, device install, build stamping |
 

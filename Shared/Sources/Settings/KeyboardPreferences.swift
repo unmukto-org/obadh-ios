@@ -18,6 +18,7 @@ struct KeyboardPreferences {
     private static let emojiSearchLanguageKey = "keyboard.emojiSearchLanguage"
     private static let fullAccessConfirmedAtKey = "keyboard.fullAccessConfirmedAt"
     private static let autoInsertTopCorrectionKey = "keyboard.autoInsertTopCorrection"
+    private static let swipeTypingEnabledKey = "keyboard.swipeTypingEnabled"
     private static let appearanceKey = "keyboard.appearance.v1"
     static let appearanceChangedNotification = "org.unmukto.obadh.keyboard.appearance"
 
@@ -84,6 +85,13 @@ struct KeyboardPreferences {
         // corrections safe enough to be the default, with backspace to undo.
         get { defaults.object(forKey: Self.autoInsertTopCorrectionKey) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Self.autoInsertTopCorrectionKey) }
+    }
+
+    /// Swipe a word instead of tapping its letters. Experimental, so off unless
+    /// the user turns it on. See docs/swipe-typing.md.
+    var swipeTypingEnabled: Bool {
+        get { defaults.bool(forKey: Self.swipeTypingEnabledKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.swipeTypingEnabledKey) }
     }
 
     /// Stamped by the keyboard extension every time it launches with Full Access.
