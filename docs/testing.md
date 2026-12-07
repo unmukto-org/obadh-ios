@@ -51,6 +51,10 @@ The Emoji/accessory test has an explicit expected failure for the system-owned
 passes. See [the September investigation](../KNOWN-ISSUES.md#ki-001) for evidence,
 font audit tooling, and the remaining iOS 27 device checks.
 
+`KeyboardMediaPanelTests` runs the experimental GIF and sticker picker inside
+the controller against a DEBUG stand-in for KLIPY, with no network and no key;
+see [klipy.md](klipy.md#testing).
+
 `KeyboardFieldContextTests` supplies the public proxy contract to the production
 controller and engine, including silent focus changes, stale suggestions, held
 Delete, literal syntax, correction opt-outs, case and appearance. Voice delivery

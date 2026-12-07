@@ -15,6 +15,16 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   `emoji.face.grinning` at 19pt Regular on iOS 27.2 and redrawn in Obadh's own
   code; at 3x the ink is within 1% of native's and its centre within 0.01 px.
 
+### 2026-12-07: GIFs and stickers from KLIPY
+
+- An opt-in picker for KLIPY GIFs and stickers, opened from a GIF button in
+  the emoji panel. iOS lets a keyboard insert text only, so a tap copies the
+  animation and the user pastes it.
+- It exists only in a build made with the iOS KLIPY key, needs Full Access, and
+  is off until the user turns it on. Search words, the copied item and a random
+  per-install ID go to KLIPY; nothing else typed does. KLIPY approved the iOS
+  key for production on 2026-12-02. See docs/klipy.md.
+
 ### 2026-11-28: Engine 0.11.0 and stricter auto-insert
 
 - Engine 0.11.0, from an audit of 0.10.0. A damaged model file is refused at

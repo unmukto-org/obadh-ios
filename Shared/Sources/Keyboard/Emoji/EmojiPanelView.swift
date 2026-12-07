@@ -9,6 +9,8 @@ protocol EmojiPanelViewDelegate: AnyObject {
     func emojiPanelViewDidBeginBackspace(_ view: EmojiPanelView)
     func emojiPanelViewDidEndBackspace(_ view: EmojiPanelView)
     func emojiPanelViewDidToggleSearchLanguage(_ view: EmojiPanelView)
+    /// The GIF button beside the search field was tapped.
+    func emojiPanelViewDidRequestMedia(_ view: EmojiPanelView)
 }
 
 final class EmojiPanelView: UIView {
@@ -55,6 +57,8 @@ final class EmojiPanelView: UIView {
         static let maximumEmojiCellSize: CGFloat = 46
         static let targetEmojiCellSize: CGFloat = 39
         static let emojiGlyphScale: CGFloat = 0.80
+        static let mediaEntryWidth: CGFloat = 58
+        static let mediaEntrySpacing: CGFloat = 8
     }
 
     private let searchHitControl = UIControl()
@@ -68,6 +72,11 @@ final class EmojiPanelView: UIView {
     private let searchLanguageButton = UIButton(type: .system)
     private lazy var banglaSearchStore = BanglaEmojiSearchStore(bundle: Bundle(for: EmojiPanelView.self))
     private var searchLanguage: EmojiSearchLanguage = .english
+    /// Opens the GIF and sticker picker. Hidden unless the keyboard says the
+    /// feature exists in this build and is allowed in this field.
+    private let mediaEntryButton = UIButton(type: .system)
+    private var showsMediaEntry = false
+    private var searchChromeTrailingConstraint: NSLayoutConstraint?
     private let collectionView: UICollectionView
     private let categoryStack = UIStackView()
     private var categoryButtons: [EmojiCategory: EmojiCategoryButton] = [:]
@@ -161,6 +170,25 @@ final class EmojiPanelView: UIView {
             return dataStore.items(for: banglaSearchStore.search(searchQuery, limit: 240))
         }
         return dataStore.search(searchQuery, limit: 240)
+    }
+
+    /// Shown beside the search field while browsing, never during a search.
+    func setMediaEntryVisible(_ visible: Bool) {
+        guard showsMediaEntry != visible else { return }
+        showsMediaEntry = visible
+        updateMediaEntry()
+    }
+
+    private func updateMediaEntry() {
+        let shown = showsMediaEntry && !isSearchActive
+        mediaEntryButton.isHidden = !shown
+        searchChromeTrailingConstraint?.constant = shown
+            ? -(Metrics.searchHorizontalInset + Metrics.mediaEntryWidth + Metrics.mediaEntrySpacing)
+            : -Metrics.searchHorizontalInset
+    }
+
+    @objc private func handleMediaEntryTap() {
+        delegate?.emojiPanelViewDidRequestMedia(self)
     }
 
     @objc private func handleSearchLanguageToggle() {
@@ -287,6 +315,16 @@ final class EmojiPanelView: UIView {
         searchLanguageButton.addTarget(self, action: #selector(handleSearchLanguageToggle), for: .touchUpInside)
         searchChrome.addSubview(searchLanguageButton)
 
+        mediaEntryButton.translatesAutoresizingMaskIntoConstraints = false
+        mediaEntryButton.setTitle("GIF", for: .normal)
+        mediaEntryButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        mediaEntryButton.layer.cornerCurve = .continuous
+        mediaEntryButton.layer.cornerRadius = Metrics.searchCornerRadius
+        mediaEntryButton.accessibilityLabel = "GIFs and stickers"
+        mediaEntryButton.isHidden = true
+        mediaEntryButton.addTarget(self, action: #selector(handleMediaEntryTap), for: .touchUpInside)
+        addSubview(mediaEntryButton)
+
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.backgroundColor = .clear
         collectionView.alwaysBounceHorizontal = true
@@ -328,6 +366,11 @@ final class EmojiPanelView: UIView {
             constant: -Metrics.collectionBottomSpacing
         )
         let categoryStackHeightConstraint = categoryStack.heightAnchor.constraint(equalToConstant: Metrics.categoryHeight)
+        let searchChromeTrailingConstraint = searchChrome.trailingAnchor.constraint(
+            equalTo: trailingAnchor,
+            constant: -Metrics.searchHorizontalInset
+        )
+        self.searchChromeTrailingConstraint = searchChromeTrailingConstraint
         self.searchChromeTopConstraint = searchChromeTopConstraint
         self.searchChromeHeightConstraint = searchChromeHeightConstraint
         self.collectionTopConstraint = collectionTopConstraint
@@ -341,8 +384,13 @@ final class EmojiPanelView: UIView {
             searchHitControl.heightAnchor.constraint(equalToConstant: Metrics.searchHitHeight),
 
             searchChrome.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.searchHorizontalInset),
-            searchChrome.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.searchHorizontalInset),
+            searchChromeTrailingConstraint,
             searchChromeTopConstraint,
+
+            mediaEntryButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.searchHorizontalInset),
+            mediaEntryButton.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
+            mediaEntryButton.widthAnchor.constraint(equalToConstant: Metrics.mediaEntryWidth),
+            mediaEntryButton.heightAnchor.constraint(equalTo: searchChrome.heightAnchor),
             searchChromeHeightConstraint,
 
             searchIcon.leadingAnchor.constraint(equalTo: searchChrome.leadingAnchor, constant: Metrics.searchIconLeading),
@@ -440,6 +488,9 @@ final class EmojiPanelView: UIView {
 
     private func applyTheme() {
         searchChrome.backgroundColor = KeyboardTheme.emojiSearchBackgroundColor(for: traitCollection)
+        mediaEntryButton.backgroundColor = KeyboardTheme.emojiSearchBackgroundColor(for: traitCollection)
+        mediaEntryButton.setTitleColor(
+            KeyboardTheme.emojiCategoryTintColor(selected: true, traitCollection: traitCollection), for: .normal)
         searchIcon.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
         searchCaret.backgroundColor = KeyboardTheme.textColor(for: traitCollection)
         searchClearButton.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
@@ -529,6 +580,7 @@ final class EmojiPanelView: UIView {
         reloadCategoryButtons()
         updateSearchLabelAppearance()
         updateSearchControls()
+        updateMediaEntry()
         collectionView.reloadData()
         if isSearchActive {
             collectionView.setContentOffset(.zero, animated: false)

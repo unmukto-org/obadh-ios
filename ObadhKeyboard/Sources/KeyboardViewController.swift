@@ -202,6 +202,21 @@ class KeyboardViewController: UIInputViewController {
     private var isEmojiSearchActive = false
     private var emojiSearchQuery = ""
     private var emojiSearchLanguage: EmojiSearchLanguage = .english
+    /// The GIF and sticker picker. Created the first time it is opened, so a
+    /// build without a KLIPY key, or a user who never opens it, pays nothing.
+    private var mediaPanelView: MediaPanelView?
+    private var showsMediaPanel = false
+    private var isMediaSearchActive = false
+    private var mediaSearchQuery = ""
+    private var mediaSearchLanguage: EmojiSearchLanguage = .english
+    private var mediaPanelBottomToSafeAreaConstraint: NSLayoutConstraint?
+    private var mediaPanelBottomToKeyboardConstraint: NSLayoutConstraint?
+    private var mediaTransport: URLSessionMediaTransport?
+    /// Replaces the real network, pasteboard and preferences. Tests and DEBUG fixtures only.
+    var mediaEnvironmentOverride: MediaEnvironment?
+    /// A search field above the keys is taking the typing, for emoji or for media.
+    private var isPanelSearchActive: Bool { isEmojiSearchActive || isMediaSearchActive }
+    private var showsAuxiliaryPanel: Bool { showsEmojiPanel || showsMediaPanel }
     private let keyboardPreferences = KeyboardPreferences()
     private var spaceLanguageIntroDismissal: DispatchWorkItem?
     private var keyboardStackLeadingConstraint: NSLayoutConstraint?
@@ -332,6 +347,7 @@ class KeyboardViewController: UIInputViewController {
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         memoryProbe.record("memoryWarning")
+        mediaPanelView?.handleMemoryPressure()
         suspendContentIfInactive()
     }
 
@@ -347,6 +363,7 @@ class KeyboardViewController: UIInputViewController {
         spaceLanguageIntroDismissal = nil
         voice.hostDidDisappear()
         feedbackController.suspend()
+        discardMediaPanel()
         isContentSuspended = true
         themePhotoTask?.cancel(); themePhotoTask = nil
         themeGeneration = UUID(); themePhoto = nil; themePhotoRevision = nil
@@ -768,6 +785,13 @@ class KeyboardViewController: UIInputViewController {
         keyboardTouchSurface.cancelTracking()
         hideKeyPreview(animated: false)
         backspaceRepeater.end() // The emoji panel can own a repeat without an active key.
+        // No request, animation or cached thumbnail outlives the presentation.
+        if showsMediaPanel {
+            closeMediaPanel()
+            keyboardMode = fieldPolicy.initialMode
+        }
+        mediaTransport?.invalidate()
+        mediaTransport = nil
         spaceLanguageIntroDismissal?.cancel()
         spaceLanguageIntroDismissal = nil
         viewWillAppearWasCalled = false
@@ -1123,6 +1147,7 @@ class KeyboardViewController: UIInputViewController {
             showsEmojiPanel = false
             isEmojiSearchActive = false
             emojiSearchQuery = ""
+            closeMediaPanel()
             shifted = false
             capsLocked = false
             manualShiftOverride = nil
@@ -1141,18 +1166,18 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private var layoutField: KeyboardFieldPolicy {
-        isEmojiSearchActive ? KeyboardFieldPolicy(traits: .init(kind: .ascii)) : fieldPolicy
+        isPanelSearchActive ? KeyboardFieldPolicy(traits: .init(kind: .ascii)) : fieldPolicy
     }
 
     private var returnPresentation: KeyboardReturnPresentation {
-        if isEmojiSearchActive { return .init(action: .search) }
+        if isPanelSearchActive { return .init(action: .search) }
         return .init(action: fieldPolicy.traits.returnAction,
                      isEnabled: !fieldPolicy.traits.automaticallyEnablesReturn
                         || composer.hasActiveInput || textDocumentProxy.hasText)
     }
 
     private func updateAutomaticCapitalization() {
-        guard !isEmojiSearchActive else { return }
+        guard !isPanelSearchActive else { return }
         guard !shiftHeldForTyping else {
             shifted = true
             return
@@ -1175,7 +1200,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func keyIsEnabled(_ key: KeyboardKey) -> Bool {
         if key == .spacer { return false }
-        if isEmojiSearchActive { return true }
+        if isPanelSearchActive { return true }
         if key == .returnKey { return returnPresentation.isEnabled }
         if key == .emoji { return fieldPolicy.allowsEmoji }
         if fieldPolicy.layout.isNumeric {
@@ -1513,7 +1538,7 @@ class KeyboardViewController: UIInputViewController {
                     shifted: shifted,
                     traitCollection: traitCollection,
                     metrics: metrics,
-                    showsSpaceIntro: showsSpaceLanguageIntro && !isEmojiSearchActive && fieldPolicy.usesBanglaComposition,
+                    showsSpaceIntro: showsSpaceLanguageIntro && !isPanelSearchActive && fieldPolicy.usesBanglaComposition,
                     spaceCaption: spaceCaption,
                     capsLocked: capsLocked,
                     returnPresentation: returnStyle
@@ -1577,15 +1602,28 @@ class KeyboardViewController: UIInputViewController {
         if keyboardBackgroundView.overrideUserInterfaceStyle != materialStyle {
             keyboardBackgroundView.overrideUserInterfaceStyle = materialStyle
         }
-        suggestionBar.isHidden = showsEmojiPanel
-        themeBackdrop.isHidden = showsEmojiPanel || themePalette == nil
-        keyboardStack.isHidden = showsEmojiPanel && !isEmojiSearchActive
+        suggestionBar.isHidden = showsAuxiliaryPanel
+        themeBackdrop.isHidden = showsAuxiliaryPanel || themePalette == nil
+        keyboardStack.isHidden = showsAuxiliaryPanel && !isPanelSearchActive
         keyboardGlassContainer?.isHidden = keyboardStack.isHidden
         keyboardTouchSurface.isHidden = keyboardStack.isHidden
         emojiPanelView.isHidden = !showsEmojiPanel
         emojiPanelView.setSearchActive(isEmojiSearchActive)
         emojiPanelBottomToSafeAreaConstraint?.isActive = !isEmojiSearchActive
         emojiPanelBottomToKeyboardConstraint?.isActive = isEmojiSearchActive
+        emojiPanelView.setMediaEntryVisible(mediaEntryAvailable)
+        if let mediaPanelView {
+            mediaPanelView.isHidden = !showsMediaPanel
+            mediaPanelView.setSearchActive(isMediaSearchActive, keepingQuery: !mediaSearchQuery.isEmpty)
+            // Deactivate before activating: both at once cannot be satisfied.
+            if isMediaSearchActive {
+                mediaPanelBottomToSafeAreaConstraint?.isActive = false
+                mediaPanelBottomToKeyboardConstraint?.isActive = true
+            } else {
+                mediaPanelBottomToKeyboardConstraint?.isActive = false
+                mediaPanelBottomToSafeAreaConstraint?.isActive = true
+            }
+        }
         keyboardStackTopConstraint?.constant = keyboardTopConstant(for: metrics)
         updateKeyAppearanceIfNeeded(metrics: metrics)
         refreshSuggestions()
@@ -1612,7 +1650,7 @@ class KeyboardViewController: UIInputViewController {
             shifted: shifted,
             capsLocked: capsLocked,
             mode: keyboardMode,
-            showsSpaceIntro: showsSpaceLanguageIntro && !isEmojiSearchActive && fieldPolicy.usesBanglaComposition,
+            showsSpaceIntro: showsSpaceLanguageIntro && !isPanelSearchActive && fieldPolicy.usesBanglaComposition,
             spaceCaption: spaceCaption,
             style: traitCollection.userInterfaceStyle,
             minimumKeyHeight: metrics.minimumKeyHeight,
@@ -1669,7 +1707,7 @@ class KeyboardViewController: UIInputViewController {
         activeCursorWord = nil
 
         guard (fieldPolicy.allowsSuggestions || (fieldPolicy.allowsEmoticonReplacement && composer.isEmoticonInput)),
-              !isEmojiSearchActive else {
+              !isPanelSearchActive else {
             pendingSuggestionWork?.cancel()
             pendingSuggestionWork = nil
             suggestionBar.update(suggestions: [])
@@ -1861,7 +1899,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func handleKeyTouchDown(_ key: KeyboardKey) {
         guard keyIsEnabled(key) else { return }
-        if isEmojiSearchActive, key == .backspace {
+        if isPanelSearchActive, key == .backspace {
             beginEmojiSearchBackspacePress()
             return
         }
@@ -1871,7 +1909,7 @@ class KeyboardViewController: UIInputViewController {
         } else {
             feedbackController.keyTouched(key)
         }
-        if key == .shift, !isEmojiSearchActive, !shifted, !capsLocked {
+        if key == .shift, !isPanelSearchActive, !shifted, !capsLocked {
             shifted = true
             manualShiftOverride = true
             shiftEngagedAtTouchDown = true
@@ -1911,7 +1949,7 @@ class KeyboardViewController: UIInputViewController {
         default: break
         }
         voice.finishBeforeTyping()
-        if isEmojiSearchActive {
+        if isPanelSearchActive {
             if key == .backspace {
                 endBackspacePress()
                 return
@@ -2110,6 +2148,7 @@ class KeyboardViewController: UIInputViewController {
         if composer.hasActiveInput {
             _ = commitActiveInputIfNeeded()
         }
+        closeMediaPanel()
         showsEmojiPanel = true
         isEmojiSearchActive = false
         emojiSearchQuery = ""
@@ -2160,30 +2199,174 @@ class KeyboardViewController: UIInputViewController {
         applyLayoutMetricsIfNeeded(force: true)
     }
 
+    // MARK: - GIFs and stickers
+
+    /// The entry point appears only when a KLIPY key was built in (or DEBUG
+    /// fixtures are on), and never in a secure field.
+    private var mediaEntryAvailable: Bool {
+        guard !fieldPolicy.traits.isSecure, fieldPolicy.allowsEmoji else { return false }
+        return makeMediaEnvironment().isConfigured
+    }
+
+    private func makeMediaEnvironment() -> MediaEnvironment {
+        if let mediaEnvironmentOverride { return mediaEnvironmentOverride }
+        let appKey = MediaPreferences.appKey(in: Bundle(for: KeyboardViewController.self))
+        let preferences = MediaPreferences()
+        let version = Bundle(for: KeyboardViewController.self)
+            .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        return MediaEnvironment(
+            isConfigured: !appKey.isEmpty,
+            hasFullAccess: { [weak self] in self?.hasFullAccess ?? false },
+            isEnabled: { preferences.onlineMediaEnabled },
+            enable: { preferences.onlineMediaEnabled = true },
+            makeClient: { [weak self] in
+                guard let self, !appKey.isEmpty else { return nil }
+                let transport = self.mediaTransport ?? URLSessionMediaTransport()
+                self.mediaTransport = transport
+                return KlipyClient(appKey: appKey, customerID: preferences.customerID,
+                                   version: version, transport: transport)
+            },
+            pasteboard: SystemMediaPasteboard(),
+            recents: MediaRecentStore())
+    }
+
+    private func ensureMediaPanel() -> MediaPanelView {
+        if let mediaPanelView { return mediaPanelView }
+        let panel = MediaPanelView()
+        panel.delegate = self
+        view.addSubview(panel)
+        let bottomToSafeArea = panel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
+        let bottomToKeyboard = panel.bottomAnchor.constraint(equalTo: keyboardStack.topAnchor, constant: -6)
+        mediaPanelBottomToSafeAreaConstraint = bottomToSafeArea
+        mediaPanelBottomToKeyboardConstraint = bottomToKeyboard
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: view.topAnchor),
+            bottomToSafeArea
+        ])
+        mediaPanelView = panel
+        return panel
+    }
+
+    private func showMediaPanel() {
+        let environment = makeMediaEnvironment()
+        guard environment.isConfigured else { return }
+        keyboardTouchSurface.cancelTracking()
+        if composer.hasActiveInput {
+            _ = commitActiveInputIfNeeded()
+        }
+        showsEmojiPanel = false
+        isEmojiSearchActive = false
+        emojiSearchQuery = ""
+        emojiPanelView.setSearchQuery("")
+        emojiPanelView.setSearchActive(false)
+        showsMediaPanel = true
+        isMediaSearchActive = false
+        mediaSearchQuery = ""
+        ensureMediaPanel().open(environment: environment)
+        memoryProbe.record("media panel opened")
+    }
+
+    /// Hides the picker and releases everything it loaded.
+    private func closeMediaPanel() {
+        guard showsMediaPanel || isMediaSearchActive else { return }
+        showsMediaPanel = false
+        isMediaSearchActive = false
+        mediaSearchQuery = ""
+        mediaPanelView?.close()
+        memoryProbe.record("media panel closed")
+    }
+
+    private func hideMediaPanel() {
+        closeMediaPanel()
+        keyboardMode = fieldPolicy.initialMode
+        shifted = false
+        reloadKeyboardRows()
+        updateKeyboardHeightConstraintIfReady()
+        applyLayoutMetricsIfNeeded(force: true)
+    }
+
+    /// Content shedding: the view itself goes too.
+    private func discardMediaPanel() {
+        closeMediaPanel()
+        mediaPanelView?.removeFromSuperview()
+        mediaPanelView = nil
+        mediaPanelBottomToSafeAreaConstraint = nil
+        mediaPanelBottomToKeyboardConstraint = nil
+        mediaTransport?.invalidate()
+        mediaTransport = nil
+    }
+
+    private func enterMediaSearch() {
+        guard showsMediaPanel, mediaPanelView?.canSearch == true else { return }
+        isMediaSearchActive = true
+        // A collapsed search is picked up where it was left.
+        if mediaSearchQuery.isEmpty { mediaSearchLanguage = keyboardPreferences.defaultEmojiSearchLanguage }
+        shifted = false
+        keyboardMode = .letters
+        mediaPanelView?.setSearchActive(true)
+        syncMediaSearchQuery()
+        reloadKeyboardRows()
+        updateKeyboardHeightConstraintIfReady()
+        applyLayoutMetricsIfNeeded(force: true)
+    }
+
+    private func collapseMediaSearch() {
+        isMediaSearchActive = false
+        mediaPanelView?.setSearchActive(false, keepingQuery: true)
+        keyboardMode = .letters
+        shifted = false
+        reloadKeyboardRows()
+        updateKeyboardHeightConstraintIfReady()
+        applyLayoutMetricsIfNeeded(force: true)
+    }
+
+    private func exitMediaSearch() {
+        isMediaSearchActive = false
+        mediaSearchQuery = ""
+        mediaPanelView?.setSearchActive(false)
+        keyboardMode = .letters
+        shifted = false
+        reloadKeyboardRows()
+        updateKeyboardHeightConstraintIfReady()
+        applyLayoutMetricsIfNeeded(force: true)
+    }
+
+    /// The search words are the only typed text that is ever sent anywhere.
+    /// In Bangla mode the roman typing is transliterated first.
+    private func syncMediaSearchQuery() {
+        let query = mediaSearchLanguage == .bangla ? engine.transliterate(mediaSearchQuery) : mediaSearchQuery
+        mediaPanelView?.setSearchQuery(query, language: mediaSearchLanguage)
+    }
+
     private func handleEmojiSearchKeyPress(_ key: KeyboardKey) {
         switch key {
         case let .character(value):
-            emojiSearchQuery.append(shifted ? value.uppercased() : value)
+            panelSearchQuery.append(shifted ? value.uppercased() : value)
             shifted = false
-            syncEmojiSearchQuery()
+            syncPanelSearchQuery()
         case let .symbol(symbol):
-            emojiSearchQuery.append(symbol.output)
-            syncEmojiSearchQuery()
+            panelSearchQuery.append(symbol.output)
+            syncPanelSearchQuery()
         case .space:
-            if emojiSearchQuery.last?.isWhitespace != true {
-                emojiSearchQuery.append(" ")
-                syncEmojiSearchQuery()
+            if panelSearchQuery.last?.isWhitespace != true {
+                panelSearchQuery.append(" ")
+                syncPanelSearchQuery()
             }
+        case .returnKey where isMediaSearchActive && !mediaSearchQuery.isEmpty:
+            // Search: put the keys away and show the results in the full grid.
+            collapseMediaSearch()
         case .returnKey, .emoji, .globe, .hideKeyboard:
-            exitEmojiSearch()
+            exitPanelSearch()
         case .tab, .capsLock, .spacer:
             break
         case .backspace:
-            if emojiSearchQuery.isEmpty {
-                exitEmojiSearch()
+            if panelSearchQuery.isEmpty {
+                exitPanelSearch()
             } else {
-                emojiSearchQuery.removeLast()
-                syncEmojiSearchQuery()
+                panelSearchQuery.removeLast()
+                syncPanelSearchQuery()
             }
         case .shift:
             shifted.toggle()
@@ -2199,6 +2382,20 @@ class KeyboardViewController: UIInputViewController {
             shifted = false
             reloadKeyboardRows()
         }
+    }
+
+    /// The text of whichever search field is taking the typing.
+    private var panelSearchQuery: String {
+        get { isMediaSearchActive ? mediaSearchQuery : emojiSearchQuery }
+        set { if isMediaSearchActive { mediaSearchQuery = newValue } else { emojiSearchQuery = newValue } }
+    }
+
+    private func syncPanelSearchQuery() {
+        isMediaSearchActive ? syncMediaSearchQuery() : syncEmojiSearchQuery()
+    }
+
+    private func exitPanelSearch() {
+        isMediaSearchActive ? exitMediaSearch() : exitEmojiSearch()
     }
 
     private func syncEmojiSearchQuery() {
@@ -2235,14 +2432,14 @@ class KeyboardViewController: UIInputViewController {
 
     @discardableResult
     private func performEmojiSearchBackspace() -> Bool {
-        guard !emojiSearchQuery.isEmpty else {
-            exitEmojiSearch()
+        guard !panelSearchQuery.isEmpty else {
+            exitPanelSearch()
             refreshKeyboard()
             return false
         }
 
-        emojiSearchQuery.removeLast()
-        syncEmojiSearchQuery()
+        panelSearchQuery.removeLast()
+        syncPanelSearchQuery()
         refreshKeyboard()
         return true
     }
@@ -2703,6 +2900,17 @@ class KeyboardViewController: UIInputViewController {
         }
         #endif
         let screenSize = view.window?.screen.bounds.size ?? UIScreen.main.bounds.size
+        if showsMediaPanel {
+            // Same sizes as the emoji panel, so moving between the two never
+            // changes the keyboard's height. Search needs a taller row of results.
+            if isMediaSearchActive {
+                return KeyboardTheme.preferredKeyboardHeight(
+                    for: screenSize,
+                    traitCollection: traitCollection
+                ) + MediaPanelView.searchChromeHeight - currentMetrics.suggestionHeight
+            }
+            return KeyboardTheme.preferredEmojiKeyboardHeight(for: screenSize, traitCollection: traitCollection)
+        }
         if showsEmojiPanel {
             // Search mode draws the alphabetic keyboard inside the panel, so the
             // results only exist in whatever height is left over. Ask for the
@@ -2786,7 +2994,7 @@ class KeyboardViewController: UIInputViewController {
                 shifted: shifted,
                 traitCollection: traitCollection,
                 metrics: metrics,
-                showsSpaceIntro: showsSpaceLanguageIntro && !isEmojiSearchActive && fieldPolicy.usesBanglaComposition,
+                showsSpaceIntro: showsSpaceLanguageIntro && !isPanelSearchActive && fieldPolicy.usesBanglaComposition,
                 spaceCaption: spaceCaption,
                 capsLocked: capsLocked,
                 returnPresentation: returnPresentation
@@ -2799,6 +3007,7 @@ class KeyboardViewController: UIInputViewController {
     /// search is open (its বাং toggle), otherwise the field's.
     private var spaceCaption: String {
         if isEmojiSearchActive { return emojiSearchLanguage == .bangla ? "বাংলা" : "English" }
+        if isMediaSearchActive { return mediaSearchLanguage == .bangla ? "বাংলা" : "English" }
         return fieldPolicy.usesBanglaComposition ? "বাংলা" : "English"
     }
 
@@ -2809,7 +3018,7 @@ class KeyboardViewController: UIInputViewController {
                 shifted: shifted,
                 traitCollection: traitCollection,
                 metrics: currentMetrics,
-                showsSpaceIntro: showsSpaceLanguageIntro && !isEmojiSearchActive && fieldPolicy.usesBanglaComposition,
+                showsSpaceIntro: showsSpaceLanguageIntro && !isPanelSearchActive && fieldPolicy.usesBanglaComposition,
                 spaceCaption: spaceCaption,
                 capsLocked: capsLocked,
                 returnPresentation: returnPresentation
@@ -2818,7 +3027,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func keyboardTopConstant(for metrics: KeyboardMetrics) -> CGFloat {
-        guard isEmojiSearchActive else {
+        guard isPanelSearchActive else {
             return metrics.keyboardInsets.top
         }
 
@@ -2828,7 +3037,7 @@ class KeyboardViewController: UIInputViewController {
         // strip search doesn't draw — so the keys were free to sit directly under
         // the field and the results grid got zero height.
         let targetTop = max(
-            EmojiPanelView.searchChromeHeight,
+            isMediaSearchActive ? MediaPanelView.searchChromeHeight : EmojiPanelView.searchChromeHeight,
             view.bounds.height - keyRowsHeight - metrics.keyboardInsets.bottom
         )
         return targetTop - metrics.suggestionHeight
@@ -3173,7 +3382,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
             refreshKeyboard()
             return false
         }
-        guard !isEmojiSearchActive, !showsEmojiPanel,
+        guard !isPanelSearchActive, !showsAuxiliaryPanel,
               keyIsEnabled(.space) else { return false }
         let proxy = textDocumentProxy
         guard proxy.documentContextBeforeInput != nil
@@ -3185,7 +3394,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
 
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, shouldBeginLongPressOn key: KeyboardKey) -> Bool {
         guard case let .character(value) = key, fieldPolicy.usesBanglaComposition, keyboardMode == .letters,
-              !isEmojiSearchActive, let catalog = longPressCatalog,
+              !isPanelSearchActive, let catalog = longPressCatalog,
               let button = keyButtons.first(where: { $0.key == key }) else { return false }
         let choices = catalog.choices(forKey: value, buffer: composer.romanBuffer, transliterate: engine.transliterate)
         guard !choices.isEmpty else { return false }
@@ -3356,7 +3565,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
     // MARK: Held Shift
 
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didBeginHolding modifier: KeyboardKey) {
-        guard modifier == .shift, !isEmojiSearchActive else { return }
+        guard modifier == .shift, !isPanelSearchActive else { return }
         // The key landing now takes over the single active-key slot.
         if activeTouchKey == .shift { activeTouchKey = nil }
         shiftHeldForTyping = true
@@ -3556,11 +3765,64 @@ extension KeyboardViewController: EmojiPanelViewDelegate {
         endBackspacePress()
     }
 
+    func emojiPanelViewDidRequestMedia(_ view: EmojiPanelView) {
+        feedbackController.suggestionAccepted()
+        showMediaPanel()
+        updateKeyboardHeightConstraintIfReady()
+        applyLayoutMetricsIfNeeded(force: true)
+        refreshKeyboard()
+    }
+
     func emojiPanelViewDidToggleSearchLanguage(_ view: EmojiPanelView) {
         emojiSearchLanguage = emojiSearchLanguage.toggled
         feedbackController.suggestionAccepted()
         syncEmojiSearchQuery()
         refreshSpaceCaption()
+    }
+}
+
+extension KeyboardViewController: MediaPanelViewDelegate {
+    func mediaPanelViewDidRequestSearch(_ view: MediaPanelView) {
+        feedbackController.suggestionAccepted()
+        enterMediaSearch()
+        refreshKeyboard()
+    }
+
+    func mediaPanelViewDidRequestClearSearch(_ view: MediaPanelView) {
+        feedbackController.suggestionAccepted()
+        mediaSearchQuery = ""
+        syncMediaSearchQuery()
+        refreshKeyboard()
+    }
+
+
+    func mediaPanelViewDidDiscardSearch(_ view: MediaPanelView) {
+        mediaSearchQuery = ""
+    }
+
+    func mediaPanelViewDidRequestKeyboard(_ view: MediaPanelView) {
+        feedbackController.suggestionAccepted()
+        hideMediaPanel()
+        refreshKeyboard()
+    }
+
+    func mediaPanelViewDidToggleSearchLanguage(_ view: MediaPanelView) {
+        mediaSearchLanguage = mediaSearchLanguage.toggled
+        feedbackController.suggestionAccepted()
+        syncMediaSearchQuery()
+        refreshSpaceCaption()
+    }
+
+    func mediaPanelViewDidBeginBackspace(_ view: MediaPanelView) {
+        beginBackspacePress()
+    }
+
+    func mediaPanelViewDidEndBackspace(_ view: MediaPanelView) {
+        endBackspacePress()
+    }
+
+    func mediaPanelView(_ view: MediaPanelView, feedbackForSuccess success: Bool) {
+        feedbackController.suggestionAccepted()
     }
 }
 
@@ -3807,6 +4069,8 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
             default: showEmojiPanel()
             }
             refreshKeyboard()
+        case "media":
+            handleMediaDebugCommand(argument ?? "open")
         case "emojisearch":
             // Emoji search is entered by tapping the search field, which cannot be
             // scripted, so it was the one surface the capture matrix could not
@@ -3820,9 +4084,102 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
             }
             refreshKeyboard()
         case "dump":
-            lifecycleLog.notice("OBADH-DEBUG state build=\(AppBuildInfo.summary, privacy: .public) mode=\(String(describing: self.keyboardMode), privacy: .public) shifted=\(self.shifted) glass=\(KeyboardGlassStyle.current.rawValue, privacy: .public) appearance=\(self.traitCollection.userInterfaceStyle == .dark ? "dark" : "light", privacy: .public) size=\(NSCoder.string(for: self.view.bounds.size), privacy: .public) emojiPanel=\(self.showsEmojiPanel ? "shown" : "hidden") \(self.emojiPanelView.debugStateSummary, privacy: .public)")
+            lifecycleLog.notice("OBADH-DEBUG state build=\(AppBuildInfo.summary, privacy: .public) mode=\(String(describing: self.keyboardMode), privacy: .public) shifted=\(self.shifted) glass=\(KeyboardGlassStyle.current.rawValue, privacy: .public) appearance=\(self.traitCollection.userInterfaceStyle == .dark ? "dark" : "light", privacy: .public) size=\(NSCoder.string(for: self.view.bounds.size), privacy: .public) emojiPanel=\(self.showsEmojiPanel ? "shown" : "hidden") \(self.emojiPanelView.debugStateSummary, privacy: .public) mediaPanel=\(self.showsMediaPanel ? "shown" : "hidden") \(self.mediaPanelView?.debugStateSummary ?? "-", privacy: .public)")
         default:
             lifecycleLog.notice("OBADH-DEBUG unknown command=\(command, privacy: .public)")
+        }
+    }
+
+    /// `media:<argument>` drives the GIF and sticker picker without touches:
+    /// `fixtures` (or `fixtures=consent`, `fixtures=noaccess`) switches to the
+    /// built-in stand-in for KLIPY and opens the panel; `open`, `close`, `gifs`,
+    /// `stickers`, `recents`, `consent`, `search=<text>`, `enter`, `collapse`,
+    /// `scroll=<0-100>`, `copy=<index>`, `mem`, and `sweep=<passes>`, which
+    /// scrolls the whole grid back and forth and logs the peak footprint.
+    private func handleMediaDebugCommand(_ argument: String) {
+        let parts = argument.split(separator: "=", maxSplits: 1).map(String.init)
+        let value = parts.count > 1 ? parts[1] : ""
+        switch parts[0] {
+        case "fixtures":
+            let transport = MediaFixtureTransport()
+            let suite = "org.unmukto.obadh.media.fixture"
+            let defaults = UserDefaults(suiteName: suite) ?? .standard
+            defaults.removePersistentDomain(forName: suite)
+            let preferences = MediaPreferences(defaults: defaults)
+            preferences.onlineMediaEnabled = value != "consent"
+            let access = value != "noaccess"
+            mediaEnvironmentOverride = MediaEnvironment(
+                isConfigured: true, hasFullAccess: { access },
+                isEnabled: { preferences.onlineMediaEnabled }, enable: { preferences.onlineMediaEnabled = true },
+                makeClient: { KlipyClient(appKey: "FIXTURE", customerID: preferences.customerID, version: "debug", transport: transport) },
+                pasteboard: SystemMediaPasteboard(), recents: MediaRecentStore(defaults: defaults))
+            closeMediaPanel()
+            showMediaPanel()
+        case "open": showMediaPanel()
+        case "close": hideMediaPanel()
+        case "gifs", "stickers", "recents": mediaPanelView?.debugSelectTab(parts[0])
+        case "consent": mediaPanelView?.debugAcceptConsent()
+        case "search":
+            if !isMediaSearchActive { enterMediaSearch() }
+            mediaSearchQuery = ""
+            for character in value { handleEmojiSearchKeyPress(.character(String(character))) }
+        case "enter": handleEmojiSearchKeyPress(.returnKey)
+        case "collapse": collapseMediaSearch()
+        case "scroll": mediaPanelView?.debugScroll(toFraction: CGFloat(Double(value) ?? 0) / 100, animated: true)
+        case "copy": mediaPanelView?.debugCopy(index: Int(value) ?? 0)
+        case "mem": break
+        case "item":
+            lifecycleLog.notice("OBADH-MEDIA item \(value, privacy: .public): \(self.mediaPanelView?.debugDescribeItem(Int(value) ?? 0) ?? "-", privacy: .public)")
+            return
+        case "lang":
+            mediaSearchLanguage = mediaSearchLanguage.toggled
+            syncMediaSearchQuery()
+            refreshSpaceCaption()
+        case "sweep":
+            runMediaMemorySweep(passes: max(1, Int(value) ?? 3))
+            return
+        default:
+            lifecycleLog.notice("OBADH-MEDIA unknown argument=\(argument, privacy: .public)")
+        }
+        updateKeyboardHeightConstraintIfReady()
+        applyLayoutMetricsIfNeeded(force: true)
+        refreshKeyboard()
+        logMediaState("after \(parts[0])")
+    }
+
+    private func logMediaState(_ moment: String) {
+        let megabyte = 1_048_576.0
+        let footprint = Double(MemoryProbe.physicalFootprint()) / megabyte
+        let headroom = Double(os_proc_available_memory()) / megabyte
+        lifecycleLog.notice("OBADH-MEDIA \(moment, privacy: .public): footprint=\(footprint, format: .fixed(precision: 1), privacy: .public)MB headroom=\(headroom, format: .fixed(precision: 1), privacy: .public)MB shown=\(self.showsMediaPanel) fullAccess=\(self.hasFullAccess) height=\(Int(self.view.bounds.height)) \(self.mediaPanelView?.debugStateSummary ?? "-", privacy: .public)")
+    }
+
+    /// A long scroll session: end to end and back, `passes` times, pausing at
+    /// each step long enough for tiles to load, decode and animate.
+    private func runMediaMemorySweep(passes: Int) {
+        Task { @MainActor [weak self] in
+            var peak = 0.0, samples = 0
+            let start = Double(MemoryProbe.physicalFootprint()) / 1_048_576
+            for pass in 0..<passes {
+                let steps = 40
+                var passPeak = 0.0
+                for step in 0...steps {
+                    guard let self, self.showsMediaPanel else { return }
+                    let fraction = CGFloat(step) / CGFloat(steps)
+                    self.mediaPanelView?.debugScroll(toFraction: pass % 2 == 0 ? fraction : 1 - fraction, animated: true)
+                    // Sampled several times per step: decoding peaks are brief.
+                    for _ in 0..<7 {
+                        try? await Task.sleep(for: .milliseconds(50))
+                        passPeak = max(passPeak, Double(MemoryProbe.physicalFootprint()) / 1_048_576)
+                    }
+                    peak = max(peak, passPeak)
+                    samples += 1
+                }
+                self?.logMediaState("sweep pass \(pass + 1)/\(passes) passPeak=\(String(format: "%.1f", passPeak))MB")
+            }
+            guard let self else { return }
+            self.lifecycleLog.notice("OBADH-MEDIA sweep done: passes=\(passes) samples=\(samples) start=\(start, format: .fixed(precision: 1), privacy: .public)MB peak=\(peak, format: .fixed(precision: 1), privacy: .public)MB")
+            self.logMediaState("sweep end")
         }
     }
 }
