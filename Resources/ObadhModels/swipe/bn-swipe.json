@@ -6,7 +6,7 @@
   "bytes": 2459912,
   "sha256": "921d9719f9bc8039b7f5622a02a931802d32eb4d0d34dc3c274f7ba6137826bc",
   "source_sha256": "fa4fe3cade1efcd6cc159c037b9d161e9b58e23af1b463be9a194e9b5958a53e",
-  "engine": "0.11.0",
+  "engine": "0.12.0",
   "abi": "3",
   "source_fst_sha256": "8d38937763ed96ea8ed291fa6097899a324620f58bd89625d1f6609f1b634766",
   "safety_list_sha256": "9938de3694075c4c01053d030cc6f69a7fd3d4ebd6be37d13838522152188929"

@@ -38,7 +38,7 @@ final class SwipeDecoderTests: XCTestCase {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(metadata["sha256"] as? String, digest, "Rebuild the metadata with the vocabulary")
         XCTAssertEqual(metadata["bytes"] as? Int, data.count)
-        XCTAssertEqual(metadata["engine"] as? String, "0.11.0", "Regenerate the swipe vocabulary for a new engine")
+        XCTAssertEqual(metadata["engine"] as? String, "0.12.0", "Regenerate the swipe vocabulary for a new engine")
         // The vocabulary is derived from the autocorrect lexicon; a new lexicon
         // without a new vocabulary would swipe words the engine no longer has.
         let fst = try Data(contentsOf: Self.root.appendingPathComponent("Resources/ObadhModels/autocorrect/bn.fst"))
