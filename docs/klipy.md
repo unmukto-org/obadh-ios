@@ -1,9 +1,9 @@
-# GIFs and stickers (KLIPY): experimental
+# GIFs and stickers (KLIPY)
 
-Status: experimental, on the `experiment/klipy` branch. It has run against the
-live KLIPY service with an iOS testing key, on the simulator, in Debug and
-Release (2026-11-29). It has not run on a physical device, which is needed
-before it ships; see [What is not yet known](#what-is-not-yet-known).
+Status: ships in 1.1. KLIPY approved the iOS key (Obadh-iOS) for production on
+2026-12-02. It has run against the live KLIPY service on the simulator, in Debug
+and Release, and on the owner's iPhone from a test build. Open questions are in
+[What is not yet known](#what-is-not-yet-known).
 
 The feature is an optional online picker for GIFs and stickers from
 [KLIPY](https://klipy.com). Android Obadh already has one; this is the iOS
@@ -185,11 +185,15 @@ Keep KLIPY's reply with the project records.
 ## The app key
 
 KLIPY keys are per platform, and the key belongs to the owner's partner account.
-The Android key must not be reused. Nothing in the repository contains a key.
+The Android key must not be reused: until 2026-12-07 the local iOS key file held
+the Android key by mistake, which is why `configure-klipy.sh` now reads a new
+file name. Nothing in the repository contains a key. To check which key a file
+holds without printing it, compare `shasum -a 256` of its trimmed contents with
+the same digest of the key shown in the Partner Panel.
 
 ```sh
-# After creating an iOS platform and key in the KLIPY Partner Panel:
-install -m 600 /dev/stdin ~/.config/obadh/klipy-ios-test-key   # paste the key, Ctrl-D
+# Copy the Obadh-iOS key from the KLIPY Partner Panel, then:
+install -m 600 /dev/stdin ~/.config/obadh/klipy-ios-key   # paste the key, Ctrl-D
 scripts/configure-klipy.sh        # writes the untracked Config/Klipy.local.xcconfig
 xcodegen generate
 ```

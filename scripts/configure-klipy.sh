@@ -3,7 +3,7 @@
 # next build includes GIFs and stickers. The key stays out of Git and out of
 # this script's output.
 #
-#   scripts/configure-klipy.sh                 # reads ~/.config/obadh/klipy-ios-test-key
+#   scripts/configure-klipy.sh                 # reads ~/.config/obadh/klipy-ios-key
 #   scripts/configure-klipy.sh /path/to/key    # reads another file
 #   scripts/configure-klipy.sh --clear         # removes the key; the feature disappears
 set -euo pipefail
@@ -17,7 +17,7 @@ if [[ "${1:-}" == "--clear" ]]; then
   exit 0
 fi
 
-source_file="${1:-$HOME/.config/obadh/klipy-ios-test-key}"
+source_file="${1:-$HOME/.config/obadh/klipy-ios-key}"
 if [[ ! -r "$source_file" ]]; then
   echo "No key file at $source_file." >&2
   echo "Create an iOS platform key in the KLIPY Partner Panel and save it there (chmod 600)." >&2
