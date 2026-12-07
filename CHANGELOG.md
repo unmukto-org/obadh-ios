@@ -6,6 +6,15 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-12-07: Emoji key glyph
+
+- The emoji key drew a filled black disc with the face cut out of it, which
+  read as a blob beside native's line glyphs. It now draws a line face like
+  native's: a ring a sixth of its radius thick, oval eyes, and an open grin
+  with a gap for the teeth. Proportions were measured from native's private
+  `emoji.face.grinning` at 19pt Regular on iOS 27.2 and redrawn in Obadh's own
+  code; at 3x the ink is within 1% of native's and its centre within 0.01 px.
+
 ### 2026-11-28: Engine 0.11.0 and stricter auto-insert
 
 - Engine 0.11.0, from an audit of 0.10.0. A damaged model file is refused at
