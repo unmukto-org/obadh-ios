@@ -69,6 +69,9 @@ final class StoreScreenshotUITests: XCTestCase {
 
     // MARK: Messages + keyboard
 
+    /// The simulator's own sample thread: the only kind the simulator can send
+    /// in (a new thread to another number cannot send, and Messages does not
+    /// match contact cards to the sample threads).
     private var contact: String { env["SHOT_CONTACT"] ?? "+1 (888) 555-1212" }
 
     private var field: XCUIElement { messages.descendants(matching: .any)["messageBodyField"].firstMatch }
@@ -84,7 +87,9 @@ final class StoreScreenshotUITests: XCTestCase {
         messages.launch()
         let title = messages.buttons["ConversationTitle"].firstMatch
         if title.waitForExistence(timeout: 4), title.label != contact {
-            messages.navigationBars.buttons["BackButton"].firstMatch.tap()
+            // iPhone shows one pane; iPad keeps the list beside the thread.
+            let back = messages.navigationBars.buttons["BackButton"].firstMatch
+            if back.exists { back.tap() }
         }
         if !(title.exists && title.label == contact) {
             let row = messages.staticTexts[contact].firstMatch
@@ -95,6 +100,26 @@ final class StoreScreenshotUITests: XCTestCase {
         field.tap()
         try selectObadh()
         clearField()
+        try sendConversation()
+    }
+
+    /// Simulator Messages keeps a thread only for the life of its process, so a
+    /// scene that wants a conversation behind it sends `SHOT_MESSAGES` (lines
+    /// separated by `|`) itself, typed with Obadh. A trailing space on a line
+    /// lets the last word's correction apply before sending.
+    private func sendConversation() throws {
+        let lines = (env["SHOT_MESSAGES"] ?? "").split(separator: "|").map(String.init)
+        var sent: [String] = []
+        for line in lines {
+            type(line)
+            pause(0.6)
+            sent.append(fieldText)
+            let send = messages.buttons["sendButton"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 5), messages.debugDescription)
+            send.tap()
+            pause(1.5)
+        }
+        if !sent.isEmpty { try note("sent", sent.joined(separator: "\n")) }
     }
 
     private func selectObadh() throws {
@@ -132,7 +157,14 @@ final class StoreScreenshotUITests: XCTestCase {
 
     private func type(_ text: String) {
         for character in text {
-            let label = character == " " ? "Space" : String(character)
+            // Avro capitals (S, O, T, ...) are typed with Shift, as a person would.
+            if character.isUppercase {
+                let shift = key("Shift")
+                XCTAssertTrue(shift.waitForExistence(timeout: 5), "No Shift key")
+                shift.tap()
+            }
+            var label = character == " " ? "Space" : String(character).lowercased()
+            if character.isUppercase, key(String(character)).waitForExistence(timeout: 1) { label = String(character) }
             let element = key(label)
             XCTAssertTrue(element.waitForExistence(timeout: 5), "No key \(label)")
             element.tap()
@@ -233,22 +265,9 @@ final class StoreScreenshotUITests: XCTestCase {
         try shot("emoji-search-\(suffix)")
     }
 
-    /// Sends `SHOT_MESSAGES` (lines separated by `|`), typed with Obadh, so
-    /// the thread behind later shots holds a real conversation.
+    /// Sends `SHOT_MESSAGES` and stops: a check of what the lines type as.
     func testSendMessages() throws {
         try openThread()
-        let lines = (env["SHOT_MESSAGES"] ?? "").split(separator: "|").map(String.init)
-        var sent: [String] = []
-        for line in lines {
-            type(line)
-            pause(0.6)
-            sent.append(fieldText)
-            let send = messages.buttons["sendButton"].firstMatch
-            XCTAssertTrue(send.waitForExistence(timeout: 5), messages.debugDescription)
-            send.tap()
-            pause(2)
-        }
-        try note("sent", sent.joined(separator: "\n"))
     }
 
     private func searchKlipy() -> XCUIElement {
@@ -279,12 +298,23 @@ final class StoreScreenshotUITests: XCTestCase {
         let tab = env["SHOT_TAB"] ?? "GIFs"
         try openThread()
         if let draft = env["SHOT_SENTENCE"] { type(draft) }
+        // The panel remembers the search language, so switch it once.
+        var needsBangla = env["SHOT_TOGGLE_BN"] == "1"
         func search(_ query: String) {
             searchKlipy().tap()
             pause(1)
-            if env["SHOT_TOGGLE_BN"] == "1" {
-                let en = messages.buttons["EN"].firstMatch
-                if en.exists { en.tap(); pause(0.5) }
+            if needsBangla {
+                needsBangla = false
+                // The language button lives inside the search field, which is one
+                // accessibility element, so tap it by position: left of the hidden
+                // clear button and the KLIPY mark (SHOT_LANG_DX points from the
+                // field's trailing edge).
+                let field = messages.searchFields["Search KLIPY"].firstMatch
+                XCTAssertTrue(field.waitForExistence(timeout: 3), messages.debugDescription)
+                let dx = env["SHOT_LANG_DX"].flatMap(Double.init) ?? 148
+                field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                    .withOffset(CGVector(dx: -dx, dy: 0)).tap()
+                pause(0.5)
             }
             type(query)
             pause(1)
@@ -299,7 +329,7 @@ final class StoreScreenshotUITests: XCTestCase {
         pause(2)
         if let index = env["SHOT_SEND_INDEX"].flatMap(Int.init) {
             search(env["SHOT_SEND_QUERY"] ?? env["SHOT_QUERY"] ?? "")
-            let tile = messages.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", tab == "Stickers" ? "sticker" : "GIF")).element(boundBy: index)
+            let tile = messages.cells.matching(NSPredicate(format: "label CONTAINS[c] %@", tab == "Stickers" ? "sticker" : "GIF")).element(boundBy: index)
             XCTAssertTrue(tile.waitForExistence(timeout: 10), messages.debugDescription)
             tile.tap()
             pause(3)
@@ -402,6 +432,174 @@ final class StoreScreenshotUITests: XCTestCase {
         XCTAssertTrue(send.1(record, send.0, &error), String(describing: error))
     }
 
+    /// Taps keys for `text` as one synthesized event sequence at a human pace,
+    /// for video (XCTest's own taps take over a second each). Key centres are
+    /// read once, unshifted; capitals tap Shift first.
+    /// `SHOT_TYPE_INTERVAL` sets the requested gap between keys; the synthesized
+    /// record plays back at about twice the requested pace, so 0.34 lands near
+    /// 0.17 s a key.
+    private func typeFast(_ text: String, interval: Double? = nil) throws {
+        let interval = interval ?? Double(env["SHOT_TYPE_INTERVAL"] ?? "0.17") ?? 0.17
+        var centres: [String: CGPoint] = [:]
+        func centre(_ label: String) -> CGPoint {
+            if let point = centres[label] { return point }
+            let element = key(label)
+            XCTAssertTrue(element.waitForExistence(timeout: 5), "No key \(label)")
+            let point = CGPoint(x: element.frame.midX, y: element.frame.midY)
+            centres[label] = point
+            return point
+        }
+        var taps: [(CGPoint, Double)] = []
+        var time = 0.05
+        var seed: UInt32 = 7
+        func jitter() -> Double { seed = seed &* 1_103_515_245 &+ 12_345; return Double(seed % 1000) / 1000 * 0.08 - 0.03 }
+        for character in text {
+            if character.isUppercase {
+                taps.append((centre("Shift"), time)); time += interval * 0.8
+            }
+            let label = character == " " ? "Space" : String(character).lowercased()
+            taps.append((centre(label), time))
+            time += interval + jitter() + (character == " " ? 0.12 : 0)
+        }
+        try synthesizeTaps(taps, name: "type \(text)")
+        pause(time + 0.3)
+    }
+
+    private func synthesizeTaps(_ taps: [(CGPoint, Double)], name: String) throws {
+        let pathClass: AnyClass = try XCTUnwrap(NSClassFromString("XCPointerEventPath"))
+        let recordClass: AnyClass = try XCTUnwrap(NSClassFromString("XCSynthesizedEventRecord"))
+        typealias Begin = @convention(c) (AnyObject, Selector, CGPoint, Double) -> AnyObject
+        typealias Lift = @convention(c) (AnyObject, Selector, Double) -> Void
+        typealias MakeRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> AnyObject
+        typealias Add = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        typealias Send = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSError?>?) -> Bool
+        func implementation<T>(_ type: AnyClass, _ selectorName: String, as: T.Type) throws -> (Selector, T) {
+            let selector = NSSelectorFromString(selectorName)
+            let method = try XCTUnwrap(class_getMethodImplementation(type, selector))
+            return (selector, unsafeBitCast(method, to: T.self))
+        }
+        func allocate(_ type: AnyClass) throws -> AnyObject {
+            try XCTUnwrap((type as AnyObject).perform(NSSelectorFromString("alloc"))).takeUnretainedValue()
+        }
+        let begin = try implementation(pathClass, "initForTouchAtPoint:offset:", as: Begin.self)
+        let lift = try implementation(pathClass, "liftUpAtOffset:", as: Lift.self)
+        let make = try implementation(recordClass, "initWithName:interfaceOrientation:", as: MakeRecord.self)
+        let add = try implementation(recordClass, "addPointerEventPath:", as: Add.self)
+        let send = try implementation(recordClass, "synthesizeWithError:", as: Send.self)
+        let record = make.1(try allocate(recordClass), make.0, name as NSString, UIInterfaceOrientation.portrait.rawValue)
+        for (point, offset) in taps {
+            let path = begin.1(try allocate(pathClass), begin.0, point, offset)
+            lift.1(path, lift.0, offset + 0.06)
+            add.1(record, add.0, path)
+        }
+        var error: NSError?
+        XCTAssertTrue(send.1(record, send.0, &error), String(describing: error))
+    }
+
+    /// Video footage: runs `SHOT_STEPS`, steps separated by `|`:
+    /// `type:<roman>`, `send`, `wait:<s>`, `swipe:<letters>`, `mark:<name>`,
+    /// `media:<GIFs|Stickers>`, `query:<roman>` (Bangla search), `tile:<n>`,
+    /// `paste`, `voice:<seconds on the voice screen>`, `key:<identifier>`, `emoji:<roman>`, `pick:<label>`, `field:<name>`, `dump:<name>`. Each `mark` records the wall-clock time in `marks.txt`, so the
+    /// host can cut the recording.
+    func testVideo() throws {
+        try openThread()
+        var marks: [String] = []
+        func mark(_ name: String) { marks.append("\(name) \(Date().timeIntervalSince1970)") }
+        var tab = "GIFs"
+        mark("start")
+        for step in (env["SHOT_STEPS"] ?? "").split(separator: "|").map(String.init) {
+            let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
+            let arg = parts.count > 1 ? parts[1] : ""
+            switch parts[0] {
+            case "type": try typeFast(arg)
+            case "send":
+                messages.buttons["sendButton"].firstMatch.tap(); pause(1.2)
+            case "wait": pause(Double(arg) ?? 1)
+            case "globe":
+                // The system's Next keyboard button: cycles to the native keyboard
+                // and back, for side-by-side comparisons.
+                messages.buttons["Next keyboard"].firstMatch.tap(); pause(1.5)
+            case "shot":
+                try XCUIScreen.main.screenshot().pngRepresentation
+                    .write(to: shotsDir.appendingPathComponent(arg + ".png"))
+            case "swipe": try swipe(arg, speed: 700); pause(0.8)
+            case "mark": mark(arg)
+            case "emoji":
+                // The emoji panel's own search, in Bangla, typed like a person.
+                key("Emoji").tap()
+                pause(1.0)
+                let search = messages.staticTexts["Search Emoji"].firstMatch
+                XCTAssertTrue(search.waitForExistence(timeout: 5), messages.debugDescription)
+                search.tap()
+                pause(0.8)
+                let en = messages.buttons["EN"].firstMatch
+                if en.exists { en.tap(); pause(0.5) }
+                try typeFast(arg)
+                pause(Double(env["SHOT_EMOJI_WAIT"] ?? "1.2") ?? 1.2)
+            case "pick":
+                // An emoji (or any element) by its accessibility label.
+                let item = messages.descendants(matching: .any)[arg].firstMatch
+                XCTAssertTrue(item.waitForExistence(timeout: 5), messages.debugDescription)
+                item.tap()
+                pause(0.6)
+            case "dump":
+                try note("dump-" + arg, messages.debugDescription)
+            case "field":
+                try note("field-" + (arg.isEmpty ? "now" : arg), "field=" + ((field.value as? String) ?? ""))
+            case "key":
+                // One key by its identifier (layer switches, punctuation). A
+                // trailing `~` makes it optional (the layer may have switched back).
+                let optional = arg.hasSuffix("~")
+                let k = key(optional ? String(arg.dropLast()) : arg)
+                if optional && !k.waitForExistence(timeout: 1) { break }
+                XCTAssertTrue(k.waitForExistence(timeout: 5), "No key \(arg)")
+                k.tap()
+                pause(Double(env["SHOT_KEY_GAP"] ?? "0.22") ?? 0.22)
+            case "voice":
+                // Obadh's mic at the start of the suggestion strip (not the
+                // system dictation key); it opens the app's voice screen.
+                let mic = messages.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Voice typing")).firstMatch
+                XCTAssertTrue(mic.waitForExistence(timeout: 5), messages.debugDescription)
+                mic.tap()
+                let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
+                if allow.waitForExistence(timeout: 2) { allow.tap() }
+                XCTAssertTrue(obadh.buttons["voice.cancel"].waitForExistence(timeout: 10), obadh.debugDescription)
+                pause(Double(arg) ?? 4)
+            case "media":
+                tab = arg.isEmpty ? "GIFs" : arg
+                openMediaPanel()
+                let button = messages.buttons[tab].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 5), messages.debugDescription)
+                button.tap(); pause(1.5)
+            case "query":
+                searchKlipy().tap(); pause(0.8)
+                let search = messages.searchFields["Search KLIPY"].firstMatch
+                XCTAssertTrue(search.waitForExistence(timeout: 3), messages.debugDescription)
+                search.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                    .withOffset(CGVector(dx: -(env["SHOT_LANG_DX"].flatMap(Double.init) ?? 148), dy: 0)).tap()
+                pause(0.5)
+                try typeFast(arg)
+                // Submit with the keyboard's Search key, as a person would.
+                let enter = messages.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "search", "Done", "done", "Return", "return"])).firstMatch
+                if enter.exists { enter.tap() }
+                pause(Double(env["SHOT_MEDIA_WAIT"] ?? "6") ?? 6)
+            case "tile":
+                let tile = messages.cells.matching(NSPredicate(format: "label CONTAINS[c] %@", tab == "Stickers" ? "sticker" : "GIF")).element(boundBy: Int(arg) ?? 0)
+                XCTAssertTrue(tile.waitForExistence(timeout: 10), messages.debugDescription)
+                tile.tap(); pause(1.5)
+            case "paste":
+                field.tap(); pause(0.8)
+                var paste = messages.menuItems["Paste"]
+                if !paste.waitForExistence(timeout: 2) { field.tap(); pause(0.8); paste = messages.menuItems["Paste"] }
+                XCTAssertTrue(paste.waitForExistence(timeout: 3), messages.debugDescription)
+                paste.tap(); pause(2)
+            default: XCTFail("Unknown step \(step)")
+            }
+        }
+        mark("end")
+        try note("marks", marks.joined(separator: "\n"))
+    }
+
     // MARK: The app
 
     private func launchApp() {
@@ -446,9 +644,13 @@ final class StoreScreenshotUITests: XCTestCase {
         launchApp()
         finishOnboardingIfNeeded()
         obadh.buttons["appearance-settings"].tap()
-        let target = obadh.buttons["theme-" + theme]
-        if theme.hasPrefix("illustrated") {
-            let segment = obadh.segmentedControls.buttons["Illustrated"]
+        // A photo theme is found by its name (`SHOT_THEME_NAME`), as a person would.
+        let target = env["SHOT_THEME_NAME"].map {
+            obadh.buttons.matching(NSPredicate(format: "label CONTAINS %@", $0)).firstMatch
+        } ?? obadh.buttons["theme-" + theme]
+        if let name = env["SHOT_SEGMENT"] ?? (theme.hasPrefix("illustrated") ? "Illustrated" : nil) {
+            let segment = obadh.segmentedControls.buttons[name]
+            for _ in 0..<6 where !(segment.exists && segment.isHittable) { obadh.swipeUp() }
             XCTAssertTrue(segment.waitForExistence(timeout: 5), obadh.debugDescription)
             segment.tap()
         }
@@ -467,6 +669,130 @@ final class StoreScreenshotUITests: XCTestCase {
         obadh.terminate()
     }
 
+    /// Makes a keyboard theme from a photo, the way a person would: Appearance,
+    /// Create from a Photo, pick it, crop, style the keys, use it.
+    /// `SHOT_PHOTO_AT` is where to tap in the system picker; `SHOT_PHOTO_NAME`
+    /// names the theme; `SHOT_AUTO_STYLE=1` taps Auto Style.
+    func testPhotoTheme() throws {
+        launchApp()
+        finishOnboardingIfNeeded()
+        obadh.buttons["appearance-settings"].tap()
+        let add = obadh.buttons["add-photo-theme"]
+        for _ in 0..<10 where !(add.exists && add.isHittable) { obadh.swipeUp() }
+        XCTAssertTrue(add.waitForExistence(timeout: 5), obadh.debugDescription)
+        pause(Double(env["SHOT_HOLD"] ?? "1.2") ?? 1.2)
+        add.tap()
+        // The system picker runs out of process; its cells show up under the app.
+        // Its grid is not reachable as elements, so tap the cell by position
+        // (`SHOT_PHOTO_AT`, normalized; default the first cell, newest photo).
+        pause(Double(env["SHOT_PICKER_WAIT"] ?? "4") ?? 4)
+        let at = (env["SHOT_PHOTO_AT"] ?? "0.14,0.36").split(separator: ",").compactMap { Double($0) }
+        obadh.coordinate(withNormalizedOffset: CGVector(dx: at[0], dy: at[1])).tap()
+        let next = obadh.buttons["next-photo-theme"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), obadh.debugDescription)
+        pause(1.5)
+        if let name = env["SHOT_PHOTO_NAME"] {
+            let field = obadh.textFields["photo-theme-name"]
+            if field.waitForExistence(timeout: 3) {
+                field.tap()
+                field.press(forDuration: 1.0)
+                if obadh.menuItems["Select All"].waitForExistence(timeout: 2) { obadh.menuItems["Select All"].tap() }
+                field.typeText(name)
+            }
+        }
+        next.tap()
+        let save = obadh.buttons["save-photo-theme"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10), obadh.debugDescription)
+        pause(1.5)
+        let auto = obadh.buttons["suggest-photo-key-style"]
+        if env["SHOT_AUTO_STYLE"] == "1", auto.exists { auto.tap(); pause(4) }
+        pause(1.2)
+        if env["SHOT_SNAP"] == "1" {
+            try shot("photo-editor")
+            obadh.swipeUp(velocity: .slow); pause(1.0)
+            try shot("photo-editor-keys")
+        }
+        if env["SHOT_NO_SAVE"] == "1" {
+            obadh.buttons["Cancel"].firstMatch.tap(); pause(1)
+            obadh.terminate(); return
+        }
+        save.tap()
+        pause(Double(env["SHOT_AFTER"] ?? "2") ?? 2)
+        obadh.terminate()
+    }
+
+    /// The key controls of a photo theme, moved slowly by hand for film footage:
+    /// Transparency swept, Key Borders on, Border Definition swept. Cancels at the
+    /// end so no extra theme is saved.
+    func testPhotoKeys() throws {
+        launchApp()
+        finishOnboardingIfNeeded()
+        obadh.buttons["appearance-settings"].tap()
+        let add = obadh.buttons["add-photo-theme"]
+        for _ in 0..<10 where !(add.exists && add.isHittable) { obadh.swipeUp() }
+        XCTAssertTrue(add.waitForExistence(timeout: 5), obadh.debugDescription)
+        add.tap()
+        pause(Double(env["SHOT_PICKER_WAIT"] ?? "4") ?? 4)
+        let at = (env["SHOT_PHOTO_AT"] ?? "0.14,0.36").split(separator: ",").compactMap { Double($0) }
+        obadh.coordinate(withNormalizedOffset: CGVector(dx: at[0], dy: at[1])).tap()
+        let next = obadh.buttons["next-photo-theme"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), obadh.debugDescription)
+        pause(2)
+        next.tap()
+        XCTAssertTrue(obadh.buttons["save-photo-theme"].waitForExistence(timeout: 10), obadh.debugDescription)
+        pause(1.5)
+        func sweep(_ slider: XCUIElement, _ from: Double, _ to: Double, steps: Int = 14) {
+            for i in 0...steps {
+                slider.adjust(toNormalizedSliderPosition: CGFloat(from + (to - from) * Double(i) / Double(steps)))
+                pause(0.08)
+            }
+        }
+        let transparency = obadh.sliders["Key Transparency"]
+        XCTAssertTrue(transparency.waitForExistence(timeout: 5), obadh.debugDescription)
+        sweep(transparency, 0.0, 1.0)
+        pause(0.6)
+        sweep(transparency, 1.0, 0.55, steps: 7)
+        pause(1)
+        let borders = obadh.switches["Key Borders"].firstMatch
+        if borders.exists {
+            borders.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            pause(1.2)
+            let strength = obadh.sliders["Border Definition"]
+            if strength.waitForExistence(timeout: 3) {
+                sweep(strength, 0.0, 1.0)
+                pause(0.5)
+                sweep(strength, 1.0, 0.6, steps: 6)
+            }
+        }
+        pause(1.5)
+        try note("photo-keys", obadh.debugDescription)
+        obadh.buttons["Cancel"].firstMatch.tap()
+        pause(1)
+        obadh.terminate()
+    }
+
+    /// Browses the theme collections the way a person would, for film footage.
+    /// `SHOT_SEGMENTS` is a `|` list of collection names to visit in order.
+    func testBrowseThemes() throws {
+        launchApp()
+        finishOnboardingIfNeeded()
+        obadh.buttons["appearance-settings"].tap()
+        pause(1.5)
+        let picker = obadh.segmentedControls["theme-collection"]
+        for name in (env["SHOT_SEGMENTS"] ?? "Daylight|After Dark|Illustrated|Colors").split(separator: "|") {
+            let seg = obadh.segmentedControls.buttons[String(name)]
+            for _ in 0..<6 where !(seg.exists && seg.isHittable) { obadh.swipeUp() }
+            XCTAssertTrue(seg.waitForExistence(timeout: 5), obadh.debugDescription)
+            seg.tap()
+            pause(1.4)
+            if env["SHOT_SNAP"] == "1" { try shot("themes-" + name.lowercased().replacingOccurrences(of: " ", with: "-")) }
+            if env["SHOT_SCROLL"] == "1" { obadh.swipeUp(velocity: .slow); pause(1.0) }
+        }
+        _ = picker
+        pause(1)
+        obadh.terminate()
+    }
+
     /// The voice screen, opened the way the keyboard's mic opens it.
     func testVoiceScreen() throws {
         let suffix = env["SHOT_SUFFIX"] ?? "light"
@@ -477,6 +803,11 @@ final class StoreScreenshotUITests: XCTestCase {
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         XCTAssertTrue(obadh.buttons["voice.cancel"].waitForExistence(timeout: 10), obadh.debugDescription)
         pause(Double(env["SHOT_VOICE_WAIT"] ?? "6") ?? 6)
+        // A punctuation key tapped after speaking, as a person would (`Question mark`).
+        if let mark = env["SHOT_VOICE_TAP"] {
+            let key = obadh.buttons[mark].firstMatch
+            if key.waitForExistence(timeout: 2) { key.tap(); pause(0.6) }
+        }
         try note("voice-\(suffix)", obadh.debugDescription)
         try shot("voice-\(suffix)")
         let cancel = obadh.buttons["voice.cancel"]
@@ -500,6 +831,21 @@ final class StoreScreenshotUITests: XCTestCase {
         let want = env["SHOT_VOICE_ON"] ?? "1"
         if (want == "1") != isOn { toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap() }
         if want == "0" { return }
+        // SHOT_VOICE_PREPARE=1: download the model and allow the microphone,
+        // as a user would, so the voice screen can listen.
+        if env["SHOT_VOICE_PREPARE"] == "1" {
+            let download = obadh.buttons["Download"].firstMatch
+            if download.waitForExistence(timeout: 3) { download.tap() }
+            // Installed: the row reads "Bangla Voice, <size>".
+            let installed = obadh.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Bangla Voice, ")).firstMatch
+            XCTAssertTrue(installed.waitForExistence(timeout: 300), obadh.debugDescription)
+            let allow = obadh.buttons["Allow Microphone"].firstMatch
+            if allow.waitForExistence(timeout: 3) {
+                allow.tap()
+                let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
+                if system.waitForExistence(timeout: 5) { system.tap() }
+            }
+        }
         settle()
         try note("voice-settings-\(suffix)", obadh.debugDescription)
         try shot("voice-settings-\(suffix)")
