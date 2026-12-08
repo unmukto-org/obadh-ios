@@ -20,7 +20,7 @@ use obadh_engine::cabi;
 /// through — only the presence of these addresses in a `#[used]` static matters,
 /// which is what pins the symbols into the staticlib.
 #[repr(transparent)]
-struct AbiSymbols([*const (); 22]);
+struct AbiSymbols([*const (); 23]);
 
 // SAFETY: the elements are code addresses that are never dereferenced or
 // mutated; the table is immutable and read by nothing. It is `Sync` trivially.
@@ -46,6 +46,7 @@ static KEEP_ALIVE: AbiSymbols = AbiSymbols([
     cabi::obadh_autosuggest_commit as *const (),
     cabi::obadh_autosuggest_suggest as *const (),
     cabi::obadh_autosuggest_suggest_for_context as *const (),
+    cabi::obadh_autosuggest_score_candidates as *const (),
     cabi::obadh_autosuggest_clear_session as *const (),
     cabi::obadh_autosuggest_clear_personal as *const (),
     cabi::obadh_autosuggest_export_personal as *const (),

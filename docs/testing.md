@@ -51,6 +51,10 @@ The Emoji/accessory test has an explicit expected failure for the system-owned
 passes. See [the September investigation](../KNOWN-ISSUES.md#ki-001) for evidence,
 font audit tooling, and the remaining iOS 27 device checks.
 
+`KeyboardMediaPanelTests` runs the experimental GIF and sticker picker inside
+the controller against a DEBUG stand-in for KLIPY, with no network and no key;
+see [klipy.md](klipy.md#testing).
+
 `KeyboardFieldContextTests` supplies the public proxy contract to the production
 controller and engine, including silent focus changes, stale suggestions, held
 Delete, literal syntax, correction opt-outs, case and appearance. Voice delivery
@@ -74,6 +78,17 @@ an expected failure as evidence of native submission parity; see
 [KI-005](../KNOWN-ISSUES.md#ki-005) and the
 [field-context contract](input-field-context.md). A simulator named iPhone 11
 does not qualify A13 latency or physical-device behavior.
+
+## Swipe typing
+
+Swipe typing has its own three layers, described with their limits in
+[swipe-typing.md](swipe-typing.md#tests): `SwipeDecoderTests` under `swift test`
+(the decoder against the shipped vocabulary, with generated finger paths),
+`KeyboardSwipeTypingTests` in the lifecycle target (what stays a tap and what
+becomes a swipe, through the production touch surface and controller), and
+`KeyboardSwipeTypingUITests`, which sends a multi-point finger path through the
+system to the extension. Accuracy on recordings of people is measured offline
+with `swipe-eval`, not in a test: the recordings are not in the repository.
 
 ## The parity suite (`scripts/parity/`)
 

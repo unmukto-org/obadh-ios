@@ -60,6 +60,7 @@ targets:
       - path: Shared/Sources/Appearance
       - path: Shared/Sources/Design
       - path: Shared/Sources/Keyboard
+      - path: Shared/Sources/Swipe
       - path: Shared/Sources/Engine
       - path: Shared/Sources/Settings
     settings:
@@ -108,6 +109,8 @@ targets:
       - path: ObadhApp/Resources/Settings.bundle
         buildPhase: resources
       - path: Shared/Sources/Settings/KeyboardPreferences.swift
+      # GIFs and stickers: the opt-in switch lives in the app too.
+      - path: Shared/Sources/Settings/MediaPreferences.swift
       - path: Shared/Sources/Settings/KeyboardInstallState.swift
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
@@ -152,8 +155,13 @@ targets:
       - path: Shared/Sources/Design
       - path: Shared/Sources/Engine
       - path: Shared/Sources/Keyboard
+      - path: Shared/Sources/Swipe
       - path: Shared/Sources/Voice
       - path: Shared/Sources/Settings/KeyboardPreferences.swift
+      - path: Shared/Sources/Settings/MediaPreferences.swift
+      # KLIPY's official attribution marks, unmodified (docs/klipy.md).
+      - path: Resources/Klipy
+        buildPhase: resources
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift
@@ -214,8 +222,13 @@ targets:
       - path: Shared/Sources/Design
       - path: Shared/Sources/Engine
       - path: Shared/Sources/Keyboard
+      - path: Shared/Sources/Swipe
       - path: Shared/Sources/Voice
       - path: Shared/Sources/Settings/KeyboardPreferences.swift
+      - path: Shared/Sources/Settings/MediaPreferences.swift
+      # KLIPY's official attribution marks, unmodified (docs/klipy.md).
+      - path: Resources/Klipy
+        buildPhase: resources
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift

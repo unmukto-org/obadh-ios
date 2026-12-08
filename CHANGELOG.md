@@ -6,6 +6,56 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-12-08: Emoji key glyph in dark mode
+
+- On a dark keyboard native draws the grinning face solid, with the eyes and
+  mouth cut out; Obadh drew the line face there too, so its key looked inverted
+  beside native's. The key now chooses the face from its ink: light ink, as on a
+  dark keyboard or a dark theme, gets the solid face. On the iOS 27.2 simulator
+  it covers 2112 px to native's 2080 at the same size. Checked on the owner's
+  iPhone in build 326.
+
+### 2026-12-07: Emoji key glyph
+
+- The emoji key drew a filled black disc with the face cut out of it, which
+  read as a blob beside native's line glyphs. It now draws a line face like
+  native's: a ring a sixth of its radius thick, oval eyes, and an open grin
+  with a gap for the teeth. Proportions were measured from native's private
+  `emoji.face.grinning` at 19pt Regular on iOS 27.2 and redrawn in Obadh's own
+  code; at 3x the ink is within 1% of native's and its centre within 0.01 px.
+
+### 2026-12-07: GIFs and stickers from KLIPY
+
+- An opt-in picker for KLIPY GIFs and stickers, opened from a GIF button in
+  the emoji panel. iOS lets a keyboard insert text only, so a tap copies the
+  animation and the user pastes it.
+- It exists only in a build made with the iOS KLIPY key, needs Full Access, and
+  is off until the user turns it on. Search words, the copied item and a random
+  per-install ID go to KLIPY; nothing else typed does. KLIPY approved the iOS
+  key for production on 2026-12-02. See docs/klipy.md.
+
+### 2026-12-07: Swipe typing, off by default
+
+- A switch in the app's settings, off by default, turns on swipe typing for
+  Bangla on the iPhone letters page: slide across the letters of a word's
+  spelling and lift, and Obadh writes the word. The bar shows the gesture's
+  other readings, and backspace right after removes the whole word. Tapping,
+  short slides, the space-bar cursor, delete and long press are unchanged.
+- The decoder is Obadh's own and open. On public recordings of people swiping
+  English it reads 91% of words right first time and has the word in its top
+  three 96% of the time. For Bangla there are no recordings of people; with
+  generated swipes it measures 87% and 94%.
+- A swipe is read in its sentence. The engine's next-word model scores the
+  decoder's candidates after the text before the cursor, and a swipe that
+  directly follows another may change the earlier word when the two read
+  clearly better with another of its readings. On held-out real sentences
+  swiped by the generator, first-choice accuracy rose from 82.9% to 85.3%
+  (from 77.7% to 83.1% on social media comments); look-back changed one swipe
+  in 400 and was wrong for 2 of its 160 changes. A word in an empty field is
+  read as before. The scoring call is in engine 0.12.0, which this adopts.
+- Tried on the owner's iPhone from a test build; not for iPad. See docs/swipe-typing.md for
+  the measurements and the list of what is not known.
+
 ### 2026-11-28: Engine 0.11.0 and stricter auto-insert
 
 - Engine 0.11.0, from an audit of 0.10.0. A damaged model file is refused at

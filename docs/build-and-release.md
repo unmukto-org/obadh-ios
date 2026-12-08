@@ -84,6 +84,20 @@ and git-ignored). The version shows in the app and is logged by the extension
 on appear: a keyboard extension will otherwise happily keep serving a cached
 old binary, so always confirm the stamp when testing on device.
 
+## App Store builds
+
+An App Store archive must carry the iOS KLIPY key, or GIFs and stickers vanish
+from the release without any error. Before archiving:
+
+```bash
+scripts/configure-klipy.sh   # reads ~/.config/obadh/klipy-ios-key
+xcodegen generate
+```
+
+After archiving, confirm that `OBADHKlipyAppKey` is non-empty in the Info.plist
+of both `Obadh.app` and `ObadhKeyboard.appex`, and that its SHA-256 matches the
+Obadh-iOS key's (never print the key itself).
+
 ## Store screenshots
 
 `scripts/store-screenshots.sh` runs one scene of

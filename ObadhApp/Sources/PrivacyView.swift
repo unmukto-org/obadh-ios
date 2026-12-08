@@ -12,11 +12,19 @@ struct PrivacyView: View {
             Section {
                 paragraph(
                     "On your device",
-                    "Transliteration, autocorrect, suggestions and emoji search all run inside the keyboard. The keyboard has no network access, so nothing you type can leave your device."
+                    MediaSettingsView.isAvailable
+                        ? "Transliteration, autocorrect, suggestions and emoji search all run inside the keyboard. Nothing you type in a text field leaves your device."
+                        : "Transliteration, autocorrect, suggestions and emoji search all run inside the keyboard. The keyboard has no network access, so nothing you type can leave your device."
                 )
+                if MediaSettingsView.isAvailable {
+                    paragraph(
+                        "GIFs and stickers",
+                        "Optional, and off until you turn it on. While it is on, the keyboard contacts KLIPY only when you open the GIF panel: it sends the words you type in the GIF search field, which item you copy, and a random ID made on this iPhone. It sends nothing else you type. Turning it off deletes the ID."
+                    )
+                }
                 paragraph(
                     "Voice typing",
-                    "Speech is recognized by models running on this iPhone. Audio is never recorded to storage or sent anywhere; each phrase is held in memory only until it is transcribed. The text passes from the app to the keyboard through Obadh's own container and is deleted once it reaches your text field. The one-time model download from GitHub is the only network request Obadh makes, and it carries nothing about you."
+                    "Speech is recognized by models running on this iPhone. Audio is never recorded to storage or sent anywhere; each phrase is held in memory only until it is transcribed. The text passes from the app to the keyboard through Obadh's own container and is deleted once it reaches your text field. The one-time model download from GitHub is the only network request \(MediaSettingsView.isAvailable ? "voice typing" : "Obadh") makes, and it carries nothing about you."
                 )
                 paragraph(
                     "What Obadh remembers",
@@ -24,7 +32,9 @@ struct PrivacyView: View {
                 )
                 paragraph(
                     "Full Access",
-                    "iOS requires it before a keyboard may play typing sounds and haptics, read the settings you choose in this app, or open this app to start voice typing and receive the dictated text. Obadh uses it for nothing else. Granting it does not send anything anywhere."
+                    MediaSettingsView.isAvailable
+                        ? "iOS requires it before a keyboard may play typing sounds and haptics, read the settings you choose in this app, open this app to start voice typing and receive the dictated text, or load and copy GIFs and stickers when you have turned those on. Obadh uses it for nothing else."
+                        : "iOS requires it before a keyboard may play typing sounds and haptics, read the settings you choose in this app, or open this app to start voice typing and receive the dictated text. Obadh uses it for nothing else. Granting it does not send anything anywhere."
                 )
             }
 
