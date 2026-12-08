@@ -6,6 +6,15 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-12-08: Emoji key glyph in dark mode
+
+- On a dark keyboard native draws the grinning face solid, with the eyes and
+  mouth cut out; Obadh drew the line face there too, so its key looked inverted
+  beside native's. The key now chooses the face from its ink: light ink, as on a
+  dark keyboard or a dark theme, gets the solid face. On the iOS 27.2 simulator
+  it covers 2112 px to native's 2080 at the same size. Checked on the owner's
+  iPhone in build 326.
+
 ### 2026-12-07: Emoji key glyph
 
 - The emoji key drew a filled black disc with the face cut out of it, which
