@@ -171,8 +171,26 @@ targets:
       - path: Resources/ObadhModels
         buildPhase: resources
         type: folder
+      # The engine's model files (models.lock), fetched by scripts/fetch-models.sh
+      # and opened as one directory by obadh_model_open.
+      - path: Resources/ObadhEngine
+        buildPhase: resources
+        type: folder
+        optional: true
       - path: ObadhKeyboard/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
+    preBuildScripts:
+      - name: Fetch engine models
+        script: '"$SRCROOT/scripts/fetch-models.sh"'
+        inputFiles:
+          - $(SRCROOT)/models.lock
+        outputFiles:
+          - $(SRCROOT)/Resources/ObadhEngine/bn.fst
+          - $(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst
+          - $(SRCROOT)/Resources/ObadhEngine/translit.bin
+          - $(SRCROOT)/Resources/ObadhEngine/ranker.obrank
+          - $(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm
+          - $(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(OBADH_APP_BUNDLE_ID).keyboard
@@ -205,6 +223,24 @@ targets:
       - path: Resources/ObadhModels
         buildPhase: resources
         type: folder
+      # The engine's model files (models.lock), fetched by scripts/fetch-models.sh
+      # and opened as one directory by obadh_model_open.
+      - path: Resources/ObadhEngine
+        buildPhase: resources
+        type: folder
+        optional: true
+    preBuildScripts:
+      - name: Fetch engine models
+        script: '"$SRCROOT/scripts/fetch-models.sh"'
+        inputFiles:
+          - $(SRCROOT)/models.lock
+        outputFiles:
+          - $(SRCROOT)/Resources/ObadhEngine/bn.fst
+          - $(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst
+          - $(SRCROOT)/Resources/ObadhEngine/translit.bin
+          - $(SRCROOT)/Resources/ObadhEngine/ranker.obrank
+          - $(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm
+          - $(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(OBADH_APP_BUNDLE_ID).enginetests
@@ -238,6 +274,24 @@ targets:
       - path: Resources/ObadhModels
         buildPhase: resources
         type: folder
+      # The engine's model files (models.lock), fetched by scripts/fetch-models.sh
+      # and opened as one directory by obadh_model_open.
+      - path: Resources/ObadhEngine
+        buildPhase: resources
+        type: folder
+        optional: true
+    preBuildScripts:
+      - name: Fetch engine models
+        script: '"$SRCROOT/scripts/fetch-models.sh"'
+        inputFiles:
+          - $(SRCROOT)/models.lock
+        outputFiles:
+          - $(SRCROOT)/Resources/ObadhEngine/bn.fst
+          - $(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst
+          - $(SRCROOT)/Resources/ObadhEngine/translit.bin
+          - $(SRCROOT)/Resources/ObadhEngine/ranker.obrank
+          - $(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm
+          - $(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(OBADH_APP_BUNDLE_ID).lifecycletests

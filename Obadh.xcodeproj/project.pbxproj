@@ -101,6 +101,7 @@
 		3946C916869ABAE8A2AF73EA /* MediaSafety.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396D98CFDF71BE925A453AC6 /* MediaSafety.swift */; };
 		39539142BE124F6C3E90AFB3 /* VoiceTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEA91B62CA47AAEA6ACD7B22 /* VoiceTranscript.swift */; };
 		39A05CF7A6E9E8F54AD1C085 /* KeyboardFieldTraits+UIKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6970394C34E5D1049E717F26 /* KeyboardFieldTraits+UIKit.swift */; };
+		3A998BEB8FBD91F11CADE5BD /* ObadhEngine in Resources */ = {isa = PBXBuildFile; fileRef = 83031F542BC6CD7A38871A59 /* ObadhEngine */; };
 		3AC894C97A9CF1AA238C2BC5 /* VoiceAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB4B8E1EAEC34A92CF0C1637 /* VoiceAudioCapture.swift */; };
 		3B0712CD03D0940DEDE6EA5A /* BackspaceRepeatPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A336B255A6B67149C800BD9 /* BackspaceRepeatPolicy.swift */; };
 		3B589E542E88F187B78D421A /* SherpaRecognizers.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34C13A895F59BAE84411EE2 /* SherpaRecognizers.swift */; };
@@ -138,6 +139,7 @@
 		4E738FFD5303B413000562DA /* LearnedWordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF186A27FCD23F8BE66D60EC /* LearnedWordStore.swift */; };
 		4F65984C21604C7C16DB0884 /* LexiconKeepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A89772E8E7EF78DA65F08EB0 /* LexiconKeepTests.swift */; };
 		50408AFE3517F14B68BA9A7C /* MediaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A00AB9F26D81398A94CCF2F /* MediaModels.swift */; };
+		50450A434BA56B6B9FB1A64B /* ObadhEngine in Resources */ = {isa = PBXBuildFile; fileRef = 83031F542BC6CD7A38871A59 /* ObadhEngine */; };
 		50A32E31411B3F7D53221D47 /* IllustrationShapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53DA6862E65953277386F29A /* IllustrationShapes.swift */; };
 		50AA9EBC12D37AC32B3F7953 /* VoiceAudioRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A051D334F966296FB7C3668 /* VoiceAudioRing.swift */; };
 		51E9B3D80646E84B7A9B78EB /* VoicePunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B8F8332C53D2E7366ADE7D /* VoicePunctuation.swift */; };
@@ -385,6 +387,7 @@
 		E8DFB2C221F23DC3C6D66F79 /* KeyboardFieldPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190D17F6799707B64EE60CE6 /* KeyboardFieldPolicy.swift */; };
 		E90FBE84CCDEB2EE1F48DB55 /* VoiceDraftReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F5BDC6D238260E7A844522 /* VoiceDraftReconciler.swift */; };
 		E9DD5170CB929BE3E6D473B2 /* KeyboardThemeUIKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C4A582321F4278F918B259 /* KeyboardThemeUIKit.swift */; };
+		EA2AD1E92FB109223A43D5AB /* ObadhEngine in Resources */ = {isa = PBXBuildFile; fileRef = 83031F542BC6CD7A38871A59 /* ObadhEngine */; };
 		EA576E9624D2F9A09E76D7B1 /* EmojiRecentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A590DD924D6A20FFDF0681E /* EmojiRecentStore.swift */; };
 		ECD1635E9D62BEB7C5323F7D /* IllustratedSceneSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F21A3D431251E017CCD667 /* IllustratedSceneSampler.swift */; };
 		ED93DBC9E3E19BEE526DA390 /* KeyboardCursorAcceleration.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFD78709476E334B5A25C623 /* KeyboardCursorAcceleration.swift */; };
@@ -581,6 +584,7 @@
 		81858AF86914EA4942AC51F4 /* KeyboardSpatialSuggestionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSpatialSuggestionTests.swift; sourceTree = "<group>"; };
 		818C996838ADA2B67BE3BA31 /* KeyboardAppearanceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardAppearanceUITests.swift; sourceTree = "<group>"; };
 		823506CDCE3CC47B4525E0AC /* KeyboardComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardComposer.swift; sourceTree = "<group>"; };
+		83031F542BC6CD7A38871A59 /* ObadhEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ObadhEngine; path = Resources/ObadhEngine; sourceTree = SOURCE_ROOT; };
 		847C634A2A6F8307FF01AEDD /* EmoticonRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmoticonRules.swift; sourceTree = "<group>"; };
 		84EC7B58627A9182C9E41655 /* VoiceModelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModelCatalog.swift; sourceTree = "<group>"; };
 		859537E5D1A8A467521D4110 /* LongPressOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongPressOptions.swift; sourceTree = "<group>"; };
@@ -1131,6 +1135,7 @@
 		E8E77F1FC2BAE45B8E785C87 = {
 			isa = PBXGroup;
 			children = (
+				83031F542BC6CD7A38871A59 /* ObadhEngine */,
 				62363696E04B4D208F1866B8 /* ObadhModels */,
 				F96ECA4EA12F9BE2B542BC6A /* App */,
 				3F62E15E7FDE9A6E48128E5D /* Appearance */,
@@ -1204,6 +1209,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 3CA8E066076A6892447B6536 /* Build configuration list for PBXNativeTarget "ObadhKeyboard" */;
 			buildPhases = (
+				E31890C595E4901FF499F08B /* Fetch engine models */,
 				621BE05443A3E6963E617F06 /* Sources */,
 				82ECEAD6B007C691D255F2BF /* Resources */,
 				3CD5F35171FC4D4868736B2A /* Frameworks */,
@@ -1223,6 +1229,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 4107C90F663630FDB4BA51D8 /* Build configuration list for PBXNativeTarget "ObadhKeyboardLifecycleTests" */;
 			buildPhases = (
+				B0DA6A834F76C643852EE983 /* Fetch engine models */,
 				AF93F5960144CD8D1F01FC42 /* Sources */,
 				5C01B9ABBCFB88A15513DA68 /* Resources */,
 				8104DEE4D64A8B9D7958C8B9 /* Frameworks */,
@@ -1260,6 +1267,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A88B2AF60DE35CCE1AE68130 /* Build configuration list for PBXNativeTarget "ObadhEngineTests" */;
 			buildPhases = (
+				44A1A3ED294153FBE92178F1 /* Fetch engine models */,
 				826C94565794C0843721175A /* Sources */,
 				54C6E7B4E09AA10CBB9FBF99 /* Resources */,
 				25CE6DD46C853AA17C0638F3 /* Frameworks */,
@@ -1398,6 +1406,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3A998BEB8FBD91F11CADE5BD /* ObadhEngine in Resources */,
 				31F08F06D2E3954F4CA75E41 /* ObadhModels in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1406,6 +1415,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				50450A434BA56B6B9FB1A64B /* ObadhEngine in Resources */,
 				72908743157CEDAC0C091EDC /* ObadhModels in Resources */,
 				0052C96E4F25041AB3009861 /* klipy_powered_black.png in Resources */,
 				06DB076F547890505B170C9B /* klipy_powered_white.png in Resources */,
@@ -1416,6 +1426,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EA2AD1E92FB109223A43D5AB /* ObadhEngine in Resources */,
 				9249FCD6DDEBECFECE0D6F6F /* ObadhModels in Resources */,
 				0CC75F3FDC04FA7731576A53 /* PrivacyInfo.xcprivacy in Resources */,
 				19EEB3ECE59972CA2D17D86B /* klipy_powered_black.png in Resources */,
@@ -1436,6 +1447,84 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		44A1A3ED294153FBE92178F1 /* Fetch engine models */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/models.lock",
+			);
+			name = "Fetch engine models";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Resources/ObadhEngine/bn.fst",
+				"$(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst",
+				"$(SRCROOT)/Resources/ObadhEngine/translit.bin",
+				"$(SRCROOT)/Resources/ObadhEngine/ranker.obrank",
+				"$(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm",
+				"$(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/scripts/fetch-models.sh\"";
+		};
+		B0DA6A834F76C643852EE983 /* Fetch engine models */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/models.lock",
+			);
+			name = "Fetch engine models";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Resources/ObadhEngine/bn.fst",
+				"$(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst",
+				"$(SRCROOT)/Resources/ObadhEngine/translit.bin",
+				"$(SRCROOT)/Resources/ObadhEngine/ranker.obrank",
+				"$(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm",
+				"$(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/scripts/fetch-models.sh\"";
+		};
+		E31890C595E4901FF499F08B /* Fetch engine models */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/models.lock",
+			);
+			name = "Fetch engine models";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Resources/ObadhEngine/bn.fst",
+				"$(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst",
+				"$(SRCROOT)/Resources/ObadhEngine/translit.bin",
+				"$(SRCROOT)/Resources/ObadhEngine/ranker.obrank",
+				"$(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm",
+				"$(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/scripts/fetch-models.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		577F5D69C803358FD7EA79C2 /* Sources */ = {
