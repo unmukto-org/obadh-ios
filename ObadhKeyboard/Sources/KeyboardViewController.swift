@@ -444,7 +444,7 @@ class KeyboardViewController: UIInputViewController {
         let sync = personalSync
         let bundle = Bundle(for: KeyboardViewController.self)
         let log = lifecycleLog
-        engineQueue.async {
+        engineQueue.async(execute: TypingSignposts.queued("open") {
             engine.openModel(in: bundle)
             guard let sync else { return }
             sync.load()
@@ -455,7 +455,7 @@ class KeyboardViewController: UIInputViewController {
             sync.observeClears()
             sync.store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
             log.notice("OBADH-PERSONAL \(sync.summary, privacy: .public)")
-        }
+        })
     }
 
     private func startThemeObserver() {
@@ -718,10 +718,10 @@ class KeyboardViewController: UIInputViewController {
         // A store unreadable before the first unlock loads now; a clear the app
         // made while the keyboard was away applies before anything is offered.
         let sync = personalSync
-        engineQueue.async {
+        engineQueue.async(execute: TypingSignposts.queued("personal_reload") {
             sync?.retryIfUnloaded()
             sync?.honourClearMarker()
-        }
+        })
     }
 
     override func updateViewConstraints() {
@@ -775,7 +775,7 @@ class KeyboardViewController: UIInputViewController {
         viewWillAppearWasCalled = false
         voice.hostDidDisappear()
         let sync = personalSync
-        engineQueue.async { sync?.save() }
+        engineQueue.async(execute: TypingSignposts.queued("personal_save") { sync?.save() })
         memoryProbe.record("viewWillDisappear")
         #if DEBUG
         stopFrameMonitor()
@@ -1077,7 +1077,7 @@ class KeyboardViewController: UIInputViewController {
         guard fieldPolicy.allowsEngineToRead else { return }
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let engine = self.engine
-        engineQueue.async { engine.sync(committed: before) }
+        engineQueue.async(execute: TypingSignposts.queued("sync") { engine.sync(committed: before) })
     }
 
     private func configureRootView() {
@@ -1483,9 +1483,9 @@ class KeyboardViewController: UIInputViewController {
     /// Enqueues a suggestion query, cancelling whichever one it supersedes. Only for
     /// work whose result the next keystroke invalidates — never for learning or
     /// persistence, which must always complete.
-    private final func scheduleSuggestionQuery(_ body: @escaping @Sendable () -> Void) {
+    private final func scheduleSuggestionQuery(_ name: StaticString, _ body: @escaping @Sendable () -> Void) {
         pendingSuggestionWork?.cancel()
-        let work = DispatchWorkItem(block: body)
+        let work = DispatchWorkItem(block: TypingSignposts.queued(name, body))
         pendingSuggestionWork = work
         engineQueue.async(execute: work)
     }
@@ -1558,7 +1558,7 @@ class KeyboardViewController: UIInputViewController {
             #if DEBUG
             timingAsync = true
             #endif
-            scheduleSuggestionQuery { [weak self] in
+            scheduleSuggestionQuery("rank") { [weak self] in
                 // One ranking supplies the bar (the learned order) and the
                 // generator's own list, which the auto-insert gate and the exact
                 // loanword default read.
@@ -1569,7 +1569,9 @@ class KeyboardViewController: UIInputViewController {
                 let literalProtected = engine.isProtected(literal)
                 let top = ranking.gate.first { $0.text != literal }
                 let topProtected = top.map { engine.isProtected($0.text) } ?? false
+                let hop = TypingSignposts.begin("main_hop", "rank")
                 Task { @MainActor in
+                    TypingSignposts.end(hop)
                     #if DEBUG
                     var timingApplied = false
                     defer { TypingTiming.shared.finishSuggestion(origin: timingOrigin, generation: generation, applied: timingApplied) }
@@ -1585,7 +1587,10 @@ class KeyboardViewController: UIInputViewController {
                         literalProtected: literalProtected,
                         topProtected: topProtected
                     )
+                    let update = TypingSignposts.begin("bar_update", "rank")
                     self.updateCompositionSuggestionBar()
+                    TypingSignposts.end(update)
+                    TypingSignposts.nextFrame("bar_frame")
                     #if DEBUG
                     timingApplied = true
                     #endif
@@ -1613,7 +1618,7 @@ class KeyboardViewController: UIInputViewController {
             #if DEBUG
             timingAsync = true
             #endif
-            scheduleSuggestionQuery { [weak self] in
+            scheduleSuggestionQuery("alternatives") { [weak self] in
                 let alternatives = engine
                     .alternatives(for: cursorWord.word, limit: slots + 1)
                     .filter { !$0.isEmpty && $0 != cursorWord.word }
@@ -1645,20 +1650,25 @@ class KeyboardViewController: UIInputViewController {
         #if DEBUG
         timingAsync = true
         #endif
-        scheduleSuggestionQuery { [weak self] in
+        scheduleSuggestionQuery("next_words") { [weak self] in
             var seen = Set<String>()
             let words = engine.nextWords(committed: contextBeforeInput, limit: slots)
                 .map(\.text)
                 .filter { !$0.isEmpty && seen.insert($0).inserted }
                 .prefix(slots)
                 .map { KeyboardSuggestion(text: $0, source: .autosuggest) }
+            let hop = TypingSignposts.begin("main_hop", "next_words")
             Task { @MainActor in
+                TypingSignposts.end(hop)
                 #if DEBUG
                 var timingApplied = false
                 defer { TypingTiming.shared.finishSuggestion(origin: timingOrigin, generation: generation, applied: timingApplied) }
                 #endif
                 guard let self, self.suggestionGeneration == generation else { return }
+                let update = TypingSignposts.begin("bar_update", "next_words")
                 self.suggestionBar.update(suggestions: Array(words), emojis: self.carriedEmojis)
+                TypingSignposts.end(update)
+                TypingSignposts.nextFrame("bar_frame")
                 #if DEBUG
                 timingApplied = true
                 #endif
@@ -1753,6 +1763,8 @@ class KeyboardViewController: UIInputViewController {
         TypingTiming.shared.record("commit_handler_start")
         defer { TypingTiming.shared.record("commit_handler_end") }
         #endif
+        let handler = TypingSignposts.begin("key_handler", Self.signpostKind(key))
+        defer { TypingSignposts.end(handler) }
         // A swiped word still being decoded goes in first (see beginTouch).
         swipeSession.cancelPreparation()
         swipeSession.finishPending()
@@ -1943,6 +1955,17 @@ class KeyboardViewController: UIInputViewController {
         previousKeyWasSpace = key == .space
         lastKeyPressTime = CACurrentMediaTime()
         refreshKeyboard()
+    }
+
+    /// The kind of key a `key_handler` signpost is for; never its text.
+    private static func signpostKind(_ key: KeyboardKey) -> String {
+        switch key {
+        case .character: "letter"
+        case .space: "space"
+        case .backspace: "delete"
+        case .returnKey: "return"
+        default: "other"
+        }
     }
 
     private func returnToLetters() {
@@ -2666,12 +2689,12 @@ class KeyboardViewController: UIInputViewController {
         let sync = personalSync
         let queue = engineQueue
         let delay = Self.personalSaveDelay
-        queue.async {
+        queue.async(execute: TypingSignposts.queued("learn") {
             receipt.value = engine.learn(committed: committedBefore, word: word, event: event)
             guard receipt.value != 0, let sync else { return }
             sync.noteLearned()
             sync.scheduleSave(on: queue, after: delay)
-        }
+        })
         return receipt
     }
 
@@ -2683,14 +2706,14 @@ class KeyboardViewController: UIInputViewController {
         let sync = personalSync
         let queue = engineQueue
         let delay = Self.personalSaveDelay
-        queue.async {
+        queue.async(execute: TypingSignposts.queued("unlearn") {
             guard receipt.value != 0 else { return }
             engine.unlearn(receipt.value)
             receipt.value = 0
             guard let sync else { return }
             sync.noteLearned()
             sync.scheduleSave(on: queue, after: delay)
-        }
+        })
     }
 
     /// How long after a learn the store is written, so a burst of typing is

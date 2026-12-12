@@ -117,6 +117,7 @@ targets:
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       # Clear Learned Words raises the personal store's clear marker.
       - path: Shared/Sources/Engine/PersonalStore.swift
+      - path: Shared/Sources/Engine/TypingSignposts.swift
       - path: Shared/Sources/Engine/TextCompositionController.swift
       - path: Shared/Sources/Voice
       - path: Shared/Sources/VoiceUI
@@ -213,6 +214,7 @@ targets:
       - path: Shared/Sources/Engine/EngineRecords.swift
       - path: Shared/Sources/Engine/LanguageModelBands.swift
       - path: Shared/Sources/Engine/PersonalStore.swift
+      - path: Shared/Sources/Engine/TypingSignposts.swift
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Engine/AutoInsertGate.swift
       - path: Shared/Sources/Engine/LongPressOptions.swift

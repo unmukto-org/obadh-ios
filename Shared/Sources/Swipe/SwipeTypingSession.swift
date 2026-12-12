@@ -231,7 +231,8 @@ final class SwipeTypingSession {
     private nonisolated static func preparation(
         decoding: Decoding, contexts: [String], prepare: @escaping @Sendable (String) -> Void
     ) -> [DispatchWorkItem] {
-        [DispatchWorkItem { _ = decoding.loaded() }] + contexts.map { context in DispatchWorkItem { prepare(context) } }
+        [DispatchWorkItem(block: TypingSignposts.queued("swipe_map") { _ = decoding.loaded() })]
+            + contexts.map { context in DispatchWorkItem(block: TypingSignposts.queued("swipe_prepare") { prepare(context) }) }
     }
 
     /// Drops the preparation that has not started, even once its swipe's
@@ -287,7 +288,7 @@ final class SwipeTypingSession {
         decoding: Decoding, job: Pending, trace: [SwipePoint], geometry: SwipeKeyboardGeometry,
         limit: Int, before: String, previous: SwipeLookBackState?, scores: @escaping ContextScores
     ) -> DispatchWorkItem {
-        DispatchWorkItem {
+        DispatchWorkItem(block: TypingSignposts.queued("swipe_decode") {
             let started = DispatchTime.now().uptimeNanoseconds
             guard let decoder = decoding.loaded() else { return }
             let rescorer = SwipeContextRescorer()
@@ -295,7 +296,7 @@ final class SwipeTypingSession {
             let reading = SwipeLookBack.read(
                 pool, limit: limit, before: before, previous: previous, rescorer: rescorer, scores: scores)
             job.store(reading, seconds: Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9)
-        }
+        })
     }
 
     /// Waits for a decode that is still out and delivers its result now.

@@ -268,6 +268,7 @@ class KeyboardTouchSurfaceView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        TypingSignposts.event("touch_down")
         #if DEBUG
         if TypingTiming.shared.isEnabled {
             let receipt = CACurrentMediaTime()
@@ -381,6 +382,7 @@ class KeyboardTouchSurfaceView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        TypingSignposts.event("touch_up")
         #if DEBUG
         if TypingTiming.shared.isEnabled {
             let receipt = CACurrentMediaTime()

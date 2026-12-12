@@ -67,7 +67,9 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         var bits: UInt32 = 0
         let opened = directory.flatMap { directory -> OpaquePointer? in
             let path = Array(directory.path.utf8)
-            return path.withUnsafeBufferPointer { obadh_model_open($0.baseAddress, $0.count, &status, &bits) }
+            return path.withUnsafeBufferPointer { path in
+                TypingSignposts.call("model_open") { obadh_model_open(path.baseAddress, path.count, &status, &bits) }
+            }
         }
         sessionHandle = opened.flatMap { obadh_session_new($0, personalHandle) }
         if opened != nil, bits & 4 != 0, let directory {
@@ -119,8 +121,10 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
             var keys = keys
             var status: UInt32 = 0
             let literal = keys.withUTF8 { input in
-                String(decoding: Self.readBytes { out, cap in
-                    obadh_transliterate_keys(input.baseAddress, input.count, out, cap, &status)
+                String(decoding: TypingSignposts.call("transliterate_keys") {
+                    Self.readBytes { out, cap in
+                        obadh_transliterate_keys(input.baseAddress, input.count, out, cap, &status)
+                    }
                 }, as: UTF8.self)
             }
             if status != PreeditBound.tooLongStatus { return literal }
@@ -144,8 +148,10 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         guard !keys.isEmpty else { return .none }
         var keys = keys
         return keys.withUTF8 { input in
-            EngineRecords.smiley(Self.readBytes(capacity: Int(OBADH_SMILEY_MAX_BYTES)) { out, cap in
-                obadh_smiley(input.baseAddress, input.count, 1, out, cap, nil)
+            EngineRecords.smiley(TypingSignposts.call("smiley") {
+                Self.readBytes(capacity: Int(OBADH_SMILEY_MAX_BYTES)) { out, cap in
+                    obadh_smiley(input.baseAddress, input.count, 1, out, cap, nil)
+                }
             })
         }
     }
@@ -157,8 +163,10 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         var keys = keys
         let limit = UInt32(min(8, max(1, limit)))
         return keys.withUTF8 { input in
-            EngineRecords.detailedCorrections(Self.readBytes { out, cap in
-                obadh_model_detailed(model, input.baseAddress, input.count, limit, out, cap, nil)
+            EngineRecords.detailedCorrections(TypingSignposts.call("model_detailed") {
+                Self.readBytes { out, cap in
+                    obadh_model_detailed(model, input.baseAddress, input.count, limit, out, cap, nil)
+                }
             })
         }
     }
@@ -168,8 +176,10 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         var word = word
         let limit = UInt32(min(8, max(1, limit)))
         return word.withUTF8 { input in
-            EngineRecords.stringList(Self.readBytes { out, cap in
-                obadh_model_alternatives(model, input.baseAddress, input.count, limit, out, cap)
+            EngineRecords.stringList(TypingSignposts.call("model_alternatives") {
+                Self.readBytes { out, cap in
+                    obadh_model_alternatives(model, input.baseAddress, input.count, limit, out, cap)
+                }
             })
         }
     }
@@ -177,15 +187,19 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     func frequency(of word: String) -> UInt64 {
         guard let model, !word.isEmpty else { return 0 }
         var word = word
-        return word.withUTF8 { obadh_model_frequency(model, $0.baseAddress, $0.count) }
+        return word.withUTF8 { input in
+            TypingSignposts.call("model_frequency") { obadh_model_frequency(model, input.baseAddress, input.count) }
+        }
     }
 
     func wordEmoji(endingWith text: String) -> WordEmojiMatch {
         guard let model, !text.isEmpty else { return .none }
         var text = text
         return text.withUTF8 { input in
-            EngineRecords.wordEmoji(Self.readBytes(capacity: Int(OBADH_WORD_EMOJI_MAX_BYTES)) { out, cap in
-                obadh_model_word_emoji(model, input.baseAddress, input.count, out, cap, nil)
+            EngineRecords.wordEmoji(TypingSignposts.call("model_word_emoji") {
+                Self.readBytes(capacity: Int(OBADH_WORD_EMOJI_MAX_BYTES)) { out, cap in
+                    obadh_model_word_emoji(model, input.baseAddress, input.count, out, cap, nil)
+                }
             })
         }
     }
@@ -205,9 +219,11 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         return withSession { session in
             committed.withUTF8 { context in
                 keys.withUTF8 { input in
-                    EngineRecords.rank(Self.readBytes(capacity: Self.rankCapacity) { out, cap in
-                        obadh_session_rank(session, context.baseAddress, context.count,
-                                           input.baseAddress, input.count, now, 1, gateLimit, out, cap, nil)
+                    EngineRecords.rank(TypingSignposts.call("session_rank") {
+                        Self.readBytes(capacity: Self.rankCapacity) { out, cap in
+                            obadh_session_rank(session, context.baseAddress, context.count,
+                                               input.baseAddress, input.count, now, 1, gateLimit, out, cap, nil)
+                        }
                     }, gate: true)
                 }
             }
@@ -220,9 +236,11 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         let now = Self.now
         return withSession { session in
             committed.withUTF8 { context in
-                EngineRecords.nextWords(Self.readBytes { out, cap in
-                    obadh_session_suggest(session, context.baseAddress, context.count,
-                                          nil, 0, limit, now, out, cap, nil)
+                EngineRecords.nextWords(TypingSignposts.call("session_suggest") {
+                    Self.readBytes { out, cap in
+                        obadh_session_suggest(session, context.baseAddress, context.count,
+                                              nil, 0, limit, now, out, cap, nil)
+                    }
                 })
             }
         } ?? []
@@ -235,9 +253,11 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         return withSession { session in
             committed.withUTF8 { context in
                 packed.withUnsafeBufferPointer { list in
-                    EngineRecords.scores(Self.readBytes { out, cap in
-                        obadh_session_score(session, context.baseAddress, context.count,
-                                            list.baseAddress, list.count, out, cap, nil)
+                    EngineRecords.scores(TypingSignposts.call("session_score") {
+                        Self.readBytes { out, cap in
+                            obadh_session_score(session, context.baseAddress, context.count,
+                                                list.baseAddress, list.count, out, cap, nil)
+                        }
                     })
                 }
             }
@@ -247,7 +267,9 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     func sync(committed: String) {
         var committed = committed
         _ = withSession { session in
-            committed.withUTF8 { obadh_session_sync(session, $0.baseAddress, $0.count) }
+            committed.withUTF8 { context in
+                TypingSignposts.call("session_sync") { obadh_session_sync(session, context.baseAddress, context.count) }
+            }
         }
     }
 
@@ -266,7 +288,7 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     }
 
     private func withSession<T>(_ body: (OpaquePointer) -> T) -> T? {
-        stateLock.lock()
+        lockState()
         defer { stateLock.unlock() }
         guard let sessionHandle else { return nil }
         return body(sessionHandle)
@@ -280,30 +302,36 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         var word = word
         let model = self.model
         let now = Self.now
-        stateLock.lock()
+        lockState()
         defer { stateLock.unlock() }
         return committed.withUTF8 { context in
             word.withUTF8 { text in
-                obadh_personal_learn(personalHandle, model, context.baseAddress, context.count,
-                                     text.baseAddress, text.count, event.rawValue, now, nil)
+                TypingSignposts.call("personal_learn") {
+                    obadh_personal_learn(personalHandle, model, context.baseAddress, context.count,
+                                         text.baseAddress, text.count, event.rawValue, now, nil)
+                }
             }
         }
     }
 
     func unlearn(_ receipt: UInt64) {
         guard receipt != 0 else { return }
-        stateLock.lock()
+        lockState()
         defer { stateLock.unlock() }
-        _ = obadh_personal_unlearn(personalHandle, receipt)
+        _ = TypingSignposts.call("personal_unlearn") { obadh_personal_unlearn(personalHandle, receipt) }
     }
 
     func isProtected(_ word: String) -> Bool {
         guard !word.isEmpty else { return false }
         var word = word
         let now = Self.now
-        stateLock.lock()
+        lockState()
         defer { stateLock.unlock() }
-        return word.withUTF8 { obadh_personal_is_protected(personalHandle, $0.baseAddress, $0.count, now) } == 1
+        return word.withUTF8 { input in
+            TypingSignposts.call("personal_is_protected") {
+                obadh_personal_is_protected(personalHandle, input.baseAddress, input.count, now)
+            }
+        } == 1
     }
 
     func importStore(_ bytes: Data, marker: UInt64, now: UInt64) -> UInt32 {
@@ -316,8 +344,10 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     }
 
     func exportStore() -> Data {
-        stateLock.lock()
+        lockState()
         defer { stateLock.unlock() }
+        let export = TypingSignposts.begin("personal_export")
+        defer { TypingSignposts.end(export) }
         let needed = obadh_personal_export(personalHandle, nil, 0)
         guard needed > 0 else { return Data() }
         var data = Data(count: needed)
@@ -337,6 +367,14 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         stateLock.lock()
         defer { stateLock.unlock() }
         obadh_personal_clear(personalHandle, generation)
+    }
+
+    /// Takes `stateLock`, with the wait for it as an `engine_lock` interval
+    /// in DEBUG builds.
+    private func lockState() {
+        let waiting = TypingSignposts.begin("engine_lock")
+        stateLock.lock()
+        TypingSignposts.end(waiting)
     }
 
     // MARK: - Marshalling

@@ -526,10 +526,10 @@ final class PersonalSync: @unchecked Sendable {
             return true
         }
         guard schedule else { return }
-        queue.asyncAfter(deadline: .now() + delay) { [self] in
+        queue.asyncAfter(deadline: .now() + delay, execute: TypingSignposts.queued("personal_save") { [self] in
             lock.withLock { saveScheduled = false }
             save()
-        }
+        })
     }
 
     /// Saves when something was learned since the last save.
