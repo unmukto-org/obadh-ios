@@ -105,6 +105,31 @@ These are simulator XCTest touches, not human/device acceptance. Enable Obadh on
 the dedicated simulator first. Run that one test through the ObadhKeyboardUITests
 scheme; do not substitute debug `tap`, which bypasses touch delivery.
 
+## Measured on the simulator: engine 1.0.1 and Obadh 1.1
+
+December 12, iPhone 17 simulator (iOS 27.2) on an M3 Max, Debug builds with
+Swift optimised, in the prose field of the Debug host's Keyboard Test, swipe
+off. Ten romanized sentences (168 letters, 38 spaces) go in key by key through
+the debug channel, `tap:<key>` 0.45 s apart, one recording per sentence so the
+ring never wraps. `tap` enters `handleKeyPress` directly, so these numbers
+leave out touch delivery and say nothing about it. Main thread is
+`commit_handler_start` to `commit_handler_end`; to the bar is a key's
+`suggestion_generation_start` to the first `applied` or `synchronous` end of
+that generation. Engine 1.0.0 is the same keyboard with the 1.0.0 library
+linked. One run each, milliseconds, p50 / p99:
+
+| Build | Letter, main thread | Letter, to the bar | Space, main thread | Space, to the bar |
+|---|---:|---:|---:|---:|
+| Engine 1.0.1 | 1.3 / 2.6 | 4.9 / 9.7 | 0.4 / 0.9 | 11.1 / 14.2 |
+| Engine 1.0.0 | 1.3 / 3.8 | 10.4 / 18.1 | 0.4 / 0.8 | 12.8 / 16.6 |
+| Obadh 1.1 | 1.4 / 3.2 | 6.0 / 19.2 | 0.4 / 0.9 | 2.5 / 5.4 |
+
+A letter's bar waits for `obadh_session_rank`, a space's for the next words
+(`obadh_session_suggest`). A sample of the keyboard's threads while typing
+puts about 2 ms of engine work behind each space with 1.0.1; the rest of a
+space's time to the bar is spent outside the engine call and is not
+attributed.
+
 ## Release verification
 
 Build Debug and Release, then inspect BOTH symbols and printable strings of the
