@@ -44,6 +44,7 @@
 		1956E5EE4EE1FF04FD15BBE6 /* SmartPunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A08118AF11C65C61B57AA1DA /* SmartPunctuation.swift */; };
 		1956F37AE441F1A70D5D8E21 /* SherpaOnnxC.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BE18B8779CB107BCD10B27AA /* SherpaOnnxC.xcframework */; };
 		19EEB3ECE59972CA2D17D86B /* klipy_powered_black.png in Resources */ = {isa = PBXBuildFile; fileRef = EB3A154DDEB4747E3B1EC4DF /* klipy_powered_black.png */; };
+		1C39B60F03372ED3E22EB3FE /* EngineBudgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB1A6F119D2C38E868F1D95 /* EngineBudgetTests.swift */; };
 		1C71B28A74195439D3374947 /* KeyboardInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47DAC7140E3D047C0497C569 /* KeyboardInputView.swift */; };
 		1C774E1F50653404E9283DA4 /* KeyboardLoanwordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0DFE4DFA25DFB1B513F6D36 /* KeyboardLoanwordTests.swift */; };
 		1D08D839BEF37A8FA6229464 /* TypingTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7B0FF2EA2B5222EB873F29 /* TypingTimingTests.swift */; };
@@ -595,6 +596,7 @@
 		9A52704B5167E0CA0199DD32 /* EngineContentionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineContentionTests.swift; sourceTree = "<group>"; };
 		9BFF57B1CEF3C39D97D6A19D /* ObadhKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ObadhKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9D65EFAF37CE3C5028ECCF93 /* SuggestionBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionBarView.swift; sourceTree = "<group>"; };
+		9EB1A6F119D2C38E868F1D95 /* EngineBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineBudgetTests.swift; sourceTree = "<group>"; };
 		9FE88EB2DB89652F8F11BEC4 /* VoiceModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModelStore.swift; sourceTree = "<group>"; };
 		A08118AF11C65C61B57AA1DA /* SmartPunctuation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartPunctuation.swift; sourceTree = "<group>"; };
 		A0DFE4DFA25DFB1B513F6D36 /* KeyboardLoanwordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLoanwordTests.swift; sourceTree = "<group>"; };
@@ -1045,6 +1047,7 @@
 		C15CFD943BA0CC58F2CC6B32 /* ObadhEngineTests */ = {
 			isa = PBXGroup;
 			children = (
+				9EB1A6F119D2C38E868F1D95 /* EngineBudgetTests.swift */,
 				9A52704B5167E0CA0199DD32 /* EngineContentionTests.swift */,
 				A89772E8E7EF78DA65F08EB0 /* LexiconKeepTests.swift */,
 				C621D3D5A186437B84F4BC26 /* LongPressOptionsIntegrationTests.swift */,
@@ -1725,6 +1728,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F0DC104698DCC75ED181ED27 /* AutoInsertGate.swift in Sources */,
+				1C39B60F03372ED3E22EB3FE /* EngineBudgetTests.swift in Sources */,
 				D9898295627BD68B1CEE24AD /* EngineContentionTests.swift in Sources */,
 				71572FBFADDFE6BB2A92D5AE /* EngineRecords.swift in Sources */,
 				4B96C8909FE3D01605C2DE8C /* KeyboardEngine.swift in Sources */,
