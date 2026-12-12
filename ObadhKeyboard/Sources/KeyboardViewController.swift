@@ -3242,11 +3242,26 @@ class KeyboardViewController: UIInputViewController {
         shiftEngagedAtTouchDown = false
         // A word half typed by tapping is finished as it stands; the swiped
         // word follows it as the next word.
-        commitActiveInputIfNeeded()
+        let finishedTappedWord = commitActiveInputIfNeeded()
+        // Look-back: this swipe made another reading of the one before it
+        // clearly more likely. Only a word a swipe wrote, still exactly as the
+        // swipe left it, is ever changed. The reading it had taught the engine
+        // is taken back, and the one that replaces it learned the same way.
+        if let word = reading.revisedPrevious, !finishedTappedWord, let previous = swipeCommit,
+           previous.readings.contains(where: { $0.text == word }),
+           previous.lookBack(contextBefore: textDocumentProxy.documentContextBeforeInput) != nil {
+            let replacement = previous.replacing(with: word)
+            performTextUpdate {
+                compositionController.replaceWordBeforeCursor(previous.inserted, with: replacement.inserted, in: documentEditor)
+            }
+            unlearn(previous.receipt)
+            _ = learn(word, event: .automaticKept, committedBefore: previous.textBefore)
+        }
         let contextBefore = textDocumentProxy.documentContextBeforeInput
         var commit = SwipeCommit(
             word: best.text,
             alternatives: candidates.dropFirst().map(\.text),
+            readings: reading.readings,
             contextBefore: contextBefore,
             insertsSpaces: fieldPolicy.allowsSmartSpacing)
         performTextUpdate {
@@ -3514,8 +3529,27 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
             if let fallbackKey { handleKeyPress(fallbackKey) }
             return
         }
+        // The sentence so far re-ranks the decoder's readings, in a field the
+        // engine may read. A word still being tapped out is part of the
+        // context once committed, and it stands between this swipe and the
+        // one before it.
+        let engine = self.engine
+        let reads = fieldPolicy.allowsEngineToRead
+        let context = reads ? textDocumentProxy.documentContextBeforeInput ?? "" : ""
+        let preceding = composer.hasActiveInput ? context + " " : context
+        let previous = composer.hasActiveInput || !reads ? nil : swipeCommit?.lookBack(contextBefore: context)
         swipeSession.decode(
             points, geometry: geometry, limit: suggestionSlotCount + 1,
+            before: preceding, previous: previous,
+            scores: { words, before in
+                guard reads else { return nil }
+                let answer = engine.score(committed: before, words: words)
+                guard answer.count == words.count else { return nil }
+                return answer.map {
+                    SwipeContextScore(logProbability: $0.logProbability, known: $0.known,
+                                      suppressed: $0.hiddenAfterContext)
+                }
+            },
             completion: { [weak self] reading in
                 self?.commitSwipe(reading, fallbackKey: fallbackKey)
             })

@@ -307,22 +307,31 @@ final class SwipeDecoderTests: XCTestCase {
     }
 
     @MainActor
-    func testTheDecodersOrderIsDeliveredAndACancelledDecodeIsNeverDelivered() throws {
+    func testContextReordersADecodeAndACancelledDecodeIsNeverDelivered() throws {
         let session = SwipeTypingSession(lexiconURL: Self.lexiconURL, queue: DispatchQueue(label: "swipe-test"))
         var delivered: [[String]] = []
         // আড্ডা and আদা are both spelled along a-d-a.
         let path = straight("ada", geometry: geometry)
         session.decode(path, geometry: geometry, limit: 4) { delivered.append($0.candidates.map(\.text)) }
         session.finishPending()
-        // The session hands over exactly what the decoder read from the path:
-        // its first word is the commit, whatever came before.
+        // Without context the session hands over the decoder's own order.
         let decoder = SwipeDecoder(lexicon: try Self.lexicon.get())
         XCTAssertEqual(delivered[0], decoder.decode(path, geometry: geometry, limit: 4).map(\.text))
-        XCTAssertEqual(delivered[0].count, 4)
+        let runnerUp = try XCTUnwrap(delivered[0].dropFirst().first)
+        // The model finds only the runner-up likely after the text before.
+        let scores: SwipeTypingSession.ContextScores = { words, _ in
+            words.map { SwipeContextScore(logProbability: $0 == runnerUp ? -1 : -16) }
+        }
+        session.decode(path, geometry: geometry, limit: 4, before: "আমি ", scores: scores) {
+            delivered.append($0.candidates.map(\.text))
+        }
+        session.finishPending()
+        XCTAssertEqual(delivered[1].first, runnerUp)
+        XCTAssertEqual(delivered[1].count, 4)
         session.decode(path, geometry: geometry, limit: 4) { delivered.append($0.candidates.map(\.text)) }
         session.cancelPending()
         session.finishPending()
-        XCTAssertEqual(delivered.count, 1)
+        XCTAssertEqual(delivered.count, 2)
     }
 
     @MainActor

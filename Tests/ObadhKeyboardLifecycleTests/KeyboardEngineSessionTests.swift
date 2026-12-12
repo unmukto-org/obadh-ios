@@ -318,6 +318,42 @@ final class KeyboardEngineSessionTests: XCTestCase {
         XCTAssertFalse(try bar(controller).texts.isEmpty, "Next words are offered")
     }
 
+    // MARK: Swipe
+
+    /// Lets a swipe's decode finish and the main actor apply it.
+    private func finishSwipe(_ controller: KeyboardViewController) throws {
+        let session: SwipeTypingSession = try stored("swipeSession", controller)
+        session.finishPending()
+        try settle(controller)
+    }
+
+    /// A swipe is read after the field's text. When the next swipe changes
+    /// the word before it, what the first reading taught is taken back and
+    /// the reading that replaces it is learned the same way.
+    func testALookBackChangeUnlearnsTheFirstReadingAndLearnsItsReplacement() throws {
+        let proxy = SessionDocumentProxy()
+        let (controller, engine) = try make(proxy)
+        let saved = KeyboardPreferences().swipeTypingEnabled
+        controller.handleDebugCommand("swipe", argument: "on")
+        controller.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in KeyboardPreferences().swipeTypingEnabled = saved }
+        engine.forget()
+        controller.handleDebugCommand("swipe", argument: "sara")
+        try finishSwipe(controller)
+        XCTAssertEqual(proxy.text, "সারা ")
+        XCTAssertEqual(engine.scoredContexts, [], "An empty field is read by the decoder alone")
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try finishSwipe(controller)
+        XCTAssertEqual(proxy.text, "সাড়া দিয়েছে ")
+        XCTAssertEqual(engine.scoredContexts.first, "সারা ", "Read after the text before the cursor")
+        XCTAssertEqual(engine.learned, [
+            .init(committed: "", word: "সারা", event: .automaticKept),
+            .init(committed: "", word: "সাড়া", event: .automaticKept),
+            .init(committed: "সাড়া ", word: "দিয়েছে", event: .automaticKept)
+        ])
+        XCTAssertEqual(engine.unlearned, 1, "The first reading's receipt is taken back")
+    }
+
     /// A host can name the next field while the proxy still describes the one
     /// being left (here a password field). Nothing syncs until the change
     /// lands, so the first sync in the next field reads that field, and the
@@ -400,6 +436,8 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     private var learnedStorage: [Learned] = []
     private var rankedStorage: [String] = []
     private var nextWordStorage: [String] = []
+    private var scoredStorage: [String] = []
+    private var unlearnedStorage = 0
     private var textStorage: [String] = []
 
     var synced: [String] {
@@ -411,12 +449,17 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     var ranked: [String] { lock.withLock { rankedStorage } }
     /// The text before the caret of every next-word query.
     var nextWordContexts: [String] { lock.withLock { nextWordStorage } }
+    /// The text every swipe's candidates were scored after.
+    var scoredContexts: [String] { lock.withLock { scoredStorage } }
+    /// How many receipts were taken back.
+    var unlearned: Int { lock.withLock { unlearnedStorage } }
     /// Every text handed to any call, in order.
     var texts: [String] { lock.withLock { textStorage } }
 
     func forget() {
         lock.withLock {
             syncedStorage = []; learnedStorage = []; rankedStorage = []; nextWordStorage = []; textStorage = []
+            scoredStorage = []; unlearnedStorage = 0
         }
     }
 
@@ -444,6 +487,7 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     }
     func score(committed: String, words: [String]) -> [WordScore] {
         saw(committed)
+        lock.withLock { scoredStorage.append(committed) }
         return base.score(committed: committed, words: words)
     }
     func sync(committed: String) {
@@ -461,7 +505,10 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
         lock.withLock { learnedStorage.append(.init(committed: committed, word: word, event: event)) }
         return base.learn(committed: committed, word: word, event: event)
     }
-    func unlearn(_ receipt: UInt64) { base.unlearn(receipt) }
+    func unlearn(_ receipt: UInt64) {
+        lock.withLock { unlearnedStorage += 1 }
+        base.unlearn(receipt)
+    }
     func isProtected(_ word: String) -> Bool { saw(word); return base.isProtected(word) }
 }
 
