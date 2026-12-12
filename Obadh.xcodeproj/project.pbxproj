@@ -143,6 +143,7 @@
 		53831DC7084F1A0FD0AE5F47 /* KeyboardFieldContextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FDADE4DC15CC31A1479593B /* KeyboardFieldContextUITests.swift */; };
 		540C97813BB8F24D92201AD1 /* BackspaceRepeatPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A336B255A6B67149C800BD9 /* BackspaceRepeatPolicy.swift */; };
 		54AADB3BDAE3771CDCD86292 /* MediaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A00AB9F26D81398A94CCF2F /* MediaModels.swift */; };
+		54E557598203EB126F802F22 /* SharedTypingCasesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DE689478946024F30D5F2C /* SharedTypingCasesTests.swift */; };
 		559D0ED2E1C5928B2ED01064 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9ADB202376C34EB2B402A81 /* AboutView.swift */; };
 		56B8CB1D5309EDF267753C9C /* KeyboardFieldLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AD67E712C743C6236F263A3 /* KeyboardFieldLayout.swift */; };
 		571095B6C879C68D7A229E95 /* VoiceAudioRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A051D334F966296FB7C3668 /* VoiceAudioRing.swift */; };
@@ -265,6 +266,7 @@
 		A70250A401150C2E375E946C /* MediaSafety.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396D98CFDF71BE925A453AC6 /* MediaSafety.swift */; };
 		A77F9145A5A4B4447B936400 /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200997DA7CAB0B7076B91A93 /* Brand.swift */; };
 		A925C4955B8E5268DA51D0F1 /* BackspaceDeletionPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35B18AA8869B4393EFF61797 /* BackspaceDeletionPlanner.swift */; };
+		AA300DD44DC9B3D0B18D64BC /* cases.json in Resources */ = {isa = PBXBuildFile; fileRef = 00063CD3797F64B87FCBC60A /* cases.json */; };
 		AAA19CC7E06E98EF4778D5CF /* MemoryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9190B22D2BF999398F6F6597 /* MemoryProbe.swift */; };
 		AAE907AF0609DAE42B19F6A8 /* IllustratedScenes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 176A8E77D60D0B6045BA8628 /* IllustratedScenes.swift */; };
 		AAFB2EFD6DBCBBFA265DAA16 /* KeyboardSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32B9625D19A384E972278B5 /* KeyboardSoundTests.swift */; };
@@ -467,6 +469,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		00063CD3797F64B87FCBC60A /* cases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = cases.json; sourceTree = "<group>"; };
 		02C4A582321F4278F918B259 /* KeyboardThemeUIKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardThemeUIKit.swift; sourceTree = "<group>"; };
 		0317756E838E138D95914A88 /* VoiceModelCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = VoiceModelCatalog.json; sourceTree = "<group>"; };
 		043F3A4E497B9A02D9673725 /* KeyboardTypographyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTypographyTests.swift; sourceTree = "<group>"; };
@@ -518,6 +521,7 @@
 		3FA357898E8C15A804056128 /* TextCompositionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCompositionController.swift; sourceTree = "<group>"; };
 		413422FB16F61F3C4CEE3424 /* EmojiGridMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiGridMetrics.swift; sourceTree = "<group>"; };
 		4149F8687DB5FF25B5BF7340 /* MediaCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCell.swift; sourceTree = "<group>"; };
+		42DE689478946024F30D5F2C /* SharedTypingCasesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedTypingCasesTests.swift; sourceTree = "<group>"; };
 		4540941392FAC03316773EE5 /* CursorWordDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorWordDetector.swift; sourceTree = "<group>"; };
 		47DAC7140E3D047C0497C569 /* KeyboardInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardInputView.swift; sourceTree = "<group>"; };
 		48F6752EF6C24068833D2D72 /* SwipeTrailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeTrailView.swift; sourceTree = "<group>"; };
@@ -763,6 +767,14 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		14FBAC300F1792FE22043F72 /* TypingCases */ = {
+			isa = PBXGroup;
+			children = (
+				00063CD3797F64B87FCBC60A /* cases.json */,
+			);
+			path = TypingCases;
+			sourceTree = "<group>";
+		};
 		1E9B43C59AB4E40850DE6F35 /* Klipy */ = {
 			isa = PBXGroup;
 			children = (
@@ -839,9 +851,11 @@
 				190853FEFDFC4DD5293FA6BF /* KeyboardThemeRenderingTests.swift */,
 				50D132A246A97881713FA965 /* KeyboardTouchAccuracyTests.swift */,
 				043F3A4E497B9A02D9673725 /* KeyboardTypographyTests.swift */,
+				42DE689478946024F30D5F2C /* SharedTypingCasesTests.swift */,
 				094286E16618397D90938435 /* SuggestionBarPillTests.swift */,
 				AC7B0FF2EA2B5222EB873F29 /* TypingTimingTests.swift */,
 				B49CD0AB962CCDA594B01477 /* VoiceKeyboardDeliveryTests.swift */,
+				14FBAC300F1792FE22043F72 /* TypingCases */,
 			);
 			name = ObadhKeyboardLifecycleTests;
 			path = Tests/ObadhKeyboardLifecycleTests;
@@ -1407,6 +1421,7 @@
 			files = (
 				50450A434BA56B6B9FB1A64B /* ObadhEngine in Resources */,
 				72908743157CEDAC0C091EDC /* ObadhModels in Resources */,
+				AA300DD44DC9B3D0B18D64BC /* cases.json in Resources */,
 				0052C96E4F25041AB3009861 /* klipy_powered_black.png in Resources */,
 				06DB076F547890505B170C9B /* klipy_powered_white.png in Resources */,
 			);
@@ -1823,6 +1838,7 @@
 				86B578E66F7C9459ED2B5D47 /* ObadhEngineClient.swift in Sources */,
 				D2E89C69F2E938738E19D8B9 /* ObadhIdentity.swift in Sources */,
 				D90484AFA6A1D7E89F5938DA /* PersonalStore.swift in Sources */,
+				54E557598203EB126F802F22 /* SharedTypingCasesTests.swift in Sources */,
 				00D4B416C631C6C575E514DA /* SmartPunctuation.swift in Sources */,
 				3667B26FD69E4D849636B9DC /* SuggestionBarPillTests.swift in Sources */,
 				CE4B15E4C4F4D827ACCCC696 /* SuggestionBarView.swift in Sources */,
