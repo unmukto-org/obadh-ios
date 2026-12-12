@@ -691,16 +691,38 @@ final class KeyboardSwipeTypingTests: XCTestCase {
         XCTAssertEqual(proxy.text, "তুমি ক")
     }
 
+    /// A key that types at its release waits for nothing at touch-down, so
+    /// the main thread is free while the decode finishes; its release brings
+    /// the swiped word in first.
     func testATapLandingBeforeTheDecodeFinishesIsTypedAfterTheSwipedWord() throws {
         let proxy = SwipeDocumentProxy()
         let controller = make(proxy)
         let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
         controller.handleDebugCommand("swipe", argument: "ami")
-        // No waiting: the touch-down itself must bring the word in first.
         controller.keyboardTouchSurface(surface, didBegin: .character("k"))
-        XCTAssertEqual(proxy.text, "আমি ")
+        XCTAssertEqual(proxy.text, "", "The touch-down did not wait for the decode")
         controller.keyboardTouchSurface(surface, didEnd: .character("k"), flickedDown: false)
         XCTAssertEqual(proxy.text, "আমি ক")
+
+        controller.handleDebugCommand("swipe", argument: "bhalo")
+        controller.keyboardTouchSurface(surface, didBegin: .space)
+        XCTAssertEqual(proxy.text, "আমি ক")
+        controller.keyboardTouchSurface(surface, didEnd: .space, flickedDown: false)
+        XCTAssertEqual(proxy.text, "আমি ক ভালো ", "The space after the swiped word is the one already there")
+    }
+
+    /// Delete acts at touch-down, so it waits there: it takes the whole
+    /// swiped word back, not the character before it.
+    func testADeleteLandingBeforeTheDecodeFinishesTakesTheSwipedWordBack() throws {
+        let proxy = SwipeDocumentProxy()
+        let controller = make(proxy)
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        type("tumi", controller)
+        controller.handleDebugCommand("tap", argument: "space")
+        controller.handleDebugCommand("swipe", argument: "ami")
+        controller.keyboardTouchSurface(surface, didBegin: .backspace)
+        XCTAssertEqual(proxy.text, "তুমি ")
+        controller.keyboardTouchSurfaceDidCancel(surface)
     }
 }
 

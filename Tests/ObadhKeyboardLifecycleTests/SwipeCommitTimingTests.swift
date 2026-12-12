@@ -124,6 +124,88 @@ final class SwipeCommitTimingTests: XCTestCase {
         print(Self.line("swipe_commit_main_thread", mainThread))
         XCTAssertGreaterThan(total.count, 100)
     }
+
+    /// A word tapped out fast, the next one swiped, then a space at once:
+    /// when the space lands the engine queue still holds the tapped word's
+    /// ranking and the swipe's decode. Measures the main thread in the
+    /// space's touch-down and in its release, and the longest single stretch
+    /// it is held while the finger is down, for a finger down 0, 30 and 60 ms.
+    func testASpaceRightAfterASwipe() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OBADH_BUDGETS"] != nil, "Runs only when asked")
+        let proxy = TimingDocumentProxy()
+        let controller = TimingKeyboardController(proxy: proxy)
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 393, height: 253)
+        controller.view.layoutIfNeeded()
+        let saved = KeyboardPreferences().swipeTypingEnabled
+        controller.handleDebugCommand("swipe", argument: "on")
+        controller.view.layoutIfNeeded()
+        defer {
+            controller.textWillChange(nil)
+            KeyboardPreferences().swipeTypingEnabled = saved
+        }
+        let queue: DispatchQueue = try stored("engineQueue", controller)
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        let geometry = try XCTUnwrap(SwipeKeyboardGeometry(rows: surface.keyRows))
+        func settle() {
+            for _ in 0..<3 {
+                queue.sync {}
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            }
+        }
+        settle()
+        for hold in [0.0, 0.030, 0.060] {
+            var down: [Double] = []
+            var release: [Double] = []
+            var held: [Double] = []
+            var words = 0
+            // The first round warms the files and the caches; it is not counted.
+            for round in 0..<3 {
+                for sentence in Self.sentences {
+                    proxy.text = ""
+                    proxy.cursor = 0
+                    controller.textWillChange(nil)
+                    controller.textDidChange(nil)
+                    settle()
+                    let pairs = sentence.split(separator: " ").map(String.init)
+                    for index in stride(from: 0, to: pairs.count - 1, by: 2) {
+                        // Tapped fast: each letter's ranking queued behind the last.
+                        controller.handleDebugCommand("tap", argument: pairs[index].map(String.init).joined(separator: ","))
+                        let points = path(pairs[index + 1], geometry)
+                        let before = proxy.text
+                        controller.keyboardTouchSurface(surface, didBeginSwipe: [points[0]])
+                        controller.keyboardTouchSurface(surface, didContinueSwipe: Array(points.dropFirst()))
+                        controller.keyboardTouchSurface(surface, didEndSwipe: points, fallbackKey: nil)
+                        // The space, at once.
+                        let touched = CACurrentMediaTime()
+                        controller.keyboardTouchSurface(surface, didBegin: .space)
+                        let downDone = CACurrentMediaTime()
+                        var longest = 0.0
+                        while CACurrentMediaTime() - downDone < hold {
+                            let slice = CACurrentMediaTime()
+                            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.001))
+                            longest = max(longest, CACurrentMediaTime() - slice)
+                        }
+                        let lifted = CACurrentMediaTime()
+                        controller.keyboardTouchSurface(surface, didEnd: .space, flickedDown: false)
+                        let released = CACurrentMediaTime()
+                        if round > 0, proxy.text != before {
+                            words += 1
+                            down.append((downDone - touched) * 1000)
+                            release.append((released - lifted) * 1000)
+                            held.append(longest * 1000)
+                        }
+                        settle()
+                    }
+                }
+            }
+            let label = "space_after_swipe_hold\(Int(hold * 1000))ms"
+            print(Self.line(label + "_touch_down", down))
+            print(Self.line(label + "_release", release))
+            print(Self.line(label + "_longest_while_held", held))
+            XCTAssertGreaterThan(words, 50)
+        }
+    }
 }
 
 private final class TimingKeyboardController: KeyboardViewController {

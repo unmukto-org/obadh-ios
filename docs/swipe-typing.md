@@ -159,8 +159,14 @@ vocabulary file, which is why it could be measured on English.
 A decode, its sentence context and its look-back run together on the engine
 queue, and the result comes back on the main thread as one commit: the word,
 and the change to the word before it when there is one. Nothing may be typed
-ahead of a swiped word, so any touch that lands while a decode is still out
-waits for it and applies its result first (`SwipeTypingSession.finishPending`).
+ahead of a swiped word, so whatever lands while a decode is still out applies
+its result first (`SwipeTypingSession.finishPending`), at the point where it
+acts. A key that types at its release (a letter, a symbol, space, Return) waits
+at its release, not at touch-down: the decode finishes while the finger is down
+and the main thread is free meanwhile. Every other key (delete and Shift act
+at touch-down, and page and panel keys) waits at touch-down; the next swipe's
+finger-up, a held space, a long press and a tap on the bar wait where they
+begin.
 The whole read takes about 13 ms on the simulator (see
 [Speed and memory](#speed-and-memory)); a device has to confirm how much of
 that a finger can feel.

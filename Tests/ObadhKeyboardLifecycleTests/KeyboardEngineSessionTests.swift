@@ -354,6 +354,24 @@ final class KeyboardEngineSessionTests: XCTestCase {
         XCTAssertEqual(engine.unlearned, 1, "The first reading's receipt is taken back")
     }
 
+    /// The next finger-up can come before the swipe before it is decoded.
+    /// That swipe goes in first, so the next one is read after it and
+    /// look-back still weighs it.
+    func testASwipeEndingBeforeTheOneBeforeIsDecodedIsReadAfterIt() throws {
+        let proxy = SessionDocumentProxy()
+        let (controller, engine) = try make(proxy)
+        let saved = KeyboardPreferences().swipeTypingEnabled
+        controller.handleDebugCommand("swipe", argument: "on")
+        controller.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in KeyboardPreferences().swipeTypingEnabled = saved }
+        engine.forget()
+        controller.handleDebugCommand("swipe", argument: "sara")
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try finishSwipe(controller)
+        XCTAssertEqual(engine.scoredContexts.first, "সারা ", "Read after the swipe before it")
+        XCTAssertEqual(proxy.text, "সাড়া দিয়েছে ")
+    }
+
     /// A host can name the next field while the proxy still describes the one
     /// being left (here a password field). Nothing syncs until the change
     /// lands, so the first sync in the next field reads that field, and the

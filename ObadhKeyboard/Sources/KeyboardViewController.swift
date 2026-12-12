@@ -1731,6 +1731,15 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// Keys whose touch-down only highlights and gives feedback: everything
+    /// they do happens at their release, in `handleKeyPress`.
+    private static func typesAtRelease(_ key: KeyboardKey) -> Bool {
+        switch key {
+        case .character, .symbol, .space, .returnKey: true
+        default: false
+        }
+    }
+
     private func handleKeyRelease(_ key: KeyboardKey) {
         if key == .backspace {
             endBackspacePress()
@@ -1742,6 +1751,8 @@ class KeyboardViewController: UIInputViewController {
         TypingTiming.shared.record("commit_handler_start")
         defer { TypingTiming.shared.record("commit_handler_end") }
         #endif
+        // A swiped word still being decoded goes in first (see beginTouch).
+        swipeSession.finishPending()
         if synchronizeHostInputTraits() {
             refreshKeyboard()
             return // A queued contact belonged to the previous field/layout.
@@ -2964,8 +2975,11 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func beginTouch(on key: KeyboardKey) {
-        // Nothing may be typed ahead of a swiped word still being decoded.
-        swipeSession.finishPending()
+        // Nothing may be typed ahead of a swiped word still being decoded. A
+        // key that types at its release waits there (handleKeyPress), so the
+        // decode finishes while the finger is down instead of holding the main
+        // thread at touch-down; a key that acts at touch-down waits here.
+        if !Self.typesAtRelease(key) { swipeSession.finishPending() }
         // Any touch removes the space-bar language name at once, as native does.
         hideSpaceLanguageIntro(animated: false)
         activeTouchKey = key
@@ -3322,6 +3336,9 @@ class KeyboardViewController: UIInputViewController {
 
 extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
     func keyboardTouchSurfaceShouldBeginCursorDrag(_ view: KeyboardTouchSurfaceView) -> Bool {
+        // The held space waited for nothing at touch-down: a swiped word still
+        // being decoded goes in before the caret moves.
+        swipeSession.finishPending()
         if synchronizeHostInputTraits() {
             refreshKeyboard()
             return false
@@ -3337,6 +3354,9 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
     // MARK: Long-press choices
 
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, shouldBeginLongPressOn key: KeyboardKey) -> Bool {
+        // The choices depend on the open word, which a swiped word still being
+        // decoded ends.
+        swipeSession.finishPending()
         guard case let .character(value) = key, fieldPolicy.usesBanglaComposition, keyboardMode == .letters,
               !isPanelSearchActive, let catalog = longPressCatalog,
               let button = keyButtons.first(where: { $0.key == key }) else { return false }
@@ -3528,6 +3548,9 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         fallbackKey: KeyboardKey?
     ) {
         swipeTrail.end()
+        // The swipe before this one goes in first: its word is this one's
+        // context, and look-back may change it.
+        swipeSession.finishPending()
         if synchronizeHostInputTraits() {
             refreshKeyboard()
             return // The swipe belonged to the previous field.
