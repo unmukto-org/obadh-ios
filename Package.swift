@@ -32,8 +32,6 @@ let package = Package(
                 "Keyboard/Media/MediaPanelView.swift",
                 "Keyboard/Media/MediaStateView.swift",
                 "Keyboard/Media/MediaSupport.swift",
-                "Settings/KeyboardSizingLog.swift",
-                "Settings/KeystrokeProfile.swift",
                 "Keyboard/KeyboardFeedbackController.swift",
                 "Keyboard/KeyboardKeyButton.swift",
                 "Keyboard/KeyboardKeyPreviewCallout.swift",

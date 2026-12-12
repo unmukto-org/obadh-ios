@@ -166,11 +166,13 @@ The pieces are:
   debug channel. Selection failure returns a nonzero exit status.
 - **The DEBUG control channel**: a file the extension polls in its own
   sandbox, giving scripted access to the *production* input path:
-  `tap:<keys>`, `cursor:<offset>`, `context` (log the document around the
-  cursor), `pick:<slot>`, `pickemoji`, `preview:<key>`, `autoinsert:on/off`,
-  `probe:on/off`, `glass:<style>`, `mode:<page>`. Input-behavior bugs are
-  reproduced and verified end-to-end through the same code a finger would
-  hit.
+  `tap:<keys>`, `sym:<symbol>`, `swipe:on/off/<letters>`, `cursor:<offset>`,
+  `context` (log the document around the cursor), `pick:<slot>`,
+  `pickemoji`, `preview:<key>`, `autoinsert:on/off`, `mode:<page>`,
+  `emoji[:close]`, `media:<action>` ([KLIPY](klipy.md)), `timing:<action>`
+  ([contact timing](typing-timing.md)), `probe:on/off` (the parity
+  fiducials), `advance` and `dump`. Input-behavior bugs are reproduced and
+  verified end-to-end through the same code a finger would hit.
 
 All debug tooling is `#if DEBUG`, verified absent from Release binaries.
 

@@ -5,7 +5,6 @@ import XCTest
 final class KeyboardThemeRenderingTests: XCTestCase {
   override func setUp() {
     super.setUp()
-    KeyboardGlassStyle.current = .translucent
     KeyboardTheme.legacyPresentation = false
   }
   func testSystemKeepsOriginalFillAndHasNoPerKeyGlassOrOutline() throws {

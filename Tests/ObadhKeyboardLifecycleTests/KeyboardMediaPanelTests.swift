@@ -54,7 +54,6 @@ final class KeyboardMediaPanelTests: XCTestCase {
 
     private func makeController(configured: Bool = true, enabled: Bool = true) -> KeyboardViewController {
         KeyboardTheme.legacyPresentation = false
-        KeyboardTheme.debugFullZoneStrip = false
         let controller = KeyboardViewController()
         let preferences = MediaPreferences(defaults: defaults)
         preferences.onlineMediaEnabled = enabled

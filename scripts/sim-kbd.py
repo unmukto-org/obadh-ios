@@ -20,15 +20,15 @@ PIPELINE (check -> select -> drive -> observe)
     debug <cmd>         DEBUG-only control channel (extension must be active):
                           advance                        advanceToNextInputMode()
                           mode:letters|numbers|symbols   switch page
-                          glass:regular|clear|translucent|solid   key material
+                          probe:on|off                   parity fiducials
                           dump                           log full state
+                        (full list: docs/testing.md)
     shot [out.png]      screenshot (device-pixel PNG)
     rows                detected key-row y-centres (image debug, read-only)
 
-TYPICAL SESSION (compare glass materials on the sim, mouse-free)
-    scripts/sim-kbd.py select-obadh
-    scripts/sim-kbd.py debug glass:translucent && scripts/sim-kbd.py shot /tmp/a.png
-    scripts/sim-kbd.py debug glass:regular     && scripts/sim-kbd.py shot /tmp/b.png
+TYPICAL SESSION (a measured capture on the sim, mouse-free)
+    scripts/sim-kbd.py select-obadh --measure-bg
+    scripts/sim-kbd.py debug probe:on && scripts/sim-kbd.py shot /tmp/obadh.png
     scripts/sim-kbd.py debug advance           # hand off to the native keyboard
 """
 from __future__ import annotations

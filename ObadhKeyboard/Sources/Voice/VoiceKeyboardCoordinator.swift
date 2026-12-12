@@ -297,15 +297,4 @@ final class VoiceKeyboardCoordinator {
         guard let data = persistence.data(forKey: Self.persistedKey) else { return nil }
         return try? JSONDecoder().decode(VoiceDraftReconciler.self, from: data)
     }
-
-    #if DEBUG
-    /// `voice:problem|off` shows or clears a strip message, for reviewing on the
-    /// simulator.
-    func debugShowPanel(_ argument: String?) {
-        switch argument {
-        case "off": host?.voiceShowIndicator(nil)
-        default: showProblem("অবাধ অ্যাপে ভয়েস মডেল ডাউনলোড করুন")
-        }
-    }
-    #endif
 }

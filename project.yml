@@ -113,8 +113,6 @@ targets:
       - path: Shared/Sources/Settings/MediaPreferences.swift
       - path: Shared/Sources/Settings/KeyboardInstallState.swift
       - path: Shared/Sources/Settings/ObadhIdentity.swift
-      - path: Shared/Sources/Settings/KeyboardSizingLog.swift
-      - path: Shared/Sources/Settings/KeystrokeProfile.swift
       - path: Shared/Sources/Settings/TypingTiming.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       # Clear Learned Words raises the personal store's clear marker.
@@ -163,8 +161,6 @@ targets:
       - path: Resources/Klipy
         buildPhase: resources
       - path: Shared/Sources/Settings/ObadhIdentity.swift
-      - path: Shared/Sources/Settings/KeyboardSizingLog.swift
-      - path: Shared/Sources/Settings/KeystrokeProfile.swift
       - path: Shared/Sources/Settings/TypingTiming.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       - path: Resources/ObadhModels
@@ -261,8 +257,6 @@ targets:
       - path: Resources/Klipy
         buildPhase: resources
       - path: Shared/Sources/Settings/ObadhIdentity.swift
-      - path: Shared/Sources/Settings/KeyboardSizingLog.swift
-      - path: Shared/Sources/Settings/KeystrokeProfile.swift
       - path: Shared/Sources/Settings/TypingTiming.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       - path: Resources/ObadhModels

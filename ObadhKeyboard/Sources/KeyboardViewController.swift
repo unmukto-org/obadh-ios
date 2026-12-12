@@ -278,8 +278,8 @@ class KeyboardViewController: UIInputViewController {
 
     #if DEBUG
     /// On-keyboard overlay dumping the presentation context iOS hands us in the current
-    /// host app. Toggle from the app's debug panel; capture in Messenger vs Safari vs a
-    /// legacy app to learn how the system frames the extension, then adapt to match.
+    /// host app, read by the parity suite (`probe:on`). Capture in Messenger vs Safari
+    /// vs a legacy app to learn how the system frames the extension.
     private let presentationProbeLabel = UILabel()
     /// Fiducial hairlines at the view's top edge and the strip's bottom, so any
     /// screenshot self-certifies our geometry (band = container edge → top hairline;
@@ -287,29 +287,11 @@ class KeyboardViewController: UIInputViewController {
     private let probeTopHairline = UIView()
     private let probeStripHairline = UIView()
     private var lastProbeString = ""
-    /// Forces the height we ask for, independent of the metrics we render, so the
-    /// band's law can be measured by sweeping the ask and reading the resulting
-    /// band off the fiducials (`ask:<pt>`; `ask:0` restores). DEBUG only.
-    private var debugAskOverride: CGFloat?
-    /// Complete layout-pass trace for the sizing investigation: every distinct
-    /// height the system lays us out at, with the ask in force at that moment.
-    /// The classifier's `presentationTransients` is a filtered view of this; the
-    /// filtering is what hid the race, so the raw sequence is logged separately.
-    private var lastTracedHeight: CGFloat = -1
+    /// Whether the probe is drawn, set by `probe:on|off` from the control channel.
+    /// Held for the life of the process only, so no earlier session can leave it on.
+    private static var probeEnabled = false
+    /// Drives the `frame_opportunity` timing record while the keyboard is visible.
     private var frameMonitor: CADisplayLink?
-    private var frameWindowStart: CFTimeInterval = 0
-    private var lastFrameTimestamp: CFTimeInterval = 0
-    private var frameCount = 0
-    private var droppedFrames = 0
-    private var worstFrameMs: Double = 0
-    /// Distinct laid-out heights since the last recorded presentation, `*`-marked
-    /// when the pass arrived before `viewWillAppear` (those are invisible to the
-    /// shipping classifier) and `|`-separated at each `viewWillAppear`. The probe
-    /// shows the tail; KeyboardSizingLog stores the whole thing.
-    private var layoutTrace: [String] = []
-    private var sizingRecordWrite: DispatchWorkItem?
-    private var sizingRecordIdentifier = 0
-    private var presentationUptime: Double = 0
     #endif
 
     override func loadView() {
@@ -355,9 +337,7 @@ class KeyboardViewController: UIInputViewController {
         refreshKeyboard()
         startThemeObserver()
         #if DEBUG
-        startKeyTintObserver()
         configurePresentationProbe()
-        startBandObservationProbe()
         #endif
         memoryProbe.record("viewDidLoad end")
         if Self.loadedControllers.allObjects.contains(where: { $0 !== self && $0.isPresentationActive }) {
@@ -453,9 +433,6 @@ class KeyboardViewController: UIInputViewController {
         themePhotoTask?.cancel()
         if let token = themeNotificationToken { notify_cancel(token) }
         if let token = personalClearToken { notify_cancel(token) }
-        #if DEBUG
-        stopKeyTintObserver()
-        #endif
     }
 
     /// Opens the model files and loads the personal store on the engine queue,
@@ -580,40 +557,6 @@ class KeyboardViewController: UIInputViewController {
     }
 
     #if DEBUG
-    /// Live native-parity tuning: the containing app posts a Darwin notification when
-    /// a key-tint slider changes; re-style the keys so the change shows without a
-    /// rebuild. DEBUG only.
-    private func startKeyTintObserver() {
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer else { return }
-                let controller = Unmanaged<KeyboardViewController>.fromOpaque(observer).takeUnretainedValue()
-                DispatchQueue.main.async {
-                    // A debug tunable changed. Drop the memoized metrics (its cache key
-                    // ignores debug values) and force a relayout so shadow, key tint,
-                    // and suggestion height all re-read at once.
-                    controller.metricsCache = nil
-                    controller.applyLayoutMetricsIfNeeded(force: true)
-                    controller.refreshKeyboard()
-                }
-            },
-            KeyboardPreferences.debugKeyTintDarwinName as CFString,
-            nil,
-            .deliverImmediately
-        )
-    }
-
-    private func stopKeyTintObserver() {
-        CFNotificationCenterRemoveObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            CFNotificationName(KeyboardPreferences.debugKeyTintDarwinName as CFString),
-            nil
-        )
-    }
-
     /// A yellow top-left overlay reporting the geometry iOS hands the extension: view
     /// bounds, safe-area insets, window vs screen width (side-inset tell), the height
     /// constraint, and the nearest rounded-corner ancestor (the system's container
@@ -640,7 +583,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func updatePresentationProbe() {
-        let enabled = keyboardPreferences.debugPresentationProbeEnabled
+        let enabled = Self.probeEnabled
         presentationProbeLabel.isHidden = !enabled
         probeTopHairline.isHidden = !enabled
         probeStripHairline.isHidden = !enabled
@@ -697,11 +640,8 @@ class KeyboardViewController: UIInputViewController {
             nearestRoundedAncestorDescription(), KeyboardGlassStyle.current.rawValue,
             designCompat ? "Y" : "N"
         ) + String(
-            format: "\n#%d tr %@  a%.0f p%d n%d up%.1f",
-            sizingRecordIdentifier,
-            layoutTrace.suffix(6).joined(separator: "›"),
+            format: "\na%.0f n%d up%.1f",
             preferredActiveKeyboardHeight,
-            keyboardPreferences.debugPinnedPresentation,
             presentationCount,
             CACurrentMediaTime() - processStart
         )
@@ -759,28 +699,10 @@ class KeyboardViewController: UIInputViewController {
         presentationCount += 1
         presentationTransients.removeAll()
         presentationClassified = false
-        // Diagnosis mode: hold the presentation class fixed so our asked height is
-        // identical on every presentation, isolating the system's band from our own
-        // changes. See KeyboardPreferences.debugPinnedPresentation.
-        #if DEBUG
-        // Diagnosis mode: pin the layout instead of detecting anything, so a capture
-        // run can A/B the two strip heights on device.
-        let pinned = keyboardPreferences.debugPinnedPresentation
-        if pinned != 0 {
-            presentationClassified = true
-        }
-        if KeyboardTheme.debugFullZoneStrip != (pinned == 2) {
-            KeyboardTheme.debugFullZoneStrip = pinned == 2
-            metricsCache = nil
-        }
-        #endif
         if KeyboardTheme.legacyPresentation {
             KeyboardTheme.legacyPresentation = false
             metricsCache = nil
         }
-        #if DEBUG
-        beginSizingRecord()
-        #endif
         view.setNeedsUpdateConstraints()
         feedbackController.prepare(hasFullAccess: hasFullAccess)
         // Obadh may be returning to a field another keyboard has edited since we last
@@ -818,7 +740,6 @@ class KeyboardViewController: UIInputViewController {
         memoryProbe.record("viewDidAppear entry")
         lifecycleLog.notice("OBADH-LIFECYCLE viewDidAppear — keyboard visible, build=\(AppBuildInfo.summary, privacy: .public) style=\(self.traitCollection.userInterfaceStyle == .dark ? "dark" : "light", privacy: .public) size=\(NSCoder.string(for: self.view.bounds.size), privacy: .public)")
         #if DEBUG
-        logBandObservationCandidates()
         startFrameMonitor()
         #endif
         nudgeHostPlacement()
@@ -856,8 +777,6 @@ class KeyboardViewController: UIInputViewController {
         memoryProbe.record("viewWillDisappear")
         #if DEBUG
         stopFrameMonitor()
-        // Capture short presentations too, before the deferred write would fire.
-        writeSizingRecord()
         debugChannel.stop()
         #endif
     }
@@ -865,9 +784,6 @@ class KeyboardViewController: UIInputViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard !isContentSuspended else { return }
-        #if DEBUG
-        traceLayoutPass()
-        #endif
         recordPresentationTransient()
         applyLayoutMetricsIfNeeded()
         if themePalette != nil, suggestionBar.superview != nil {
@@ -893,23 +809,13 @@ class KeyboardViewController: UIInputViewController {
     }
 
     #if DEBUG
-    /// Frame-drop monitor. The per-keystroke profile showed only ~1.1 ms of
-    /// main-thread work on an iPhone 16e, which cannot by itself feel laggy — so the
-    /// cost has to be after our code returns, in layout and GPU compositing. This
-    /// measures that directly: whether frames are actually being missed.
-    ///
-    /// Streams over USB alongside the keystroke lines:
-    ///   idevicesyslog -u <udid> -m OBADH-
+    /// Feeds TypingTiming's `frame_opportunity` record once per display frame while
+    /// the keyboard is visible (see docs/typing-timing.md).
     private func startFrameMonitor() {
         frameMonitor?.invalidate()
         let link = CADisplayLink(target: self, selector: #selector(frameTick(_:)))
         link.add(to: .main, forMode: .common)
         frameMonitor = link
-        frameWindowStart = CACurrentMediaTime()
-        frameCount = 0
-        droppedFrames = 0
-        worstFrameMs = 0
-        lastFrameTimestamp = 0
     }
 
     private func stopFrameMonitor() {
@@ -925,182 +831,7 @@ class KeyboardViewController: UIInputViewController {
             debugChannel.stop()
             return
         }
-        let now = link.timestamp
-        TypingTiming.shared.record("frame_opportunity", frameTimestamp: now, targetTimestamp: link.targetTimestamp)
-        // `targetTimestamp - timestamp` is the display's current frame budget, which
-        // varies with ProMotion, so the threshold is derived rather than hardcoded.
-        let expected = link.targetTimestamp - now
-        if lastFrameTimestamp > 0 {
-            let delta = now - lastFrameTimestamp
-            worstFrameMs = max(worstFrameMs, delta * 1000)
-            if delta > expected * 1.5 {
-                // Count how many frame slots were missed, not just that one was.
-                droppedFrames += Int((delta / max(expected, 0.0001)).rounded()) - 1
-            }
-        }
-        lastFrameTimestamp = now
-        frameCount += 1
-
-        let elapsed = now - frameWindowStart
-        guard elapsed >= 1.0 else { return }
-        if droppedFrames > 0 || worstFrameMs > 25 {
-            lifecycleLog.notice(
-                "OBADH-FRAMES \(self.frameCount, privacy: .public) frames in \(Int(elapsed * 1000), privacy: .public)ms  dropped \(self.droppedFrames, privacy: .public)  worst \(Int(self.worstFrameMs), privacy: .public)ms  budget \(Int(expected * 1000), privacy: .public)ms"
-            )
-        }
-        frameWindowStart = now
-        frameCount = 0
-        droppedFrames = 0
-        worstFrameMs = 0
-    }
-
-    /// Last-resort search for a runtime observable of the system's container band.
-    /// Two candidates the geometry argument does not already rule out:
-    ///   1. keyboard-frame notifications — if the extension receives them at all, the
-    ///      frame would be the CONTAINER's, and band = container − ourHeight − dock.
-    ///   2. conversion into the screen's fixed coordinate space, which may route
-    ///      through the remote-view transform even though `window.frame` reads (0,0).
-    /// Both are logged so a device capture can confirm or close the question.
-    private func startBandObservationProbe() {
-        let names: [Notification.Name] = [
-            UIResponder.keyboardWillShowNotification,
-            UIResponder.keyboardDidShowNotification,
-            UIResponder.keyboardWillChangeFrameNotification,
-            UIResponder.keyboardDidChangeFrameNotification
-        ]
-        for name in names {
-            NotificationCenter.default.addObserver(
-                forName: name, object: nil, queue: .main
-            ) { [weak self] note in
-                let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
-                self?.lifecycleLog.notice(
-                    "OBADH-BANDPROBE notification \(name.rawValue, privacy: .public) frame=\(frame.map(NSCoder.string(for:)) ?? "nil", privacy: .public)"
-                )
-            }
-        }
-    }
-
-    private func logBandObservationCandidates() {
-        guard let window = view.window else { return }
-        let screenSpace = window.screen.fixedCoordinateSpace
-        let inScreen = view.convert(view.bounds, to: screenSpace)
-        let windowInScreen = window.convert(window.bounds, to: screenSpace)
-        lifecycleLog.notice(
-            """
-            OBADH-BANDPROBE geometry viewInScreen=\(NSCoder.string(for: inScreen), privacy: .public) \
-            windowInScreen=\(NSCoder.string(for: windowInScreen), privacy: .public) \
-            screen=\(NSCoder.string(for: window.screen.bounds), privacy: .public) \
-            viewH=\(Int(self.view.bounds.height)) \
-            safeArea=\(NSCoder.string(for: self.view.safeAreaInsets), privacy: .public) \
-            windowSafeArea=\(NSCoder.string(for: window.safeAreaInsets), privacy: .public) \
-            windowLevel=\(window.windowLevel.rawValue)
-            """
-        )
-    }
-
-    /// Opens a sizing record for this presentation. The record is written ~1.5s after
-    /// the keyboard appears — late enough to include our own classification-driven
-    /// resize and any system resize that follows it, which is exactly the window the
-    /// shipping classifier stops watching.
-    private func beginSizingRecord() {
-        sizingRecordWrite?.cancel()
-        sizingRecordIdentifier = KeyboardSizingLog.shared.nextIdentifier()
-        presentationUptime = CACurrentMediaTime() - processStart
-        layoutTrace.append("|")
-        lastTracedHeight = -1 // Record the first pass even if a warm return has the same height.
-        let write = DispatchWorkItem { [weak self] in self?.writeSizingRecord() }
-        sizingRecordWrite = write
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: write)
-    }
-
-    private func writeSizingRecord() {
-        guard sizingRecordWrite != nil else { return }
-        sizingRecordWrite?.cancel()
-        sizingRecordWrite = nil
-        let mode: String
-        switch keyboardPreferences.debugPinnedPresentation {
-        case 1: mode = "pinned-banded"
-        case 2: mode = "pinned-bandless"
-        default: mode = "auto"
-        }
-        let presentationClass: String
-        if KeyboardTheme.legacyPresentation {
-            presentationClass = "legacy"
-        } else if KeyboardTheme.debugFullZoneStrip {
-            presentationClass = "full-zone-strip"
-        } else {
-            presentationClass = "banded"
-        }
-        // Heights seen after the first pass that matched the ask — a resize the
-        // classifier never sees, because it stops at that pass.
-        let settledIndex = layoutTrace.lastIndex { $0 == "|" } ?? 0
-        let afterAppear = layoutTrace[settledIndex...].compactMap { Double($0.filter(\.isNumber)) }
-        let ask = Double(preferredActiveKeyboardHeight)
-        let firstSettle = afterAppear.firstIndex { abs($0 - ask) < 1 }
-        let late = firstSettle.map { Array(afterAppear[($0 + 1)...]) } ?? []
-        let screen = view.window?.screen.bounds.size ?? UIScreen.main.bounds.size
-        KeyboardSizingLog.shared.append(
-            KeyboardSizingLog.Entry(
-                id: sizingRecordIdentifier,
-                date: Date(),
-                uptime: presentationUptime,
-                presentation: presentationCount,
-                pid: ProcessInfo.processInfo.processIdentifier,
-                trace: layoutTrace,
-                ask: ask,
-                strip: Double(currentMetrics.suggestionHeight),
-                settled: Double(view.bounds.height),
-                mode: mode,
-                presentationClass: presentationClass,
-                screen: "\(Int(screen.width))x\(Int(screen.height))",
-                systemVersion: UIDevice.current.systemVersion,
-                dark: traitCollection.userInterfaceStyle == .dark,
-                lateHeights: late,
-                actualStrip: Double(suggestionBar.bounds.height)
-            )
-        )
-        layoutTrace.removeAll()
-    }
-
-    /// One line per distinct height the system lays us out at, from process start
-    /// to teardown — the unfiltered ground truth behind the classifier. Includes
-    /// whether `viewWillAppear` has run, because passes before it are invisible to
-    /// the classifier and that asymmetry is a race candidate.
-    private func traceLayoutPass() {
-        let height = view.bounds.height
-        guard height != lastTracedHeight else { return }
-        lastTracedHeight = height
-        layoutTrace.append("\(Int(height))\(viewWillAppearWasCalled ? "" : "*")")
-        if layoutTrace.count > 32 {
-            layoutTrace.removeFirst(layoutTrace.count - 32)
-        }
-        lifecycleLog.notice("OBADH-GEOMETRY stripRequested=\(self.currentMetrics.suggestionHeight) stripActual=\(self.suggestionBar.bounds.height) stripY=\(self.suggestionBar.frame.minY) keysY=\(self.keyboardStack.convert(self.keyboardStack.bounds, to: self.view).minY)")
-        lifecycleLog.notice(
-            """
-            OBADH-TRACE n\(self.presentationCount) t\(Int((CACurrentMediaTime() - self.processStart) * 1000)) \
-            b\(Int(height)) ask\(Int(self.preferredActiveKeyboardHeight)) \
-            con\(Int(self.keyboardHeightConstraint?.constant ?? -1))/\(self.keyboardHeightConstraint?.isActive == true ? "on" : "off") \
-            iv\(Int(self.inputView?.bounds.height ?? -1)) win\(Int(self.view.window?.bounds.height ?? -1)) \
-            wva\(self.viewWillAppearWasCalled ? 1 : 0) cls\(self.presentationClassified ? 1 : 0)
-            """
-        )
-    }
-    #endif
-
-    #if DEBUG
-    /// Times a main-thread entry point and logs anything over one frame budget. The
-    /// keystroke profiler brackets handleKeyPress only, but the host calls BACK into
-    /// the proxy callbacks after our insert, and that work is also main-thread. A
-    /// 1.4s frame gap with a 1.1ms keystroke means the cost lives here.
-    @discardableResult
-    private func measureMain<T>(_ label: String, _ body: () -> T) -> T {
-        let t0 = CACurrentMediaTime()
-        let value = body()
-        let ms = (CACurrentMediaTime() - t0) * 1000
-        if ms > 8 {
-            lifecycleLog.notice("OBADH-STALL \(label, privacy: .public) \(Int(ms), privacy: .public)ms")
-        }
-        return value
+        TypingTiming.shared.record("frame_opportunity", frameTimestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
     }
     #endif
 
@@ -1189,9 +920,6 @@ class KeyboardViewController: UIInputViewController {
             || next.traits.isSecure != fieldPolicy.traits.isSecure
         let changed = next != fieldPolicy
         guard changed || hostDocumentIdentifier != identifier else { return false }
-        #if DEBUG
-        lifecycleLog.debug("OBADH-FIELD traits: \(String(describing: next.traits.kind), privacy: .public), case \(String(describing: next.traits.capitalization), privacy: .public), Return \(String(describing: next.traits.returnAction), privacy: .public)")
-        #endif
         hostDocumentIdentifier = identifier
         fieldPolicy = next
         if documentChanged || inputChanged {
@@ -1288,11 +1016,7 @@ class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         guard !isUpdatingTextProxy, !isCursorDragging,
               !isSettlingCursorDragCallback() else { return }
-        #if DEBUG
-        return measureMain("textDidChange") { textDidChangeBody() }
-        #else
         textDidChangeBody()
-        #endif
     }
 
     private func textDidChangeBody() {
@@ -1325,11 +1049,7 @@ class KeyboardViewController: UIInputViewController {
         super.selectionDidChange(textInput)
         guard !isUpdatingTextProxy, !isCursorDragging,
               !isSettlingCursorDragCallback() else { return }
-        #if DEBUG
-        return measureMain("selectionDidChange") { selectionDidChangeBody() }
-        #else
         selectionDidChangeBody()
-        #endif
     }
 
     private func selectionDidChangeBody() {
@@ -1764,11 +1484,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func refreshSuggestions() {
         guard !isContentSuspended else { return }
-        #if DEBUG
-        measureMain("refreshSuggestions") { refreshSuggestionsBody() }
-        #else
         refreshSuggestionsBody()
-        #endif
     }
 
     private func refreshSuggestionsBody() {
@@ -2011,8 +1727,6 @@ class KeyboardViewController: UIInputViewController {
         #if DEBUG
         TypingTiming.shared.record("commit_handler_start")
         defer { TypingTiming.shared.record("commit_handler_end") }
-        KeystrokeProfile.shared.beginKeystroke()
-        defer { KeystrokeProfile.shared.endKeystroke() }
         #endif
         if synchronizeHostInputTraits() {
             refreshKeyboard()
@@ -2086,11 +1800,7 @@ class KeyboardViewController: UIInputViewController {
                 shifted = capsLocked
                 break
             }
-            #if DEBUG
-            KeystrokeProfile.shared.measureEngine { composer.append(shifted ? value.uppercased() : value) }
-            #else
             composer.append(shifted ? value.uppercased() : value)
-            #endif
             shifted = capsLocked
             manualShiftOverride = nil
             refreshCompositionPreview()
@@ -2128,9 +1838,6 @@ class KeyboardViewController: UIInputViewController {
         case .space:
             handleSpaceKey()
         case .returnKey:
-            #if DEBUG
-            lifecycleLog.notice("OBADH-FIELD Return activated: \(String(describing: self.fieldPolicy.traits.returnAction), privacy: .public)")
-            #endif
             // Use the public Return input separately from any word replacement.
             // Hosts decide newline/submission behavior; UIKit's single-line
             // divergence on iOS 26.5 is tracked by KI-005 and a real UI test.
@@ -3002,11 +2709,6 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private var preferredActiveKeyboardHeight: CGFloat {
-        #if DEBUG
-        if let debugAskOverride {
-            return debugAskOverride
-        }
-        #endif
         let screenSize = view.window?.screen.bounds.size ?? UIScreen.main.bounds.size
         if showsMediaPanel {
             // Same sizes as the emoji panel, so moving between the two never
@@ -3540,10 +3242,6 @@ class KeyboardViewController: UIInputViewController {
         shifted = capsLocked
         manualShiftOverride = nil
         previousKeyWasSpace = false
-        #if DEBUG
-        // Durations and counts only; never the word.
-        lifecycleLog.notice("OBADH-SWIPE decode_ms=\(self.swipeSession.lastDecodeSeconds * 1000, format: .fixed(precision: 2)) candidates=\(candidates.count)")
-        #endif
         refreshKeyboard()
     }
 
@@ -4183,20 +3881,15 @@ private struct DocumentProxyEditor: TextDocumentEditing {
     let proxy: any UITextDocumentProxy
 
     // Every accessor below is a synchronous round-trip to the HOST app's process.
-    // In DEBUG each one is timed and counted (see KeystrokeProfile) because the
-    // reshape path can issue many per keypress.
+    // In DEBUG the insert and delete returns are timed (see TypingTiming).
     var contextBeforeInput: String? {
-        #if DEBUG
-        return KeystrokeProfile.shared.measureProxy(.context) { proxy.documentContextBeforeInput }
-        #else
         return proxy.documentContextBeforeInput
-        #endif
     }
 
     func insertText(_ text: String) {
         #if DEBUG
         defer { TypingTiming.shared.record("insert_return") }
-        KeystrokeProfile.shared.measureProxy(.insert) { proxy.insertText(text) }
+        proxy.insertText(text)
         #else
         proxy.insertText(text)
         #endif
@@ -4205,7 +3898,7 @@ private struct DocumentProxyEditor: TextDocumentEditing {
     func deleteBackward() {
         #if DEBUG
         defer { TypingTiming.shared.record("delete_return") }
-        KeystrokeProfile.shared.measureProxy(.delete) { proxy.deleteBackward() }
+        proxy.deleteBackward()
         #else
         proxy.deleteBackward()
         #endif
@@ -4219,8 +3912,8 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
     }
 
     /// DEBUG-only. Drives the keyboard from the agentic control channel so tooling
-    /// can switch keyboards, pages, and key materials without simulating touches.
-    /// Compile-excluded from Release (see KeyboardDebugChannel).
+    /// can switch keyboards and pages and type through the production paths
+    /// without simulating touches. Compile-excluded from Release (see KeyboardDebugChannel).
     func handleDebugCommand(_ command: String, argument: String?) {
         switch command {
         case "timing":
@@ -4233,8 +3926,6 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
                 lifecycleLog.notice("OBADH-TIMING benchmark disabled_ns=\(value.disabledNanosecondsPerCall, privacy: .public) enabled_ns=\(value.enabledNanosecondsPerCall, privacy: .public)")
             default: lifecycleLog.notice("OBADH-TIMING use timing:on|off|dump|benchmark")
             }
-        case "voice":
-            voice.debugShowPanel(argument)
         case "advance":
             // The public API the globe key calls — cycle to the next keyboard.
             advanceToNextInputMode()
@@ -4247,46 +3938,10 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
             shifted = false
             reloadKeyboardRows()
             refreshKeyboard()
-        case "glass":
-            guard let argument, let style = KeyboardGlassStyle(rawValue: argument) else {
-                lifecycleLog.notice("OBADH-DEBUG glass: unknown style \(argument ?? "", privacy: .public)")
-                return
-            }
-            KeyboardGlassStyle.current = style
-            reloadKeyboardRows()
-            refreshKeyboard()
         case "probe":
-            // Mouse-free sim driving of the presentation probe overlay.
-            keyboardPreferences.debugPresentationProbeEnabled = argument != "off"
+            // The parity suite's fiducials (scripts/parity/sweep.sh).
+            Self.probeEnabled = argument != "off"
             updatePresentationProbe()
-        case "backdrop":
-            // Structural test: does the system's container paint keyboard material
-            // BEHIND our view? If it does, our own backdrop is redundant and is what
-            // creates the band/strip seam; if it does not, we must keep painting it.
-            keyboardBackgroundView.isHidden = argument == "off"
-            lifecycleLog.notice("OBADH-DEBUG backdrop hidden=\(self.keyboardBackgroundView.isHidden)")
-        case "ask":
-            // Sizing investigation: force the asked height without touching what we
-            // render, so sweeping it isolates how the system's container band
-            // responds to the ask. `ask:0` restores the computed height.
-            let value = CGFloat(argument.flatMap(Double.init) ?? 0)
-            debugAskOverride = value > 0 ? value : nil
-            lifecycleLog.notice("OBADH-DEBUG ask override=\(self.debugAskOverride.map { String(Int($0)) } ?? "none", privacy: .public)")
-            updateKeyboardHeightConstraintIfReady()
-            applyLayoutMetricsIfNeeded(force: true)
-            view.setNeedsLayout()
-        case "strip":
-            // Force the strip height so band and strip can be varied independently
-            // while measuring.
-            switch argument {
-            case "bandless", "fullzone": KeyboardTheme.debugFullZoneStrip = true
-            case "banded": KeyboardTheme.debugFullZoneStrip = false
-            default: break
-            }
-            metricsCache = nil
-            updateKeyboardHeightConstraintIfReady()
-            applyLayoutMetricsIfNeeded(force: true)
-            refreshKeyboard()
         case "tap":
             // Inject keys through the exact production path so input behavior
             // (spaces, dari timing, composition) is scriptable on the simulator.
@@ -4309,18 +3964,6 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
             // bisarga reachable. `sym::` is the colon key on the numbers page.
             if let argument, !argument.isEmpty {
                 handleKeyPress(.symbol(.literal(argument)))
-            }
-        case "flick":
-            // Drive the iPad flick through its real delegate path, which no other
-            // command reaches: `tap` sends `.character` and `sym` sends `.symbol`,
-            // but a flick resolves the secondary itself and routes through
-            // endTouch. `flick:m` is a downward flick on the m key.
-            if let argument, argument.count == 1 {
-                keyboardTouchSurface(
-                    keyboardTouchSurface,
-                    didEnd: .character(argument),
-                    flickedDown: true
-                )
             }
         case "cursor":
             if let argument, let offset = Int(argument) {
@@ -4390,18 +4033,6 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
             refreshKeyboard()
         case "media":
             handleMediaDebugCommand(argument ?? "open")
-        case "emojisearch":
-            // Emoji search is entered by tapping the search field, which cannot be
-            // scripted, so it was the one surface the capture matrix could not
-            // reach — and it is where a real clipping bug was reported. Opens the
-            // panel, enters search, and types the query through the production key
-            // path: `emojisearch:smile`.
-            showEmojiPanel()
-            enterEmojiSearch()
-            for character in argument ?? "" {
-                handleEmojiSearchKeyPress(.character(String(character)))
-            }
-            refreshKeyboard()
         case "dump":
             lifecycleLog.notice("OBADH-DEBUG state build=\(AppBuildInfo.summary, privacy: .public) mode=\(String(describing: self.keyboardMode), privacy: .public) shifted=\(self.shifted) glass=\(KeyboardGlassStyle.current.rawValue, privacy: .public) appearance=\(self.traitCollection.userInterfaceStyle == .dark ? "dark" : "light", privacy: .public) size=\(NSCoder.string(for: self.view.bounds.size), privacy: .public) emojiPanel=\(self.showsEmojiPanel ? "shown" : "hidden") \(self.emojiPanelView.debugStateSummary, privacy: .public) mediaPanel=\(self.showsMediaPanel ? "shown" : "hidden") \(self.mediaPanelView?.debugStateSummary ?? "-", privacy: .public)")
         default:

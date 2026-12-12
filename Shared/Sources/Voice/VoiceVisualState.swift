@@ -37,21 +37,3 @@ struct VoiceLevelSmoother {
         }
     }
 }
-
-#if DEBUG
-/// Speech-like levels for reviewing the visual without a microphone: syllable-rate
-/// bursts (~4 Hz) inside phrase-length envelopes with pauses, roughly what
-/// conversational Bangla looks like to a level meter.
-enum SyntheticVoiceLevels {
-    static func frame(at time: Double) -> VoiceLevelFrame {
-        let phrase = max(0, sin(time * 0.9)) > 0.15 ? 1.0 : 0.0
-        let syllable = 0.5 + 0.5 * sin(time * 2 * .pi * 4.2) * sin(time * 2 * .pi * 1.3 + 1)
-        let level = Float(phrase * (0.35 + 0.55 * syllable))
-        let bands = (0..<VoiceLevelFrame.bandCount).map { index -> Float in
-            let tilt = 1 - Float(index) / Float(VoiceLevelFrame.bandCount) * 0.7
-            return level * tilt * Float(0.7 + 0.3 * sin(time * 3 + Double(index)))
-        }
-        return VoiceLevelFrame(level: level, isSpeech: phrase > 0, bands: bands, counter: UInt32(time * 60))
-    }
-}
-#endif

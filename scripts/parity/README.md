@@ -80,8 +80,9 @@ The device set covers both measured geometry classes (key 43 / pitch 54 below
 ## Honest limits
 
 - Runs against the **iOS 26.5 simulator runtime**, the only one installed with
-  Xcode 26.6. iOS 27 truth comes from device screenshots (the fiducials make
-  those self-measuring too; see the probe overlay switch in the debug app).
+  Xcode 26.6. iOS 27 truth comes from device screenshots. The probe is turned
+  on only through the control channel (`probe:on`), for the life of the
+  keyboard process.
 - Pressed-state colors are not covered (static captures).
 - Colour is gated on **iPhone portrait only**. iPad colour has been measured by
   hand and matches native to the unit, but is not gated.

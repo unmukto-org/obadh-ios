@@ -9,10 +9,6 @@ final class VoiceLevelFeed: @unchecked Sendable {
     private var reader: VoiceLevelReader?
     private var url: URL?
     private var lastAttempt: CFTimeInterval = 0
-    #if DEBUG
-    /// Speech-like synthetic levels, for reviewing the visual without a microphone.
-    var isSynthetic = false
-    #endif
 
     func attach(_ url: URL?) {
         lock.withLock {
@@ -30,9 +26,6 @@ final class VoiceLevelFeed: @unchecked Sendable {
     }
 
     func read() -> VoiceLevelFrame {
-        #if DEBUG
-        if isSynthetic { return SyntheticVoiceLevels.frame(at: CACurrentMediaTime()) }
-        #endif
         return lock.withLock {
             if reader == nil, let url, CACurrentMediaTime() - lastAttempt > 0.5 {
                 lastAttempt = CACurrentMediaTime()

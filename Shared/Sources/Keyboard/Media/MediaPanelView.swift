@@ -778,9 +778,6 @@ extension MediaPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
                     cache.insert(data, for: file.url)
                     return data
                 } catch {
-                    #if DEBUG
-                    await MediaDebugLog.thumbnailFailed(item: item, file: file, error: error, client: client)
-                    #endif
                     failure = error
                     // Only a bad file is worth a second try; offline is offline.
                     guard (error as? MediaFailure) == .invalid || (error as? MediaFailure) == .tooLarge else { break }
@@ -817,32 +814,3 @@ extension MediaPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
         if remaining < scrollView.bounds.width * 1.5 { model.loadMore() }
     }
 }
-
-#if DEBUG
-import OSLog
-
-/// DEBUG-only diagnosis of a thumbnail that could not be shown. Logs sizes and
-/// the container header, never a URL: request URLs can carry the app key.
-enum MediaDebugLog {
-    private static let log = Logger(subsystem: "org.unmukto.obadh.keyboard", category: "media")
-
-    static func thumbnailFailed(item: MediaItem, file: MediaFile, error: Error, client: KlipyClient) async {
-        // Scrolling a tile away cancels its load; that is not a failure.
-        if (error as? MediaFailure) == .cancelled || error is CancellationError { return }
-        var detail = "error=\(error)"
-        if let failure = error as? MediaFailure, failure == .invalid,
-           let request = KlipyAPI.mediaRequest(for: file, version: client.version),
-           let raw = try? await client.transport.send(request, maxBytes: MediaSafety.maxMediaBytes) {
-            let bytes = [UInt8](raw.data.prefix(16))
-            let header = String(decoding: bytes.prefix(6), as: UTF8.self).filter { $0.isASCII && $0.isLetter || $0.isNumber }
-            var actual = ""
-            if bytes.count >= 10, header.hasPrefix("GIF") {
-                actual = " actual=\(Int(bytes[6]) | Int(bytes[7]) << 8)x\(Int(bytes[8]) | Int(bytes[9]) << 8)"
-            }
-            let frames = CGImageSourceCreateWithData(raw.data as CFData, nil).map { CGImageSourceGetCount($0) } ?? -1
-            detail += " status=\(raw.status) got=\(raw.data.count)B header=\(header)\(actual) frames=\(frames) lastByte=\(raw.data.last.map { String($0, radix: 16) } ?? "-")"
-        }
-        log.notice("OBADH-MEDIA thumbnail failed: slug=\(item.slug.prefix(40), privacy: .public) declared=\(file.format.rawValue, privacy: .public) \(file.width)x\(file.height) \(file.bytes)B \(detail, privacy: .public)")
-    }
-}
-#endif
