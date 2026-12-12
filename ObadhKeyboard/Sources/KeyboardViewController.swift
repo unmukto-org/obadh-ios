@@ -450,8 +450,10 @@ class KeyboardViewController: UIInputViewController {
         guard personalClearToken == nil, let sync else { return }
         // The app posts this after a clear; a running keyboard drops what it
         // holds at once, so nothing cleared is ever offered or saved again.
+        // The handler runs on the engine queue: @Sendable keeps it from
+        // inheriting the main actor, whose isolation check would trap there.
         var token: Int32 = 0
-        let status = notify_register_dispatch(PersonalStore.clearedNotification, &token, engineQueue) { _ in
+        let status = notify_register_dispatch(PersonalStore.clearedNotification, &token, engineQueue) { @Sendable _ in
             sync.honourClearMarker()
         }
         if status == NOTIFY_STATUS_OK { personalClearToken = token }

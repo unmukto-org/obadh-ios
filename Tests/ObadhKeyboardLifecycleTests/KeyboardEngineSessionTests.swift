@@ -1,3 +1,4 @@
+import notify
 import UIKit
 import XCTest
 
@@ -347,18 +348,41 @@ final class KeyboardEngineSessionTests: XCTestCase {
         XCTAssertEqual(engine.synced, ["অন্য মাঠ "])
         XCTAssertFalse(engine.texts.contains { $0.contains("hunter") })
     }
+
+    // MARK: A clear from the app
+
+    /// The app clears and posts a Darwin notification; a running keyboard
+    /// handles it on its engine queue and drops what it learned.
+    func testAClearFromTheAppReachesARunningKeyboard() throws {
+        let (controller, engine) = try make()
+        try type("ami", controller)
+        try space(controller)
+        XCTAssertFalse(engine.learned.isEmpty)
+        let store = try XCTUnwrap(SessionKeyboardController.lastStore)
+        XCTAssertEqual(store.requestClear(), 1)
+        notify_post(PersonalStore.clearedNotification)
+        let deadline = Date().addingTimeInterval(5)
+        while engine.base.generation < 1, Date() < deadline { try settle(controller) }
+        XCTAssertEqual(engine.base.generation, 1, "The keyboard honoured the clear")
+    }
 }
 
 /// The production controller with a recording engine.
 @MainActor
 private final class SessionKeyboardController: KeyboardViewController {
     static var nextEngine: RecordingEngine?
+    /// The store the last controller made, so a test can clear it as the app does.
+    static var lastStore: PersonalStore?
     var proxy: SessionDocumentProxy
     init(proxy: SessionDocumentProxy) { self.proxy = proxy; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("Unused") }
     override var textDocumentProxy: any UITextDocumentProxy { proxy }
     override class func makeEngine() -> KeyboardEngine { nextEngine ?? RecordingEngine() }
-    override class func makePersonalStore() -> PersonalStore { IsolatedPersonalData.store() }
+    override class func makePersonalStore() -> PersonalStore {
+        let store = IsolatedPersonalData.store()
+        lastStore = store
+        return store
+    }
 }
 
 /// A fresh engine client that records the session and learning calls it
@@ -489,4 +513,14 @@ private final class SessionDocumentProxy: NSObject, UITextDocumentProxy {
 
     func setMarkedText(_ markedText: String, selectedRange: NSRange) { XCTFail("Fields stay plain text") }
     func unmarkText() { XCTFail("Fields stay plain text") }
+}
+
+/// The personal store goes to the real engine, as in the keyboard.
+extension RecordingEngine: PersonalStoreHandle {
+    func importStore(_ bytes: Data, marker: UInt64, now: UInt64) -> UInt32 {
+        base.importStore(bytes, marker: marker, now: now)
+    }
+    func exportStore() -> Data { base.exportStore() }
+    var generation: UInt64 { base.generation }
+    func clear(generation: UInt64) { base.clear(generation: generation) }
 }
