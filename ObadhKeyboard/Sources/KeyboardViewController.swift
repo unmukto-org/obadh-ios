@@ -213,6 +213,16 @@ class KeyboardViewController: UIInputViewController {
     /// with N-1 already irrelevant — the results were discarded by
     /// `suggestionGeneration`, but the work still ran and still cost battery.
     private var pendingSuggestionWork: DispatchWorkItem?
+    /// The next words for the text a held space will leave, asked while the
+    /// finger is down (`prefetchNextWords`); nil when none is queued.
+    private var nextWordsPrefetch: DispatchWorkItem?
+    /// A space is down and nothing has cancelled its prefetch.
+    private var spaceIsHeld = false
+    #if DEBUG
+    /// The text the last prefetch asked after, for the `next_words_prefetch`
+    /// signpost event at the release's own query.
+    private var prefetchedText: String?
+    #endif
     private var isUpdatingTextProxy = false
     /// Set while the suggestion bar is showing corrections for an already-committed word
     /// the cursor sits in, so a tap replaces that word rather than inserting a next word.
@@ -387,6 +397,7 @@ class KeyboardViewController: UIInputViewController {
         // Removing each owned subview also removes its constraints to the root.
         swipeSession.cancelPending()
         swipeSession.cancelPreparation()
+        cancelNextWordsPrefetch()
         swipeCommit = nil
         swipeTrail.clear()
         for child in [keyboardBackgroundView, suggestionBar, emojiPanelView,
@@ -772,6 +783,7 @@ class KeyboardViewController: UIInputViewController {
         mediaTransport = nil
         spaceLanguageIntroDismissal?.cancel()
         spaceLanguageIntroDismissal = nil
+        cancelNextWordsPrefetch()
         viewWillAppearWasCalled = false
         voice.hostDidDisappear()
         let sync = personalSync
@@ -1021,6 +1033,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func textDidChangeBody() {
+        cancelNextWordsPrefetch()
         synchronizeHostInputTraits(forceRead: true)
         manualShiftOverride = nil
         updateAutomaticCapitalization()
@@ -1591,6 +1604,9 @@ class KeyboardViewController: UIInputViewController {
                     self.updateCompositionSuggestionBar()
                     TypingSignposts.end(update)
                     TypingSignposts.nextFrame("bar_frame")
+                    // A space touched before this ranking arrived can tell
+                    // what its release leaves now.
+                    self.prefetchNextWords()
                     #if DEBUG
                     timingApplied = true
                     #endif
@@ -1649,6 +1665,10 @@ class KeyboardViewController: UIInputViewController {
         let slots = suggestionSlotCount
         #if DEBUG
         timingAsync = true
+        if let prefetched = prefetchedText {
+            TypingSignposts.event("next_words_prefetch", prefetched == contextBeforeInput ? "same text" : "other text")
+            prefetchedText = nil
+        }
         #endif
         scheduleSuggestionQuery("next_words") { [weak self] in
             var seen = Set<String>()
@@ -1768,6 +1788,8 @@ class KeyboardViewController: UIInputViewController {
         // A swiped word still being decoded goes in first (see beginTouch).
         swipeSession.cancelPreparation()
         swipeSession.finishPending()
+        // The key's own query follows; a prefetch not started yet is dropped.
+        cancelNextWordsPrefetch()
         if synchronizeHostInputTraits() {
             refreshKeyboard()
             return // A queued contact belonged to the previous field/layout.
@@ -2581,6 +2603,54 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// While a space is held, asks the engine queue for the next words after
+    /// the text its release will leave. The release's own query still runs
+    /// and alone updates the bar; it finds the engine's list for that text
+    /// already made instead of making it after the finger lifts (KI-014). The
+    /// prefetch only ever warms the session the release reads, so the bar
+    /// shows what it shows without it.
+    ///
+    /// Asked only when that text is settled (`textAfterHeldSpace`), at most
+    /// once a press. Anything else the finger or the field does first cancels
+    /// it if it has not started: a slide off the bar, the bar's cursor drag,
+    /// another key's touch, a change in the field, the release itself.
+    private func prefetchNextWords() {
+        guard spaceIsHeld, nextWordsPrefetch == nil, let text = textAfterHeldSpace() else { return }
+        let engine = self.engine
+        let slots = suggestionSlotCount
+        let work = DispatchWorkItem(block: TypingSignposts.queued("next_words_prefetch") {
+            _ = engine.nextWords(committed: text, limit: slots)
+        })
+        nextWordsPrefetch = work
+        #if DEBUG
+        prefetchedText = text
+        #endif
+        engineQueue.async(execute: work)
+    }
+
+    private func cancelNextWordsPrefetch() {
+        spaceIsHeld = false
+        nextWordsPrefetch?.cancel()
+        nextWordsPrefetch = nil
+    }
+
+    /// The text before the cursor once the held space is released, if that
+    /// is settled now; nil whenever the release could leave anything else or
+    /// ask for no next words. A word is open and its commit needs nothing more
+    /// (`KeyboardComposer.settledCommit`), so the release commits it and adds
+    /// a space (`handleSpaceKey`): the double-space full stop is for a space
+    /// with no word open, and a word emoji goes in only from the bar. The
+    /// text before the word is the one it began after (`wordContextBefore`),
+    /// with no read of the host.
+    private func textAfterHeldSpace() -> String? {
+        guard !isContentSuspended, !isPanelSearchActive, !swipeSession.hasPending,
+              fieldPolicy.usesBanglaComposition, fieldPolicy.allowsSuggestions, fieldPolicy.allowsEngineToRead,
+              engine.parts.languageModel,
+              let word = composer.settledCommit(allowCorrections: fieldPolicy.allowsCorrections),
+              !word.isEmpty else { return nil }
+        return wordContextBefore + word + " "
+    }
+
     private func applySmartPunctuation(_ substitution: SmartPunctuationResult) {
         for _ in 0..<substitution.deleteBefore {
             textDocumentProxy.deleteBackward()
@@ -2624,6 +2694,7 @@ class KeyboardViewController: UIInputViewController {
         suggestionGeneration &+= 1
         pendingSuggestionWork?.cancel()
         pendingSuggestionWork = nil
+        cancelNextWordsPrefetch()
         activeCursorWord = nil
         deterministicIsOOV = false
         carriedEmojis = []
@@ -3001,8 +3072,13 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func beginTouch(on key: KeyboardKey) {
-        // A key goes before a swipe's preparation that has not started.
+        // A key goes before a swipe's preparation or a held space's prefetch
+        // that has not started.
         swipeSession.cancelPreparation()
+        cancelNextWordsPrefetch()
+        #if DEBUG
+        prefetchedText = nil
+        #endif
         // Nothing may be typed ahead of a swiped word still being decoded. A
         // key that types at its release waits there (handleKeyPress), so the
         // decode finishes while the finger is down instead of holding the main
@@ -3016,10 +3092,16 @@ class KeyboardViewController: UIInputViewController {
         guard keyIsEnabled(key) else { return }
         setHighlightedKey(key)
         handleKeyTouchDown(key)
+        if key == .space {
+            spaceIsHeld = true
+            prefetchNextWords()
+        }
     }
 
     private func moveTouch(to key: KeyboardKey) {
         guard key != activeTouchKey else { return }
+        // A slide off the space bar: its release no longer types a space.
+        cancelNextWordsPrefetch()
         if let activeTouchKey {
             handleKeyRelease(activeTouchKey)
         }
@@ -3047,6 +3129,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func cancelTouch() {
+        cancelNextWordsPrefetch()
         if activeTouchKey == .shift, shiftEngagedAtTouchDown {
             // A cancelled Shift press leaves Shift as it was.
             shiftEngagedAtTouchDown = false

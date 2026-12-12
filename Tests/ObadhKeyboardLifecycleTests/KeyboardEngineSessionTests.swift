@@ -8,8 +8,11 @@ import XCTest
 /// what one test learns never reaches another.
 @MainActor
 final class KeyboardEngineSessionTests: XCTestCase {
-    private func make(_ proxy: SessionDocumentProxy = .init()) throws -> (SessionKeyboardController, RecordingEngine) {
-        let engine = RecordingEngine()
+    private func make(
+        _ proxy: SessionDocumentProxy = .init(),
+        clock: @escaping @Sendable () -> UInt64 = ObadhEngineClient.systemTime
+    ) throws -> (SessionKeyboardController, RecordingEngine) {
+        let engine = RecordingEngine(clock: clock)
         SessionKeyboardController.nextEngine = engine
         let controller = SessionKeyboardController(proxy: proxy)
         controller.loadViewIfNeeded()
@@ -628,6 +631,218 @@ final class KeyboardEngineSessionTests: XCTestCase {
         client.clear(generation: generation)
         return client.exportStore()
     }
+
+    // MARK: A held space's prefetch
+
+    /// Romanised sentences typed in the prefetch tests.
+    private static let sentences = [
+        "ami ajke office e jabo na", "tumi kemon acho", "amar bari dhakay", "bhat kheye ghumabo",
+        "kalke onek brishti hoyeche", "ei boi ta onek valo", "amra sobai mile khelbo", "ma amake dakche",
+        "rastay onek jam", "shuvo jonmodin bondhu",
+    ]
+
+    /// Two controllers with engines on one fixed time, so what they learn
+    /// weighs the same in both.
+    private func pair() throws -> (tapped: (SessionKeyboardController, RecordingEngine),
+                                   held: (SessionKeyboardController, RecordingEngine)) {
+        let time: UInt64 = 1_800_000_000
+        return (try make(clock: { time }), try make(clock: { time }))
+    }
+
+    private static func key(_ character: Character) -> KeyboardKey {
+        character == " " ? .space : .character(String(character))
+    }
+
+    /// Keys through the press handler alone, as the debug channel taps them:
+    /// nothing at touch-down, so no prefetch.
+    private func tap(_ keys: String, _ controller: KeyboardViewController) throws {
+        for character in keys {
+            controller.handleDebugCommand("tap", argument: character == " " ? "space" : String(character))
+            try settle(controller)
+        }
+    }
+
+    /// Keys as touches: the touch-down, the engine queue left to finish what
+    /// it asked (a held space's prefetch), then the release.
+    private func press(_ keys: String, _ controller: KeyboardViewController) throws {
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        for character in keys {
+            controller.keyboardTouchSurface(surface, didBegin: Self.key(character))
+            try settle(controller)
+            controller.keyboardTouchSurface(surface, didEnd: Self.key(character), flickedDown: false)
+            try settle(controller)
+        }
+    }
+
+    /// A held space asks for the next words after the text its release
+    /// leaves, and the release asks again: the bar after every key, every
+    /// ranking's bytes and the text typed are those of spaces that asked
+    /// nothing while held.
+    func testAHeldSpacesPrefetchLeavesEveryBarAsATappedSpaceDoes() throws {
+        let (tapped, held) = try pair()
+        var spaces = 0
+        for sentence in Self.sentences {
+            for character in sentence + " " {
+                try tap(String(character), tapped.0)
+                try press(String(character), held.0)
+                let label = "\(sentence) after \(tapped.0.proxy.text.debugDescription)"
+                XCTAssertEqual(try bar(held.0).texts, try bar(tapped.0).texts, label)
+                XCTAssertEqual(try bar(held.0).emojis, try bar(tapped.0).emojis, label)
+                if character == " " { spaces += 1 }
+            }
+        }
+        XCTAssertEqual(held.0.proxy.text, tapped.0.proxy.text)
+        XCTAssertEqual(held.1.rankings, tapped.1.rankings, "Every ranking's bytes")
+        XCTAssertGreaterThan(tapped.1.rankings.count, spaces)
+        // Each space asked once held and once released, after the same text.
+        let asked = tapped.1.nextWordContexts
+        XCTAssertEqual(asked.count, spaces)
+        XCTAssertEqual(held.1.nextWordContexts, asked.flatMap { [$0, $0] })
+    }
+
+    /// A prefetch that ran and was then cancelled leaves the session where
+    /// the next ranking reads the open word as if it had never run.
+    func testAPrefetchTheFingerCancelsChangesNoRankingAfterIt() throws {
+        let (tapped, held) = try pair()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", held.0)
+        try tap("ami", tapped.0)
+        try press("ami", held.0)
+        held.1.forget()
+        tapped.1.forget()
+        // The space goes down and its prefetch runs; the finger then slides
+        // onto o and lifts there.
+        held.0.keyboardTouchSurface(surface, didBegin: .space)
+        try settle(held.0)
+        XCTAssertEqual(held.1.nextWordContexts, ["আমি "])
+        held.0.keyboardTouchSurface(surface, didMoveTo: .character("o"))
+        held.0.keyboardTouchSurface(surface, didEnd: .character("o"), flickedDown: false)
+        try settle(held.0)
+        try tap("o", tapped.0)
+        XCTAssertEqual(held.1.rankings, tapped.1.rankings, "The next key's ranking")
+        XCTAssertEqual(try bar(held.0).texts, try bar(tapped.0).texts)
+        for character in " ke bolbo" {
+            try tap(String(character), tapped.0)
+            try press(String(character), held.0)
+            XCTAssertEqual(try bar(held.0).texts, try bar(tapped.0).texts, tapped.0.proxy.text)
+        }
+        XCTAssertEqual(held.0.proxy.text, "আমিও কে বলব")
+        XCTAssertEqual(held.0.proxy.text, tapped.0.proxy.text)
+        XCTAssertEqual(held.1.rankings, tapped.1.rankings)
+    }
+
+    /// Whatever ends a held space without a space drops a prefetch the
+    /// engine queue has not started, and so does the release, whose own
+    /// query then runs alone.
+    func testEveryWayAHeldSpaceEndsDropsAPrefetchNotStarted() throws {
+        let endings: [(String, (SessionKeyboardController, KeyboardTouchSurfaceView) -> Void)] = [
+            ("a slide off the space bar", { controller, surface in
+                controller.keyboardTouchSurface(surface, didMoveTo: .character("o"))
+                controller.keyboardTouchSurface(surface, didEnd: .character("o"), flickedDown: false)
+            }),
+            ("the space bar's cursor drag", { controller, surface in
+                controller.keyboardTouchSurfaceDidBeginCursorDrag(surface)
+                controller.keyboardTouchSurfaceDidEndCursorDrag(surface)
+            }),
+            ("another key's touch", { controller, surface in
+                controller.keyboardTouchSurface(surface, didBegin: .character("k"))
+                controller.keyboardTouchSurface(surface, didEnd: .character("k"), flickedDown: false)
+            }),
+            ("a change in the field", { controller, _ in
+                controller.textWillChange(nil)
+                controller.proxy.text = "নতুন "
+                controller.textDidChange(nil)
+            }),
+            ("a cancelled touch", { controller, surface in
+                controller.keyboardTouchSurfaceDidCancel(surface)
+            }),
+        ]
+        for (name, ending) in endings {
+            let (controller, engine) = try make()
+            let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+            let queue: DispatchQueue = try stored("engineQueue", controller)
+            try tap("ami", controller)
+            engine.forget()
+            queue.suspend()
+            controller.keyboardTouchSurface(surface, didBegin: .space)
+            ending(controller, surface)
+            queue.resume()
+            try settle(controller)
+            XCTAssertFalse(engine.nextWordContexts.contains("আমি "), name)
+        }
+        let (controller, engine) = try make()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        let queue: DispatchQueue = try stored("engineQueue", controller)
+        try tap("ami", controller)
+        engine.forget()
+        queue.suspend()
+        controller.keyboardTouchSurface(surface, didBegin: .space)
+        controller.keyboardTouchSurface(surface, didEnd: .space, flickedDown: false)
+        queue.resume()
+        try settle(controller)
+        XCTAssertEqual(engine.nextWordContexts, ["আমি "], "The release's own query, once")
+        XCTAssertFalse(try bar(controller).texts.isEmpty)
+    }
+
+    /// A space touched before its word's ranking arrives cannot tell what
+    /// the auto-insert gate will commit, so it asks nothing until the
+    /// ranking lands while it is still held, and nothing at all if it is
+    /// released first.
+    func testASpaceTouchedBeforeTheWordsRankingWaitsForIt() throws {
+        let (controller, engine) = try make()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        let queue: DispatchQueue = try stored("engineQueue", controller)
+        queue.suspend()
+        controller.handleDebugCommand("tap", argument: "a,m,i")
+        controller.keyboardTouchSurface(surface, didBegin: .space)
+        let prefetch: DispatchWorkItem? = try stored("nextWordsPrefetch", controller)
+        XCTAssertNil(prefetch, "Nothing is asked before the ranking")
+        queue.resume()
+        try settle(controller)
+        XCTAssertEqual(engine.nextWordContexts, ["আমি "], "Asked once the ranking arrived")
+        controller.keyboardTouchSurface(surface, didEnd: .space, flickedDown: false)
+        try settle(controller)
+        XCTAssertEqual(engine.nextWordContexts, ["আমি ", "আমি "])
+
+        engine.forget()
+        queue.suspend()
+        controller.handleDebugCommand("tap", argument: "t,u,m,i")
+        controller.keyboardTouchSurface(surface, didBegin: .space)
+        controller.keyboardTouchSurface(surface, didEnd: .space, flickedDown: false)
+        queue.resume()
+        try settle(controller)
+        XCTAssertEqual(engine.nextWordContexts, ["আমি তুমি "], "Released first: the release's query alone")
+    }
+
+    /// A swipe's finger-up reads the contexts prepared while its finger was
+    /// down, and the engine keeps four. A space touched while a swipe is read
+    /// asks nothing (its release types the swipe's word first), so no
+    /// prefetch lands between a swipe's preparation and its finger-up. A
+    /// prefetch made before a swipe began is queued ahead of that swipe's
+    /// preparation, whose contexts are then the latest the engine holds.
+    func testASpaceTouchedWhileASwipeIsReadAsksNothing() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.text = "আমি "
+        let (controller, engine) = try make(proxy)
+        let saved = KeyboardPreferences().swipeTypingEnabled
+        controller.handleDebugCommand("swipe", argument: "on")
+        controller.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in KeyboardPreferences().swipeTypingEnabled = saved }
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        let queue: DispatchQueue = try stored("engineQueue", controller)
+        try tap("ke", controller)
+        engine.forget()
+        queue.suspend()
+        controller.handleDebugCommand("swipe", argument: "bolo")
+        controller.keyboardTouchSurface(surface, didBegin: .space)
+        let prefetch: DispatchWorkItem? = try stored("nextWordsPrefetch", controller)
+        XCTAssertNil(prefetch)
+        queue.resume()
+        controller.keyboardTouchSurface(surface, didEnd: .space, flickedDown: false)
+        try settle(controller)
+        XCTAssertFalse(engine.nextWordContexts.contains("আমি কে "), "Only the text after the swiped word is asked")
+        XCTAssertTrue(proxy.text.hasPrefix("আমি কে "), proxy.text)
+        XCTAssertFalse(engine.scoredContexts.isEmpty, "The swipe was read in context")
+    }
 }
 
 /// The production controller with a recording engine.
@@ -655,11 +870,12 @@ private final class SessionKeyboardController: KeyboardViewController {
 private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     struct Learned: Equatable { let committed: String; let word: String; let event: LearnEvent }
 
-    let base = ObadhEngineClient()
+    let base: ObadhEngineClient
     private let lock = NSLock()
     private var syncedStorage: [String] = []
     private var learnedStorage: [Learned] = []
     private var rankedStorage: [String] = []
+    private var rankingStorage: [RankedCandidates] = []
     private var nextWordStorage: [String] = []
     private var scoredStorage: [String] = []
     private var preparedStorage: [String] = []
@@ -674,6 +890,8 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     var learned: [Learned] { lock.withLock { learnedStorage } }
     /// The keys of every ranking asked for.
     var ranked: [String] { lock.withLock { rankedStorage } }
+    /// Every ranking's answer, in order.
+    var rankings: [RankedCandidates] { lock.withLock { rankingStorage } }
     /// The text before the caret of every next-word query.
     var nextWordContexts: [String] { lock.withLock { nextWordStorage } }
     /// The text every swipe's candidates were scored after.
@@ -688,9 +906,14 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     var imports: Int { lock.withLock { importStorage } }
     func noteImport() { lock.withLock { importStorage += 1 } }
 
+    init(clock: @escaping @Sendable () -> UInt64 = ObadhEngineClient.systemTime) {
+        base = ObadhEngineClient(clock: clock)
+    }
+
     func forget() {
         lock.withLock {
-            syncedStorage = []; learnedStorage = []; rankedStorage = []; nextWordStorage = []; textStorage = []
+            syncedStorage = []; learnedStorage = []; rankedStorage = []; rankingStorage = []
+            nextWordStorage = []; textStorage = []
             scoredStorage = []; preparedStorage = []; unlearnedStorage = 0
         }
     }
@@ -709,8 +932,9 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     func transliterate(_ text: String) -> String { saw(text); return base.transliterate(text) }
     func rank(committed: String, keys: String, gateLimit: Int) -> RankedCandidates {
         saw(committed, keys)
-        lock.withLock { rankedStorage.append(keys) }
-        return base.rank(committed: committed, keys: keys, gateLimit: gateLimit)
+        let ranking = base.rank(committed: committed, keys: keys, gateLimit: gateLimit)
+        lock.withLock { rankedStorage.append(keys); rankingStorage.append(ranking) }
+        return ranking
     }
     func nextWords(committed: String, limit: Int) -> [NextWord] {
         saw(committed)
