@@ -33,6 +33,7 @@
 		1362AEE4B6F2A3447E777C68 /* MediaStateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C5115A4332FCCB10BE83E5 /* MediaStateView.swift */; };
 		13B3086C002CD1D5C3BB534D /* KeyboardTouchResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E33258B90523B2B7A711259 /* KeyboardTouchResolver.swift */; };
 		13C2B3E94A3E2863C072684D /* VoiceVisualState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0A35D1E63A63094ADB4377 /* VoiceVisualState.swift */; };
+		13D66BF24A2E34238F73FC01 /* LanguageModelBands.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB3DA9344D371C4D4E39D5F1 /* LanguageModelBands.swift */; };
 		140EE4CFB8F10C78D1032A15 /* EngineRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BF7633E0685B2F327A8337 /* EngineRecords.swift */; };
 		14B443384482487193F34C8C /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9EA5D130961F58065D10E2D /* KeyboardPreferences.swift */; };
 		1624A670F6617094E6815137 /* KeyboardFieldPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190D17F6799707B64EE60CE6 /* KeyboardFieldPolicy.swift */; };
@@ -182,6 +183,7 @@
 		663F37525070A163F6B80499 /* ObadhBridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A140FAB27D1F3192798424FA /* ObadhBridge.xcframework */; };
 		665215EF9A0FC7144DAD5887 /* ObadhBridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A140FAB27D1F3192798424FA /* ObadhBridge.xcframework */; };
 		6680D91918179B15B8000C59 /* SwipeGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7E0BB220F07A3E6DCDF7C8 /* SwipeGeometry.swift */; };
+		671D4D5B0BFD5945B21A134B /* LanguageModelBands.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB3DA9344D371C4D4E39D5F1 /* LanguageModelBands.swift */; };
 		689DCAC5388528CFA0DCC69D /* ObadhIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A511810E19849BD6B9BE166E /* ObadhIdentity.swift */; };
 		690EB4F6F465AF59D27378A5 /* BanglaEmojiSearchStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357A2D2EC4233E419470E4C6 /* BanglaEmojiSearchStore.swift */; };
 		69A1BB554A9CB3E70CF95720 /* SwipeTrailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48F6752EF6C24068833D2D72 /* SwipeTrailView.swift */; };
@@ -239,6 +241,7 @@
 		9164D41A989629D8282AF74A /* KeyboardThemePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6422B3E09737218C59909E5C /* KeyboardThemePreviewView.swift */; };
 		91F85E48F930B1A89DC1AA60 /* KeyboardSpatialSuggestionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81858AF86914EA4942AC51F4 /* KeyboardSpatialSuggestionTests.swift */; };
 		91FED4D335090B87BDCABC53 /* BackspaceRepeatController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E1485BB6F35E3728758EB63 /* BackspaceRepeatController.swift */; };
+		921B06D802707F055D2B66DA /* LanguageModelBands.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB3DA9344D371C4D4E39D5F1 /* LanguageModelBands.swift */; };
 		9249FCD6DDEBECFECE0D6F6F /* ObadhModels in Resources */ = {isa = PBXBuildFile; fileRef = 62363696E04B4D208F1866B8 /* ObadhModels */; };
 		93C485648F8F22F6787162CB /* KeyboardAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516107FDC4DA5C3147A60CB7 /* KeyboardAppearance.swift */; };
 		93C9FC08E3B748306599367A /* KeyboardTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63A0E44B2BF4ECEBD1F200FA /* KeyboardTheme.swift */; };
@@ -252,6 +255,7 @@
 		973AB2E7771CA2FE28711303 /* MediaFramePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD631793F79DDB0B543BB396 /* MediaFramePlayer.swift */; };
 		9772F541E0341CD863895147 /* MediaCopyPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F7B90A69DAF0510EBE8B996 /* MediaCopyPipeline.swift */; };
 		982727F3FD10846AEC43D114 /* ThemePhotoProcessingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C981F478F4742648FD165C0F /* ThemePhotoProcessingTests.swift */; };
+		9C6C4C30D8A6465C4152E12C /* LanguageModelBands.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB3DA9344D371C4D4E39D5F1 /* LanguageModelBands.swift */; };
 		9C8C51BE1003EAE2D2055205 /* SwipeContextWeights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2F836CF042819CB09DFFE2 /* SwipeContextWeights.swift */; };
 		9D68BE88462EC80851EFFC61 /* KeyboardThemeCatalog+Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF91C42D01561C1D892A0AC /* KeyboardThemeCatalog+Presets.swift */; };
 		9D77B58DEF6533810C2B0902 /* VoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30BAE5A9821B8F01A0523824 /* VoiceSettingsView.swift */; };
@@ -656,6 +660,7 @@
 		E7E75F5DA9835F870053E7D8 /* AppBuildInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBuildInfo.swift; sourceTree = "<group>"; };
 		E9EA5D130961F58065D10E2D /* KeyboardPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreferences.swift; sourceTree = "<group>"; };
 		EB3A154DDEB4747E3B1EC4DF /* klipy_powered_black.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = klipy_powered_black.png; sourceTree = "<group>"; };
+		EB3DA9344D371C4D4E39D5F1 /* LanguageModelBands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageModelBands.swift; sourceTree = "<group>"; };
 		EB4B8E1EAEC34A92CF0C1637 /* VoiceAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceAudioCapture.swift; sourceTree = "<group>"; };
 		F0DC7B9415143828336D824D /* VoicePhraseArbiter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePhraseArbiter.swift; sourceTree = "<group>"; };
 		F3758DE6A4D08F7821A9EE82 /* MediaGridLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaGridLayout.swift; sourceTree = "<group>"; };
@@ -890,6 +895,7 @@
 				E2BF7633E0685B2F327A8337 /* EngineRecords.swift */,
 				823506CDCE3CC47B4525E0AC /* KeyboardComposer.swift */,
 				8C3404A11EAB5B105B249917 /* KeyboardEngine.swift */,
+				EB3DA9344D371C4D4E39D5F1 /* LanguageModelBands.swift */,
 				859537E5D1A8A467521D4110 /* LongPressOptions.swift */,
 				B648571295FA227AEDDAA2DA /* ObadhEngineClient.swift */,
 				56AAC4510ABB86EA3558052E /* PersonalStore.swift */,
@@ -1576,6 +1582,7 @@
 				7447FC17961CB810EF8A414A /* KeyboardVariantPopupView.swift in Sources */,
 				43E9BE0076CA6F0874BB7E58 /* KlipyAPI.swift in Sources */,
 				B6E03BE7C1686E37288D0999 /* KlipyClient.swift in Sources */,
+				13D66BF24A2E34238F73FC01 /* LanguageModelBands.swift in Sources */,
 				F2ECD30B620DBEA77D49219A /* LongPressOptions.swift in Sources */,
 				FF92880947B8C676CABF5AA4 /* MediaBrowserModel.swift in Sources */,
 				31B0FC5D2D5E9C28EC747F61 /* MediaCell.swift in Sources */,
@@ -1663,6 +1670,7 @@
 				CA2CC44F410B4B5AA86BBD7E /* KeyboardViewController.swift in Sources */,
 				CF592D75014E377407E6F317 /* KlipyAPI.swift in Sources */,
 				447AF8A9D69A4B932F396E8E /* KlipyClient.swift in Sources */,
+				9C6C4C30D8A6465C4152E12C /* LanguageModelBands.swift in Sources */,
 				28597B374901D4808AE27ACD /* LongPressOptions.swift in Sources */,
 				5C61CA1EC9E352EE5DB5DDAC /* MediaBrowserModel.swift in Sources */,
 				09706419DC1B0ADD9F91307C /* MediaCell.swift in Sources */,
@@ -1735,6 +1743,7 @@
 				D9898295627BD68B1CEE24AD /* EngineContentionTests.swift in Sources */,
 				71572FBFADDFE6BB2A92D5AE /* EngineRecords.swift in Sources */,
 				4B96C8909FE3D01605C2DE8C /* KeyboardEngine.swift in Sources */,
+				671D4D5B0BFD5945B21A134B /* LanguageModelBands.swift in Sources */,
 				4F65984C21604C7C16DB0884 /* LexiconKeepTests.swift in Sources */,
 				C951243A80BCAE0CE6B20BB5 /* LongPressOptions.swift in Sources */,
 				FCB2F5D344F74C598A3D804C /* LongPressOptionsIntegrationTests.swift in Sources */,
@@ -1831,6 +1840,7 @@
 				941817F68AB83BC7F7D3916A /* KeyboardViewController.swift in Sources */,
 				31D87DAA6E61A18423B262D7 /* KlipyAPI.swift in Sources */,
 				B4D534629CBFD319A6305044 /* KlipyClient.swift in Sources */,
+				921B06D802707F055D2B66DA /* LanguageModelBands.swift in Sources */,
 				B1B067233DE42990B242ADD5 /* LongPressOptions.swift in Sources */,
 				B7C02C5AED7426E3AB843734 /* MediaBrowserModel.swift in Sources */,
 				44F51760CDE14320F3E029CC /* MediaCell.swift in Sources */,

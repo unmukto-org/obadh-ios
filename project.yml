@@ -211,6 +211,7 @@ targets:
       - path: Shared/Sources/Engine/ObadhEngineClient.swift
       - path: Shared/Sources/Engine/KeyboardEngine.swift
       - path: Shared/Sources/Engine/EngineRecords.swift
+      - path: Shared/Sources/Engine/LanguageModelBands.swift
       - path: Shared/Sources/Engine/PersonalStore.swift
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Engine/AutoInsertGate.swift
