@@ -374,4 +374,63 @@ final class SwipeDecoderTests: XCTestCase {
         session.finishPending()
         XCTAssertEqual(delivered, [[]])
     }
+
+    @MainActor
+    func testAPreparationIsTakenOverByItsSwipeAndDroppedForAnythingElse() throws {
+        let queue = DispatchQueue(label: "swipe-test")
+        let session = SwipeTypingSession(lexiconURL: Self.lexiconURL, queue: queue)
+        let previous = SwipeLookBackState(
+            readings: [SwipeCandidate(text: "কাল", keys: "kal", score: 0, logFrequency: 8),
+                       SwipeCandidate(text: "কাজ", keys: "kaj", score: -1, logFrequency: 8)],
+            contexts: ["আমি কাল ", "আমি কাজ "])
+        let contexts = SwipeLookBack.preparationOrder(before: "আমি কাল ", previous: previous)
+        XCTAssertEqual(contexts, ["আমি কাজ ", "আমি কাল "])
+        let prepared = PreparedContexts()
+        let path = straight("kori", geometry: geometry)
+
+        // Its own swipe takes it over: every context is prepared, in order,
+        // before the decode reads.
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        session.decode(path, geometry: geometry, limit: 3, before: "আমি কাল ", previous: previous) { _ in }
+        session.finishPending()
+        XCTAssertEqual(prepared.all, contexts)
+
+        // A swipe read after other text drops what has not started.
+        prepared.removeAll()
+        queue.suspend()
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        session.decode(path, geometry: geometry, limit: 3, before: "তুমি ", previous: nil) { _ in }
+        queue.resume()
+        session.finishPending()
+        XCTAssertEqual(prepared.all, [])
+
+        // So does a key, during the swipe or after its finger-up; the decode
+        // is still delivered.
+        queue.suspend()
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        session.cancelPreparation()
+        queue.resume()
+        queue.sync {}
+        XCTAssertEqual(prepared.all, [])
+        queue.suspend()
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        var delivered = 0
+        session.decode(path, geometry: geometry, limit: 3, before: "আমি কাল ", previous: previous) { _ in
+            delivered += 1
+        }
+        session.cancelPreparation()
+        queue.resume()
+        session.finishPending()
+        XCTAssertEqual(prepared.all, [])
+        XCTAssertEqual(delivered, 1)
+    }
+}
+
+/// The contexts a preparation reached, in order, from the decode queue.
+private final class PreparedContexts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String] = []
+    func append(_ value: String) { lock.lock(); values.append(value); lock.unlock() }
+    func removeAll() { lock.lock(); values.removeAll(); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return values }
 }

@@ -386,6 +386,7 @@ class KeyboardViewController: UIInputViewController {
         keyboardStack.removeFromSuperview()
         // Removing each owned subview also removes its constraints to the root.
         swipeSession.cancelPending()
+        swipeSession.cancelPreparation()
         swipeCommit = nil
         swipeTrail.clear()
         for child in [keyboardBackgroundView, suggestionBar, emojiPanelView,
@@ -1753,6 +1754,7 @@ class KeyboardViewController: UIInputViewController {
         defer { TypingTiming.shared.record("commit_handler_end") }
         #endif
         // A swiped word still being decoded goes in first (see beginTouch).
+        swipeSession.cancelPreparation()
         swipeSession.finishPending()
         if synchronizeHostInputTraits() {
             refreshKeyboard()
@@ -2976,6 +2978,8 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func beginTouch(on key: KeyboardKey) {
+        // A key goes before a swipe's preparation that has not started.
+        swipeSession.cancelPreparation()
         // Nothing may be typed ahead of a swiped word still being decoded. A
         // key that types at its release waits there (handleKeyPress), so the
         // decode finishes while the finger is down instead of holding the main
@@ -3537,6 +3541,33 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         activeTouchKey = nil
         swipeTrail.strokeColor = themePalette?.accent.uiColor ?? .systemBlue
         swipeTrail.begin(with: points)
+        prepareSwipeContexts()
+    }
+
+    /// The text a swipe is read after, and the swipe before it that look-back
+    /// may change, as the finger-up will see them. `before` is empty in a field
+    /// the engine may not read.
+    private func swipeContextInputs() -> (before: String, previous: SwipeLookBackState?) {
+        guard fieldPolicy.allowsEngineToRead else { return ("", nil) }
+        // A word still being tapped out is part of the context once
+        // committed, and it stands between this swipe and the one before it.
+        let context = textDocumentProxy.documentContextBeforeInput ?? ""
+        guard !composer.hasActiveInput else { return (context + " ", nil) }
+        return (context, swipeCommit?.lookBack(contextBefore: context))
+    }
+
+    /// While the finger is down, the engine queue does the part of the
+    /// finger-up's context scoring that depends only on the text: the model's
+    /// step and band normalisers for each context it will ask about
+    /// (`SwipeLookBack.preparationOrder`). A key touched meanwhile drops what
+    /// has not started. Answers do not change; only when the work is done.
+    private func prepareSwipeContexts() {
+        guard swipeTypingAllowed, !swipeSession.hasPending, engine.parts.languageModel else { return }
+        let inputs = swipeContextInputs()
+        let contexts = SwipeLookBack.preparationOrder(before: inputs.before, previous: inputs.previous)
+        guard !contexts.isEmpty else { return }
+        let engine = self.engine
+        swipeSession.prepare(contexts: contexts) { engine.prepareContext(committed: $0) }
     }
 
     func keyboardTouchSurface(_ view: KeyboardTouchSurfaceView, didContinueSwipe points: [SwipePoint]) {
@@ -3553,6 +3584,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         // context, and look-back may change it.
         swipeSession.finishPending()
         if synchronizeHostInputTraits() {
+            swipeSession.cancelPreparation()
             refreshKeyboard()
             return // The swipe belonged to the previous field.
         }
@@ -3561,17 +3593,13 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
             return
         }
         // The sentence so far re-ranks the decoder's readings, in a field the
-        // engine may read. A word still being tapped out is part of the
-        // context once committed, and it stands between this swipe and the
-        // one before it.
+        // engine may read.
         let engine = self.engine
         let reads = fieldPolicy.allowsEngineToRead
-        let context = reads ? textDocumentProxy.documentContextBeforeInput ?? "" : ""
-        let preceding = composer.hasActiveInput ? context + " " : context
-        let previous = composer.hasActiveInput || !reads ? nil : swipeCommit?.lookBack(contextBefore: context)
+        let inputs = swipeContextInputs()
         swipeSession.decode(
             points, geometry: geometry, limit: suggestionSlotCount + 1,
-            before: preceding, previous: previous,
+            before: inputs.before, previous: inputs.previous,
             scores: { words, before in
                 guard reads else { return nil }
                 let answer = engine.score(committed: before, words: words)
@@ -3588,6 +3616,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
 
     func keyboardTouchSurfaceDidCancelSwipe(_ view: KeyboardTouchSurfaceView) {
         swipeTrail.end()
+        swipeSession.cancelPreparation()
     }
 
     // MARK: Held Shift

@@ -372,6 +372,53 @@ final class KeyboardEngineSessionTests: XCTestCase {
         XCTAssertEqual(proxy.text, "সাড়া দিয়েছে ")
     }
 
+    /// While the finger is down, the engine queue prepares every text the
+    /// finger-up reads the swipe after: the look-back ones first, the swipe's
+    /// own last, so the engine holds it and keeps the others.
+    func testASwipePreparesTheContextsItsFingerUpReadsWhileTheFingerIsDown() throws {
+        let proxy = SessionDocumentProxy()
+        let (controller, engine) = try make(proxy)
+        let saved = KeyboardPreferences().swipeTypingEnabled
+        controller.handleDebugCommand("swipe", argument: "on")
+        controller.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in KeyboardPreferences().swipeTypingEnabled = saved }
+        engine.forget()
+        controller.handleDebugCommand("swipe", argument: "sara")
+        try finishSwipe(controller)
+        XCTAssertEqual(engine.preparedContexts, [], "An empty field has no context to prepare")
+        controller.handleDebugCommand("swipe", argument: "diyeche")
+        try finishSwipe(controller)
+        XCTAssertEqual(proxy.text, "সাড়া দিয়েছে ")
+        XCTAssertEqual(engine.preparedContexts.last, "সারা ")
+        XCTAssertGreaterThan(engine.preparedContexts.count, 1, "The look-back's contexts are prepared too")
+        XCTAssertEqual(engine.preparedContexts.sorted(), engine.scoredContexts.sorted())
+    }
+
+    /// A key touched while the finger is still down goes first: the
+    /// preparation the engine queue has not started is dropped.
+    func testAKeyTouchedDuringASwipeDropsItsPreparation() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.text = "আমি "
+        let (controller, engine) = try make(proxy)
+        let saved = KeyboardPreferences().swipeTypingEnabled
+        controller.handleDebugCommand("swipe", argument: "on")
+        controller.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in KeyboardPreferences().swipeTypingEnabled = saved }
+        engine.forget()
+        let surface: KeyboardTouchSurfaceView = try stored("keyboardTouchSurface", controller)
+        let queue: DispatchQueue = try stored("engineQueue", controller)
+        // The engine queue is busy until the key's touch-down.
+        queue.suspend()
+        controller.keyboardTouchSurface(surface, didBeginSwipe: [SwipePoint(x: 40, y: 80, time: 0)])
+        controller.keyboardTouchSurface(surface, didBegin: .character("k"))
+        queue.resume()
+        controller.keyboardTouchSurfaceDidCancelSwipe(surface)
+        controller.keyboardTouchSurface(surface, didEnd: .character("k"), flickedDown: false)
+        try settle(controller)
+        XCTAssertEqual(engine.preparedContexts, [])
+        XCTAssertEqual(proxy.text, "আমি ক")
+    }
+
     /// A host can name the next field while the proxy still describes the one
     /// being left (here a password field). Nothing syncs until the change
     /// lands, so the first sync in the next field reads that field, and the
@@ -615,6 +662,7 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     private var rankedStorage: [String] = []
     private var nextWordStorage: [String] = []
     private var scoredStorage: [String] = []
+    private var preparedStorage: [String] = []
     private var unlearnedStorage = 0
     private var importStorage = 0
     private var textStorage: [String] = []
@@ -630,6 +678,8 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     var nextWordContexts: [String] { lock.withLock { nextWordStorage } }
     /// The text every swipe's candidates were scored after.
     var scoredContexts: [String] { lock.withLock { scoredStorage } }
+    /// The texts prepared for a swipe's finger-up, in order.
+    var preparedContexts: [String] { lock.withLock { preparedStorage } }
     /// How many receipts were taken back.
     var unlearned: Int { lock.withLock { unlearnedStorage } }
     /// Every text handed to any call, in order.
@@ -641,7 +691,7 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     func forget() {
         lock.withLock {
             syncedStorage = []; learnedStorage = []; rankedStorage = []; nextWordStorage = []; textStorage = []
-            scoredStorage = []; unlearnedStorage = 0
+            scoredStorage = []; preparedStorage = []; unlearnedStorage = 0
         }
     }
 
@@ -676,6 +726,11 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
         saw(committed)
         lock.withLock { syncedStorage.append(committed) }
         base.sync(committed: committed)
+    }
+    func prepareContext(committed: String) {
+        saw(committed)
+        lock.withLock { preparedStorage.append(committed) }
+        base.prepareContext(committed: committed)
     }
     func alternatives(for word: String, limit: Int) -> [String] {
         saw(word)

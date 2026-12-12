@@ -193,6 +193,10 @@ final class SwipeTypingSession {
     private let decoding: Decoding
     private let queue: DispatchQueue
     private var pending: Pending?
+    /// The contexts prepared for the swipe in progress, until its finger-up,
+    /// and the work that prepares them, until the next preparation.
+    private var prepared: [String] = []
+    private var preparation: [DispatchWorkItem] = []
     /// How long the last delivered decode took on its queue, including the
     /// context scoring and, the first time, mapping the vocabulary.
     private(set) var lastDecodeSeconds: TimeInterval = 0
@@ -204,6 +208,40 @@ final class SwipeTypingSession {
 
     /// False when the vocabulary is not in the bundle.
     var isAvailable: Bool { decoding.url != nil }
+
+    /// Whether a decode is still out.
+    var hasPending: Bool { pending != nil }
+
+    /// While the finger is still down, queues `prepare` for each of
+    /// `contexts` (`SwipeLookBack.preparationOrder`), one item each, so the
+    /// work that depends only on the text is done before the finger-up asks
+    /// for it. The vocabulary is mapped first when it is not mapped. A decode
+    /// whose contexts are these keeps the work queued ahead of it; any other
+    /// decode drops it, and anything else that needs the queue first calls
+    /// `cancelPreparation`.
+    func prepare(contexts: [String], prepare: @escaping @Sendable (String) -> Void) {
+        cancelPreparation()
+        let items = Self.preparation(decoding: decoding, contexts: contexts, prepare: prepare)
+        prepared = contexts
+        preparation = items
+        items.forEach { queue.async(execute: $0) }
+    }
+
+    /// The preparation's work items, built outside the main actor (see `work`).
+    private nonisolated static func preparation(
+        decoding: Decoding, contexts: [String], prepare: @escaping @Sendable (String) -> Void
+    ) -> [DispatchWorkItem] {
+        [DispatchWorkItem { _ = decoding.loaded() }] + contexts.map { context in DispatchWorkItem { prepare(context) } }
+    }
+
+    /// Drops the preparation that has not started, even once its swipe's
+    /// decode is queued; one already running finishes. Answers do not depend
+    /// on it.
+    func cancelPreparation() {
+        preparation.forEach { $0.cancel() }
+        preparation = []
+        prepared = []
+    }
 
     /// Decodes `trace` on the session's queue. `scores` runs there too.
     ///
@@ -221,6 +259,15 @@ final class SwipeTypingSession {
         completion: @escaping @MainActor (SwipeReading) -> Void
     ) {
         finishPending()
+        // The preparation queued ahead is this decode's own work when it was
+        // for these contexts; otherwise it would only delay the decode. What
+        // has not started stays cancellable: a key that comes before the
+        // decode is done waits for the decode only, which then does just the
+        // share of that work it needs.
+        if prepared != SwipeLookBack.preparationOrder(before: before, previous: previous) {
+            cancelPreparation()
+        }
+        prepared = []
         let job = Pending()
         job.completion = completion
         let work = Self.work(decoding: decoding, job: job, trace: trace, geometry: geometry,
