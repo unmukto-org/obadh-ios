@@ -93,7 +93,11 @@ final class KeyboardFieldTestViewController: UIViewController, UITextFieldDelega
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        fields.first?.becomeFirstResponder()
+        // `--focus=<name>` starts in that field (`--focus=email`), so a timing
+        // run can type there through the debug channel without a touch.
+        let focus = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--focus=") }
+            .map { "field-" + $0.dropFirst("--focus=".count) }
+        (fields.first { $0.accessibilityIdentifier == focus } ?? fields.first)?.becomeFirstResponder()
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {

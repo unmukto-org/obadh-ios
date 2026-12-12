@@ -2466,14 +2466,24 @@ class KeyboardViewController: UIInputViewController {
         guard !composer.hasActiveInput else { return }
         let proxy = textDocumentProxy
         let literal = !fieldPolicy.usesBanglaComposition
+        // A Bangla digit is a numeral on its own; it never starts a smiley.
+        let mayStartSmiley = fieldPolicy.allowsSmileys
+            && !keys.unicodeScalars.contains(where: KeyboardComposer.isBanglaDigit)
+            && engine.smiley(keys).isPrefix
+        // The text before the word is for the engine, which reads only fields
+        // Obadh composes Bangla in. In a literal field (email, URL, a password,
+        // ASCII) every key starts a word, and each read is a synchronous query
+        // to the host, so it reads only for a key that may start a smiley.
+        guard !literal || mayStartSmiley else {
+            wordContextBefore = ""
+            composer.beginInput(literal: true, allowsSmileys: false, wordContext: nil)
+            return
+        }
         let context = proxy.documentContextBeforeInput
-        wordContextBefore = context ?? ""
+        wordContextBefore = literal ? "" : context ?? ""
         let wordContext = fieldPolicy.allowsSuggestions && !literal
             ? (before: wordContextBefore, after: proxy.documentContextAfterInput ?? "") : nil
-        // A Bangla digit is a numeral on its own; it never starts a smiley.
-        guard fieldPolicy.allowsSmileys,
-              !keys.unicodeScalars.contains(where: KeyboardComposer.isBanglaDigit),
-              engine.smiley(keys).isPrefix else {
+        guard mayStartSmiley else {
             composer.beginInput(literal: literal, allowsSmileys: false, wordContext: wordContext)
             return
         }

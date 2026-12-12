@@ -120,7 +120,8 @@ emoji cases, which name only the web, run for the record: they print what
 differs and do not fail.
 
 The DEBUG launch argument `--keyboard-field-test` opens actual email, URL,
-numeric/decimal, search, OTP, Latin, uncorrected Bangla and multiline editors.
+numeric/decimal, search, OTP, Latin, uncorrected Bangla and multiline editors;
+`--focus=<name>` (`--focus=email`) starts in that one instead of the first.
 `KeyboardFieldContextUITests` types through the touch surface and real keyboard
 service, compares native Return, and verifies text preservation across fields.
 Enable Obadh first through the existing Settings presentation test; use the same

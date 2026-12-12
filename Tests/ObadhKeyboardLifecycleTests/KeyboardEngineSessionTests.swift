@@ -406,6 +406,34 @@ final class KeyboardEngineSessionTests: XCTestCase {
         XCTAssertEqual(engine.base.generation, 1, "The keyboard honoured the clear")
     }
 
+    // MARK: Asking the host
+
+    /// In a literal field every key starts a word. The text around it is for
+    /// the engine, which reads only fields Obadh composes Bangla in, so a
+    /// letter there asks the host for nothing; as in 1.1, only a key that may
+    /// start a smiley reads what is before it.
+    func testALetterInALiteralFieldAsksTheHostForNothing() throws {
+        for kind: UIKeyboardType in [.emailAddress, .URL, .asciiCapable] {
+            let proxy = SessionDocumentProxy()
+            proxy.keyboardType = kind
+            proxy.text = "name"
+            let (controller, engine) = try make(proxy)
+            engine.forget()
+            proxy.forgetReads()
+            try type("abcdefgh", controller)
+            XCTAssertEqual(proxy.text, "nameabcdefgh")
+            XCTAssertEqual(proxy.contextReads, 0, "\(kind.rawValue)")
+            XCTAssertTrue(engine.synced.isEmpty && engine.ranked.isEmpty, "The engine reads nothing here")
+        }
+        let proxy = SessionDocumentProxy()
+        proxy.keyboardType = .asciiCapable
+        proxy.text = "hi "
+        let (controller, _) = try make(proxy)
+        proxy.forgetReads()
+        try type(":", controller)
+        XCTAssertGreaterThan(proxy.contextReads, 0, "A colon may start a smiley: what is before it decides")
+    }
+
     // MARK: Two controllers, one engine
 
     private func second(sharing engine: RecordingEngine) throws -> SessionKeyboardController {
@@ -656,11 +684,17 @@ private final class SessionDocumentProxy: NSObject, UITextDocumentProxy {
     var exposesContext = true
     var documentIdentifier = UUID()
     private var utf16: [UInt16] { Array(text.utf16) }
+    /// How many times the keyboard asked for the text around the cursor: in
+    /// the keyboard each is a synchronous query to the host.
+    private(set) var contextReads = 0
+    func forgetReads() { contextReads = 0 }
     var documentContextBeforeInput: String? {
-        exposesContext ? String(decoding: utf16.prefix(cursor), as: UTF16.self) : nil
+        contextReads += 1
+        return exposesContext ? String(decoding: utf16.prefix(cursor), as: UTF16.self) : nil
     }
     var documentContextAfterInput: String? {
-        exposesContext ? String(decoding: utf16.dropFirst(cursor), as: UTF16.self) : nil
+        contextReads += 1
+        return exposesContext ? String(decoding: utf16.dropFirst(cursor), as: UTF16.self) : nil
     }
     var selectedText: String? { nil }
     var documentInputMode: UITextInputMode? { nil }
