@@ -271,74 +271,34 @@ def write_binary(records: list[EmojiRecord], destination: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Bangla "type-as-you-go" emoji suggestion artifact (emoji-bn.bin, OBEMOJIBN1).
+# Bangla emoji search index (emoji-bn-search.bin, OBEMOJIBN1).
 #
-# A tiny sorted-key binary mapping a normalized Bangla WORD -> up to 3 emoji
-# (best first). Built from a hand-curated colloquial map (the quality core) laid
-# over CLDR Bengali annotations (coverage). The Unicode emoji-frequency ranking
-# is used ONLY here at build time to order/choose emoji — nothing frequency-
-# related ships, so there's zero runtime cost or memory. Consumed by
-# BanglaEmojiSuggestionStore via exact binary search.
+# A sorted-key binary mapping a normalized Bangla token to up to 16 emoji (best
+# first), from CLDR's Bengali annotations. The Unicode emoji-frequency ranking
+# orders the emoji at build time only. Read by BanglaEmojiSearchStore. The
+# emoji offered for a typed word come from the engine (bn_emoji.bin).
 # ---------------------------------------------------------------------------
 
 CLDR_ANNOTATIONS_BN_URL = (
     "https://raw.githubusercontent.com/unicode-org/cldr-json/main/"
     "cldr-json/cldr-annotations-full/annotations/bn/annotations.json"
 )
-CLDR_ANNOTATIONS_DERIVED_BN_URL = (
-    "https://raw.githubusercontent.com/unicode-org/cldr-json/main/"
-    "cldr-json/cldr-annotations-derived-full/annotationsDerived/bn/annotations.json"
-)
 EMOJI_FREQUENCY_URL = "https://home.unicode.org/emoji/emoji-frequency/"
 EMOJI_BN_BIN_MAGIC = b"OBEMOJIBN1"
 EMOJI_BN_BIN_VERSION = 1
 EMOJI_DATA_VERSION = 1700  # Emoji 17.0
-EMOJI_BN_SEPARATOR = "\x1f"  # joins the (up to 3) emoji in a record's value
-MAX_EMOJI_PER_WORD = 3
-# A word earns a mapping if it NAMES an emoji centrally — appears in a tts (primary
-# name) of at most this many tokens (1 = the emoji's whole name is the word) — or
-# is unambiguous (maps to at most UNAMBIGUOUS_DF emoji). This keeps concrete nouns
-# (নাক→👃, হাত→👋) and gets their ORDER right, without a blunt frequency count.
-PRIMARY_TTS_MAX_SPAN = 3
-UNAMBIGUOUS_DF = 2
+EMOJI_BN_SEPARATOR = "\x1f"  # joins the emoji in a record's value
 ZWNJ = "‌"
 ZWJ = "‍"
 
-# Truly generic Bangla annotation tokens that carry no emoji signal on their own
-# (they describe a body part / category shared by many emoji). Everything else in
-# CLDR is trusted; the df ceiling above is the backstop for the rest.
-GENERIC_BANGLA_TOKENS = {
-    # Only genuinely abstract / grammatical / category words that smear across
-    # many emoji with no single natural choice. Concrete nouns are deliberately
-    # NOT blocked (হাত→👋, চোখ→👀, নাক→👃, কান→👂) — the df backstop plus the
-    # primary-name (tts) + frequency ranking pick a good emoji for those.
-    "মুখ", "শরীর",            # face / body — primary name of dozens of (animal) faces
-    "রঙ", "রং", "রঙের",       # color
-    "জিনিস", "বস্তু", "সরঞ্জাম",  # thing / object / tool
-    "মানুষ", "ব্যক্তি", "লোক",   # person / human
-    "প্রাণী", "পশু", "পশুপাখি",  # animal (category)
-    "চিহ্ন", "প্রতীক",         # sign / symbol
-    "ধরন", "ধরনের", "রকম",     # type / kind
-    "একটি", "একটা",           # a / one
-}
-
 
 def normalize_bangla(value: str) -> str:
-    """Byte-for-byte identical to BanglaEmojiSuggestionStore.normalize in Swift:
+    """Byte-for-byte identical to BanglaEmojiSearchStore.normalize in Swift:
     NFC, strip ZWNJ/ZWJ, trim. (Do NOT strip combining marks — Bangla matras are
     essential, unlike the Latin `normalize` above.)"""
     composed = unicodedata.normalize("NFC", value.strip())
     composed = composed.replace(ZWNJ, "").replace(ZWJ, "")
     return composed.strip()
-
-
-def load_curated_bangla_emoji() -> dict[str, str]:
-    import sys as _sys
-
-    _sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from curated_bangla_emoji import CURATED_BANGLA_EMOJI  # type: ignore
-
-    return {normalize_bangla(word): emoji for word, emoji in CURATED_BANGLA_EMOJI.items()}
 
 
 # Emoji skin-tone modifiers U+1F3FB…U+1F3FF. Suggestions use base/neutral emoji
@@ -402,118 +362,6 @@ def bangla_tokens(text: str) -> list[str]:
             continue
         tokens.append(token)
     return tokens
-
-
-# Candidate source tiers (lower = stronger). Curated is an intentional human
-# choice; a CLDR primary-name (tts) match is stronger than a mere keyword match.
-TIER_CURATED = 0
-TIER_CLDR_PRIMARY = 1
-TIER_CLDR_KEYWORD = 2
-
-
-def build_bangla_emoji_map(
-    records: list[EmojiRecord],
-    cldr_bn: dict[str, dict[str, list[str]]],
-    frequency_rank: dict[str, int],
-    curated: dict[str, str],
-) -> tuple[dict[str, list[str]], dict[str, int]]:
-    """Word -> up to 3 emoji. Every candidate (curated or CLDR) is collected with
-    a source tier, then ordered by (tier, Unicode frequency). Curated leads
-    because it's deliberate, but frequency is a consistent, credible secondary
-    sort for everything — so the curated list is a first-class ranked input, not
-    a bypass. Returns the map plus stats for auditability."""
-    from collections import defaultdict
-
-    catalog_order = {record.emoji: index for index, record in enumerate(records)}
-
-    def frequency_key(emoji: str) -> tuple[int, int]:
-        # Lower is better: real usage frequency first, then Unicode catalog order.
-        return (frequency_rank.get(emoji, 10_000), catalog_order.get(emoji, 10_000))
-
-    # word -> {emoji: rank tuple}; the lowest tuple wins. Rank =
-    #   (tier, primary_span, frequency_rank, catalog_order)
-    #   tier         : 0 curated, 1 CLDR primary-name (tts), 2 CLDR keyword
-    #   primary_span : token count of the SHORTEST tts naming the emoji — 1 means
-    #                  the emoji's whole name IS the word (নাক→👃 beats 😤, whose
-    #                  tts merely mentions নাক); large for keyword-only matches.
-    candidates: dict[str, dict[str, tuple]] = defaultdict(dict)
-
-    def consider(word: str, emoji: str, rank: tuple) -> None:
-        current = candidates[word].get(emoji)
-        if current is None or rank < current:
-            candidates[word][emoji] = rank
-
-    # Per token: shortest tts span per emoji (primary), keyword owners, and df.
-    token_primary_span: dict[str, dict[str, int]] = defaultdict(dict)
-    token_keyword: dict[str, set[str]] = defaultdict(set)
-    token_df: dict[str, set[str]] = defaultdict(set)
-    for record in records:
-        if has_skin_tone(record.emoji):
-            continue  # suggest base/neutral emoji only
-        annotation = cldr_bn.get(record.emoji)
-        if not annotation:
-            continue
-        for phrase in annotation.get("tts", []):
-            tokens = bangla_tokens(phrase)
-            for token in tokens:
-                token_df[token].add(record.emoji)
-                span = token_primary_span[token].get(record.emoji)
-                if span is None or len(tokens) < span:
-                    token_primary_span[token][record.emoji] = len(tokens)
-        for phrase in annotation.get("default", []):
-            for token in bangla_tokens(phrase):
-                token_df[token].add(record.emoji)
-                token_keyword[token].add(record.emoji)
-
-    # A token earns a mapping only if it NAMES an emoji centrally (a short tts) or
-    # is unambiguous (very few emoji) — not merely because it's a keyword on many.
-    for token, owners in token_df.items():
-        if token in GENERIC_BANGLA_TOKENS:
-            continue
-        primary = token_primary_span.get(token, {})
-        has_central_primary = any(span <= PRIMARY_TTS_MAX_SPAN for span in primary.values())
-        if not (has_central_primary or len(owners) <= UNAMBIGUOUS_DF):
-            continue
-        for emoji, span in primary.items():
-            consider(token, emoji, (TIER_CLDR_PRIMARY, span) + frequency_key(emoji))
-        for emoji in token_keyword.get(token, set()):
-            if emoji not in primary:
-                consider(token, emoji, (TIER_CLDR_KEYWORD, 99) + frequency_key(emoji))
-
-    # Curated colloquial layer (top tier, always leads).
-    for word, emoji in curated.items():
-        consider(word, emoji, (TIER_CURATED, 0, 0, 0))
-
-    mapping: dict[str, list[str]] = {}
-    curated_words = 0
-    for word, emoji_ranks in candidates.items():
-        ordered = sorted(emoji_ranks.items(), key=lambda item: item[1])
-        # Dedup presentation variants (e.g. ❤ vs ❤️ differ only by U+FE0F but look
-        # identical) so a word never shows two of the "same" emoji. The list is
-        # already best-first, so keep the first of each canonical form.
-        deduped: list[str] = []
-        seen_canonical: set[str] = set()
-        for emoji, _ in ordered:
-            canonical = emoji.replace("\ufe0f", "")  # strip VS16 (presentation selector)
-            for modifier in SKIN_TONE_MODIFIERS:
-                canonical = canonical.replace(modifier, "")
-            if canonical in seen_canonical:
-                continue
-            seen_canonical.add(canonical)
-            deduped.append(emoji)
-            if len(deduped) == MAX_EMOJI_PER_WORD:
-                break
-        mapping[word] = deduped
-        if any(rank[0] == TIER_CURATED for rank in emoji_ranks.values()):
-            curated_words += 1
-
-    stats = {
-        "words": len(mapping),
-        "curated_words": curated_words,
-        "cldr_only_words": len(mapping) - curated_words,
-        "with_frequency_rank": 1 if frequency_rank else 0,
-    }
-    return mapping, stats
 
 
 MAX_SEARCH_EMOJI = 16
@@ -652,12 +500,6 @@ def main() -> None:
         help="Destination compiled binary path.",
     )
     parser.add_argument(
-        "--bangla-binary-output",
-        default="Resources/ObadhModels/emoji/emoji-bn.bin",
-        type=Path,
-        help="Destination Bangla suggestion binary (OBEMOJIBN1) path.",
-    )
-    parser.add_argument(
         "--bangla-search-output",
         default="Resources/ObadhModels/emoji/emoji-bn-search.bin",
         type=Path,
@@ -666,7 +508,7 @@ def main() -> None:
     parser.add_argument(
         "--skip-bangla",
         action="store_true",
-        help="Skip building the Bangla artifacts (needs network for CLDR bn).",
+        help="Skip building the Bangla search index (needs network for CLDR bn).",
     )
     args = parser.parse_args()
 
@@ -682,19 +524,9 @@ def main() -> None:
     print(f"Wrote {len(records):,} emoji records to {args.binary_output}")
 
     if not args.skip_bangla:
-        print("Building Bangla artifacts…")
-        curated = load_curated_bangla_emoji()
+        print("Building the Bangla search index…")
         cldr_bn = load_cldr_bn()
         frequency_rank = load_emoji_frequency_rank()
-
-        mapping, stats = build_bangla_emoji_map(records, cldr_bn, frequency_rank, curated)
-        count, size = write_bangla_binary(mapping, args.bangla_binary_output)
-        print(
-            f"  suggestion: {count:,} words ({stats['curated_words']:,} curated + "
-            f"{stats['cldr_only_words']:,} CLDR, frequency={'yes' if stats['with_frequency_rank'] else 'catalog-order'}) "
-            f"→ {args.bangla_binary_output} ({size / 1024:.1f} KB)"
-        )
-
         search_map = build_bangla_search_map(records, cldr_bn, frequency_rank)
         search_count, search_size = write_bangla_binary(search_map, args.bangla_search_output)
         print(f"  search: {search_count:,} tokens → {args.bangla_search_output} ({search_size / 1024:.1f} KB)")
