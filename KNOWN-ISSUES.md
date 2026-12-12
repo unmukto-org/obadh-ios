@@ -1,12 +1,13 @@
 # Known issues
 
-Updated: **2026-10-09**. Only open issues and their relevant research belong here.
+Updated: **2026-12-11**. Only open issues and their relevant research belong here.
 Resolved work belongs in [CHANGELOG.md](CHANGELOG.md). Do not create separate
 research reports. Add dated evidence to the relevant issue; remove the entry when
 its acceptance checks pass and record the resolution in the changelog.
 
 **Scope:** v1.0.1 release evidence below remains unchanged except for the dated
-October 9 field-context work on `feature/voice-typing` in KI-005. Current device
+October 9 field-context work on `feature/voice-typing` in KI-005 and the
+December 11 engine 1.0 measurements on `feature/engine-1.0` in KI-014. Current device
 install: Release **1.0.1 (200)**, engine **0.9.5** (`cac090ca`), installed and launched October 9 on
 iPhone 16 Pro Max / iOS 27.0.1 (24A446). This is not a hardware acceptance pass
 for the issues below or an iPhone 11/A13 qualification. Device readback confirms
@@ -29,6 +30,7 @@ is explicitly dated. Local evidence under `build/` is git-ignored.
 | [KI-007](#ki-007) | Native appearance coverage | Incomplete verification |
 | [KI-012](#ki-012) | Human typing accuracy | No demonstrated improvement yet |
 | [KI-013](#ki-013) | Native typing feel (branch `feature/typing-feel`) | Simulator-verified; hardware acceptance pending |
+| [KI-014](#ki-014) | Engine 1.0 rank and score latency | Engine work (1.0.1); no app workaround |
 
 <!-- feedback-draft:start -->
 <a id="ki-001"></a>
@@ -396,3 +398,28 @@ delete, Shift chords and double taps, space-bar cursor sweeps, long press,
 suggestion slides, and a comparison of each haptic class against the native
 keyboard in the same app.
 
+<a id="ki-014"></a>
+
+## KI-014: Engine 1.0 rank and score latency
+
+**Known:** Two obadh_engine 1.0.0 calls cost more than the keyboard's budgets
+allow. Both run on the engine queue, never on the main thread. Measured
+December 11 on the iPhone 17 simulator (iOS 27.2), engine in Release:
+
+| Call | When | Measured | Budget or reference |
+| --- | --- | --- | --- |
+| `obadh_session_rank` | Every letter | p50 3.4 ms, p99 8.6 ms (`EngineBudgetTests`, `letter_rank`) | Letter p99 at most 8 ms |
+| `obadh_session_score` | Every swipe, 2.4 contexts on average | 3.8 ms a call at p50, 5.3 ms at p99; finger-up to the word p50 13.1 ms, p99 15.2 ms (`SwipeCommitTimingTests`, Swift optimised) | Obadh 1.1 in the same test: 3.8 ms and 7.3 ms |
+
+The score cost is per context, not per word. On an Apple silicon Mac a context
+obadh-lm has not seen costs 3.75 ms for 32 words: about 1.5 ms for the model's
+step and about 2 ms for the normaliser of its rarer-word bands. Other words
+after a context already scored cost about 0.05 ms.
+
+**Decision:** The keyboard does not work around either: no skipped calls, and
+no caches or debouncing for latency. Swipe keeps 1.1's order, one commit
+carrying the word and its look-back change.
+
+**Acceptance:** an engine release that brings both within budget, measured
+with the same two tests against 1.1 on the same simulator, then on the oldest
+supported device.

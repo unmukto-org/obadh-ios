@@ -50,10 +50,19 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   Words runs off the main thread, removes every copy of what was learned
   (aside copies, temporary files of an interrupted write, the 0.x snapshot),
   and says when it fails.
-- Swipe typing commits the decoder's own first reading. The sentence context
-  that re-ranked a swipe, and the look-back that could change the previous
-  swiped word, are removed with the n-gram file they read. The swipe
-  vocabulary was rebuilt from the 1.0 `bn.fst`; its bytes are unchanged.
+- A swipe is read in its sentence with obadh-lm (`obadh_session_score`): the
+  decoder's 32 best readings are re-ranked by how well each follows the text
+  before the cursor, and the next swipe may change the swiped word before it,
+  as in 1.1. The weights were refitted on BanglaTLit validation and the
+  look-back margin (4.0) chosen on the development split. On 1.1's test split
+  (63,593 generated swipes in real sentences) first choice is 88.83% and top
+  three 94.08%, against 85.28% and 92.79% in 1.1; look-back makes 314 words
+  right and 4 wrong. A look-back change takes back what the first reading
+  taught and teaches its replacement. A swipe takes about 13 ms from
+  finger-up to its word on the simulator (15 ms at the 99th percentile,
+  against 7 ms in 1.1), almost all of it obadh-lm's cost per context on the
+  engine queue (KNOWN-ISSUES KI-014). The swipe vocabulary was rebuilt from
+  the 1.0 `bn.fst`; its bytes are unchanged.
 - The keyboard runs the engine's shared typing cases (obadh_engine v1.0.0
   `tests/typing-cases`) through the production controller.
 
