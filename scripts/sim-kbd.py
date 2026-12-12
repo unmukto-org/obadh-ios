@@ -154,10 +154,17 @@ def cmd_select_obadh(udid: str, extra_launch_args: list[str] | None = None) -> N
 # DEBUG control channel (file the extension polls from its own sandbox).
 # ---------------------------------------------------------------------------
 def extension_command_path(udid: str) -> str | None:
-    """Path to the DEBUG channel's command file inside the keyboard extension's
-    own sandbox (`…/PluginKitPlugin/<uuid>/Library/Caches/obadh-debug/command`),
-    located by bundle id so it survives reinstalls. Works on the Simulator
-    without App Groups (which unsigned builds don't provision)."""
+    """Path to the DEBUG channel's command file, where KeyboardDebugChannel
+    looks for it: the App Group container when the build has one (ad-hoc
+    signed, as the UI tests build), otherwise the keyboard extension's own
+    sandbox (`…/PluginKitPlugin/<uuid>/Library/Caches/obadh-debug/command`),
+    located by bundle id so it survives reinstalls (unsigned builds, as the
+    parity suite builds, get no App Group)."""
+    groups = sh(["xcrun", "simctl", "get_app_container", udid, OBADH_APP, "groups"])
+    for line in groups.splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) == 2 and os.path.isdir(parts[1]):
+            return os.path.join(parts[1], "obadh-debug", "command")
     pk = os.path.expanduser(
         f"~/Library/Developer/CoreSimulator/Devices/{udid}"
         "/data/Containers/Data/PluginKitPlugin"
