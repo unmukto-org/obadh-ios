@@ -372,8 +372,8 @@ def build_bangla_search_map(
     cldr_bn: dict[str, dict[str, list[str]]],
     frequency_rank: dict[str, int],
 ) -> dict[str, list[str]]:
-    """Bangla token -> up to 16 emoji, for the emoji-panel SEARCH (broad recall,
-    unlike the high-precision suggestion map): every CLDR bn token is indexed
+    """Bangla token -> up to 16 emoji, for the emoji-panel SEARCH (broad recall):
+    every CLDR bn token is indexed
     (generics included — searching মুখ should find faces), ranked by primary-name
     centrality then frequency. Same OBEMOJIBN1 binary; the Swift store adds prefix
     + multi-term matching."""
