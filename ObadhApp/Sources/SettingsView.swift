@@ -54,9 +54,6 @@ struct SettingsView: View {
                     mediaSection
                 }
                 aboutSection
-                #if DEBUG
-                debugSection
-                #endif
             }
             .frame(maxWidth: widthClass == .regular ? Self.readableFormWidth : .infinity)
             .frame(maxWidth: .infinity)
@@ -204,16 +201,4 @@ struct SettingsView: View {
             }
         }
     }
-
-    #if DEBUG
-    private var debugSection: some View {
-        Section("Debug") {
-            NavigationLink("Keyboard Test Field") {
-                KeyboardTestScreen()
-                    .navigationBarTitleDisplayMode(.inline)
-                    .ignoresSafeArea(.keyboard)
-            }
-        }
-    }
-    #endif
 }

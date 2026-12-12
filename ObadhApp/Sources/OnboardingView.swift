@@ -38,20 +38,7 @@ struct OnboardingView: View {
 
     /// Resumes where the user left off. Walking to Settings to enable the keyboard kills
     /// this process, so a cold launch mid-setup is the normal path, not an edge case.
-    ///
-    /// Debug builds can also jump straight to a step for screenshots, since onboarding
-    /// can't be driven without a mouse: `--onboarding-step=setup`. Compiled out of Release.
     private static var initialStep: Step {
-        #if DEBUG
-        let prefix = "--onboarding-step="
-        if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) }) {
-            switch argument.dropFirst(prefix.count) {
-            case "setup": return .setup
-            case "done": return .done
-            default: break
-            }
-        }
-        #endif
         let raw = UserDefaults.standard.string(forKey: AppSetupState.onboardingStepKey)
         return raw.flatMap(Step.init(rawValue:)) ?? .welcome
     }

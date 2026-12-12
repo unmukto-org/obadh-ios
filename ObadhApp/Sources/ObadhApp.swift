@@ -83,46 +83,10 @@ final class ObadhSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
 
-        #if DEBUG
-        VoiceSelfTest.runIfRequested()
-        #endif
-
         // Cold launch from the keyboard's mic: the URL arrives with the connection.
         if let url = connectionOptions.urlContexts.first?.url {
             handle(url)
         }
-
-        #if DEBUG
-        // Fires a settings URL without a tap, so where iOS actually lands can be
-        // observed. `--open-url=app|notifications|defaults|<literal url>`.
-        let defaultAppsURL = if #available(iOS 18.3, *) {
-            UIApplication.openDefaultApplicationsSettingsURLString
-        } else {
-            ""
-        }
-        NSLog("OBADH-URLS app=%@ notifications=%@ defaults=%@",
-              UIApplication.openSettingsURLString,
-              UIApplication.openNotificationSettingsURLString,
-              defaultAppsURL)
-
-        let prefix = "--open-url="
-        if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) }) {
-            let raw = String(argument.dropFirst(prefix.count))
-            let target: String
-            switch raw {
-            case "app": target = UIApplication.openSettingsURLString
-            case "notifications": target = UIApplication.openNotificationSettingsURLString
-            case "defaults": target = defaultAppsURL
-            default: target = raw
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                guard let url = URL(string: target) else { return }
-                UIApplication.shared.open(url) { ok in
-                    NSLog("OBADH-URLS opened=%@ success=%@", target, ok ? "yes" : "no")
-                }
-            }
-        }
-        #endif
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -197,11 +161,6 @@ final class ObadhSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // in Debug. Release has no text input anywhere in the app.
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("--keyboard-geometry-probe")
-            || arguments.contains("--native-keyboard-geometry-probe") {
-            return KeyboardGeometryProbeViewController()
-        }
-
         if arguments.contains("--keyboard-field-test") {
             return OrientationPinningNavigationController(rootViewController: KeyboardFieldTestViewController())
         }
@@ -209,32 +168,12 @@ final class ObadhSceneDelegate: UIResponder, UIWindowSceneDelegate {
             return OrientationPinningNavigationController(rootViewController: KeyboardTestViewController())
         }
 
-        // Leaf screens sit behind taps, which cannot be scripted. Open them directly for
-        // review: `--screen=about`.
-        let screenPrefix = "--screen="
-        if let argument = arguments.first(where: { $0.hasPrefix(screenPrefix) }) {
-            let screen = argument.dropFirst(screenPrefix.count)
-            switch screen {
-            case "settings":
-                return UIHostingController(rootView: SettingsView(install: KeyboardInstallStateReader().read()))
-            case "about":
-                return UIHostingController(rootView: NavigationStack { AboutView() })
-            case "privacy":
-                return UIHostingController(rootView: NavigationStack { PrivacyView() })
-            case "acknowledgements":
-                return UIHostingController(rootView: NavigationStack { AcknowledgementsView() })
-            case "voice-settings":
-                return UIHostingController(rootView: NavigationStack { VoiceSettingsView() })
-            case "voice-session":
-                return UIHostingController(rootView: VoiceSessionScreen(session: .shared, models: .shared, onClose: {}))
-            default:
-                break
-            }
+        // UI tests open settings directly rather than through onboarding.
+        if arguments.contains("--screen=settings") {
+            return UIHostingController(rootView: SettingsView(install: KeyboardInstallStateReader().read()))
         }
-        // No launch argument: a Debug build opens straight into the tuning screen
-        // (keyboard + haptic/key-tint sliders), bypassing onboarding, so the debug
-        // controls are always reachable by just tapping the app icon.
-        return OrientationPinningNavigationController(rootViewController: KeyboardTestViewController())
+        // No launch argument: the app a user gets.
+        return UIHostingController(rootView: RootView())
         #else
         return UIHostingController(rootView: RootView())
         #endif

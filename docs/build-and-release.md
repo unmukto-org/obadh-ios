@@ -98,7 +98,7 @@ anymore" on the device means the profile lapsed, not a code failure.
 
 | Config | Purpose |
 |---|---|
-| `Debug` | Development: debug panel, probe overlay, control channel. |
+| `Debug` | Development: the Release app and keyboard, plus the test screens (by launch argument), the probe overlay and the control channel. It opens on onboarding like Release. |
 | `Debug-Legacy` | Debug, with the container app opted out of the modern system design (`UIDesignRequiresCompatibility`); reproduces the legacy keyboard presentation for parity work. iOS 26 SDK builds only. |
 | `Release` | What users run. No debug surface, no text input in the app. |
 
