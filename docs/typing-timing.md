@@ -70,7 +70,7 @@ tracking emits a separate terminal marker from a hardware cancellation.
 The start samples system uptime and CACurrentMediaTime to estimate their offset.
 Restart after sleep/resume; do not subtract wall-clock log times from hardware
 uptime. All millisecond deltas are signed, allowing future early-commit policies
-to show commits before lift-off. The analyzer reports per-stage p50/p95/max,
+to show commits before lift-off. The analyzer reports per-stage p50/p95/p99/max,
 per-contact announcement/release queue waits, feedback suppression, suggestion
 completion coverage and frame intervals. It does not infer user intent or errors.
 `queue_wait_ms` starts at the release handler's receipt; the separate

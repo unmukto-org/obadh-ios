@@ -14,12 +14,13 @@ from pathlib import Path
 def distribution(values):
     values = sorted(values)
     if not values:
-        return {'n': 0, 'p50_ms': None, 'p95_ms': None, 'max_ms': None}
+        return {'n': 0, 'p50_ms': None, 'p95_ms': None, 'p99_ms': None, 'max_ms': None}
     def percentile(p):
         index = (len(values) - 1) * p
         lower = int(index)
         return values[lower] + (values[min(lower + 1, len(values) - 1)] - values[lower]) * (index - lower)
-    return dict(n=len(values), p50_ms=percentile(.5), p95_ms=percentile(.95), max_ms=values[-1])
+    return dict(n=len(values), p50_ms=percentile(.5), p95_ms=percentile(.95), p99_ms=percentile(.99),
+                max_ms=values[-1])
 
 
 def analyze(data):
