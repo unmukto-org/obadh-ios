@@ -146,6 +146,16 @@ final class KeyboardComposer {
     /// The engine owns case folding and ranking; fuzzy matches are excluded.
     /// All other corrections keep the opt-in AutoInsertGate policy, read from
     /// the generator's own order (`gate`), whatever order the bar shows.
+    ///
+    /// What a commit may insert follows two rules (docs/autocorrect.md):
+    /// - Once the bar shows the engine's answer for the open word, a target
+    ///   the bar does not show is never applied: not the exact loanword, not
+    ///   the gate's correction, not a correction the open word's emoji push
+    ///   out of the last slot.
+    /// - A commit that arrives before any answer (`commitActiveInput`) finds
+    ///   nothing shown for the word. It applies an exact loanword only, so the
+    ///   word does not depend on typing speed (shared typing case
+    ///   loanword-before-answer).
     func resolveAutocorrectTarget(
         autoInsertEnabled: Bool,
         baselineFrequency: UInt64,
@@ -162,7 +172,10 @@ final class KeyboardComposer {
             $0.source == DetailedCorrection.Source.englishLoanwordExact
                 && $0.romanRepairCost == 0 && !$0.text.isEmpty
         }) {
-            if loanword.text != shown.text { exactLoanwordTarget = loanword.text }
+            if loanword.text != shown.text {
+                exactLoanwordTarget = loanword.text
+                if !isShown(loanword.text) { exactLoanwordTarget = nil }
+            }
             return
         }
         guard autoInsertEnabled else { return }
@@ -174,10 +187,15 @@ final class KeyboardComposer {
             correction: top,
             isProtected: topProtected
         ) else { return }
-        // The bar must show what space will insert; only fire when the gated
-        // correction is actually offered.
-        guard compositionSuggestions.contains(where: { $0.text == top.text }) else { return }
+        guard isShown(top.text) else { return }
         autocorrectTarget = top.text
+    }
+
+    /// Whether the bar shows `text` among its text candidates: its slots, less
+    /// the last when the open word's emoji take it (SuggestionBarView's rule).
+    private func isShown(_ text: String) -> Bool {
+        let textSlots = max(1, compositionSuggestionLimit - (activeEmojis.isEmpty ? 0 : 1))
+        return activeSuggestions.prefix(textSlots).contains { $0.text == text }
     }
 
     /// Up to 3 emoji for the open word (best first), rendered by the bar in its

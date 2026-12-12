@@ -38,12 +38,6 @@ for this occurrence. Fuzzy loanwords never receive this exception.
 Other input retains literal-first ordering, quoting non-dictionary literals.
 Keeping a spelling still protects it from ordinary auto-insertion.
 
-If a delimiter arrives before the background result, the composer asks the
-engine for the generator's list once at commit (`obadh_model_detailed`) so
-loanword acceptance does not depend on typing speed; only an exact loanword
-can replace there. Letter previews remain synchronous transliteration only. A
-resolved token reuses its result.
-
 ## The auto-insert gate
 
 Auto-insert is on unless the user turns it off (Settings → Autocorrect). After
@@ -79,9 +73,8 @@ confidence instead of steps 3 to 6: at 900 thousandths or more it fires; from
 fires. The integration tests pin `valo`→ভালো, `plz`→প্লিজ, `jonno`→জন্য and
 `banhla`→বাংলা among the words it corrects.
 
-Only the first correction that differs from the literal is judged, and it must
-be one of the entries the bar shows: space never inserts a word the user could
-not see.
+Only the first correction that differs from the literal is judged, and the bar
+must show it (next section).
 
 Every constant is calibrated by integration tests that run against the real
 model files with a pinned model fingerprint; see [testing.md](testing.md). If a
@@ -89,6 +82,21 @@ threshold needs to move, the tests move with it or fail loudly. The engine's
 shared typing cases state the same rule as data (`gate.json` beside
 `cases.json` in the engine's `tests/typing-cases`), and the keyboard runs every
 case that applies to iOS.
+
+## What a commit may insert
+
+Space, Return and punctuation insert what the bar shows, by two rules:
+
+- Once the bar shows the engine's answer for the open word, a target the bar
+  does not show is never applied. That holds for the exact loanword, for the
+  gate's correction, and for a correction in the last slot when the open
+  word's emoji take that slot.
+- A commit that arrives before any answer finds nothing shown for the word.
+  The composer then asks the engine for the generator's list once
+  (`obadh_model_detailed`) and applies an exact loanword only, so a loanword
+  does not depend on typing speed (shared typing case
+  `loanword-before-answer`). Letter previews remain synchronous
+  transliteration only, and a resolved word reuses its result.
 
 ## Undo
 

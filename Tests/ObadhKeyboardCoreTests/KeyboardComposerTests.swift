@@ -352,6 +352,44 @@ extension KeyboardComposerTests {
         XCTAssertNil(composer.autocorrectTarget)
     }
 
+    /// The open word's emoji take the bar's last slot, so a correction ranked
+    /// third is not on the bar and is never applied; one ranked second is.
+    func testNoTargetInTheSlotTheWordsEmojiTake() {
+        let engine = FixtureCompositionEngine(
+            literals: ["b": "ব", "ba": "বা", "bag": "বাগ"],
+            emoji: ["বাগ": WordEmojiMatch(words: 1, emoji: ["🐞"])])
+        let composer = emojiComposer(engine)
+        type("bag", into: composer)
+        composer.mergeRankedCandidates(["বাঘ", "ব্যাগ"], generation: composer.generation)
+        XCTAssertEqual(composer.activeEmojis, ["🐞"])
+        resolve(composer, gate: [confidentCorrection("ব্যাগ")])
+        XCTAssertNil(composer.autocorrectTarget, "Third of three slots, where the emoji sit")
+        XCTAssertEqual(composer.commitText, "বাগ")
+        resolve(composer, gate: [confidentCorrection("বাঘ")])
+        XCTAssertEqual(composer.autocorrectTarget, "বাঘ")
+
+        let wide = emojiComposer(engine)
+        wide.compositionSuggestionLimit = 4
+        type("bag", into: wide)
+        wide.mergeRankedCandidates(["বাঘ", "ব্যাগ"], generation: wide.generation)
+        resolve(wide, gate: [confidentCorrection("ব্যাগ")])
+        XCTAssertEqual(wide.autocorrectTarget, "ব্যাগ", "Four slots leave three for text")
+    }
+
+    /// With the answer on the bar, the exact loanword leads it, emoji or not.
+    func testAnExactLoanwordIsShownFirstBesideTheWordsEmoji() {
+        let engine = FixtureCompositionEngine(
+            literals: ["b": "ব", "bu": "বু", "bus": "বুস"],
+            emoji: ["বুস": WordEmojiMatch(words: 1, emoji: ["🚌"])])
+        let composer = emojiComposer(engine)
+        type("bus", into: composer)
+        composer.mergeRankedCandidates(["বুঝ", "বস"], generation: composer.generation)
+        resolve(composer, gate: [DetailedCorrection(text: "বাস", source: 9, editCost: 1, romanRepairCost: 0,
+                                                    frequency: 39_980)])
+        XCTAssertEqual(composer.activeSuggestions.prefix(2).map(\.text), ["বাস", "বুস"])
+        XCTAssertEqual(composer.commitText, "বাস")
+    }
+
     func testTargetClearsWhenTheBufferChanges() {
         let composer = composerWithCorrection()
         resolve(composer, gate: [confidentCorrection("বাংলা")])
