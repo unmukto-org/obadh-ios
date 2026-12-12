@@ -28,6 +28,7 @@
 		1211B381465DA94D85B78236 /* ObadhEngineIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59039DE8C56C0B58461FC9C /* ObadhEngineIntegrationTests.swift */; };
 		128E104044503850B4C92623 /* VoiceSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59BFB30AF86336A48AD09F09 /* VoiceSessionController.swift */; };
 		12BABD2596A3012C8FD87862 /* EmojiVariantPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF4BAF39BEF094A11C5CC215 /* EmojiVariantPopoverView.swift */; };
+		134B71C86E1E289FF4841124 /* SwipeDecoderWeights.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6020E0FE8D3C3903014218B /* SwipeDecoderWeights.swift */; };
 		1360AFA6B20A2D263DA46B2C /* MediaPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = C38D1697FE3326BFF5E2A045 /* MediaPreferences.swift */; };
 		1362AEE4B6F2A3447E777C68 /* MediaStateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C5115A4332FCCB10BE83E5 /* MediaStateView.swift */; };
 		13B3086C002CD1D5C3BB534D /* KeyboardTouchResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E33258B90523B2B7A711259 /* KeyboardTouchResolver.swift */; };
@@ -54,6 +55,7 @@
 		1FDDA20E6C568CC1E65BC9C5 /* PrivacySettingsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2556D7ADCB7E721B41895D /* PrivacySettingsUITests.swift */; };
 		21B9E5F78D026AF8DC5470FD /* KeyboardThemeCatalog+Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF91C42D01561C1D892A0AC /* KeyboardThemeCatalog+Presets.swift */; };
 		2202E11C424B1BE0BEEEFADC /* MediaRecentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C75542449D0073796C27D6 /* MediaRecentStore.swift */; };
+		229506F27DF55B084783756C /* SwipeContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 177C872CE709B655B92164ED /* SwipeContext.swift */; };
 		23340C05C4CAD2A182FF1FB2 /* KeyboardFieldPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190D17F6799707B64EE60CE6 /* KeyboardFieldPolicy.swift */; };
 		245F23FC49255E6DAADF8A3F /* IllustrationCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30B415AF136F8FA9156C72A /* IllustrationCanvas.swift */; };
 		2474244B2BB4C31931C0F333 /* VoiceSessionScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05E3E35A31C79316D854B36C /* VoiceSessionScreen.swift */; };
@@ -89,6 +91,7 @@
 		3667B26FD69E4D849636B9DC /* SuggestionBarPillTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 094286E16618397D90938435 /* SuggestionBarPillTests.swift */; };
 		36EE4FC7C6AD8645B070BB77 /* AppBuildInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E75F5DA9835F870053E7D8 /* AppBuildInfo.swift */; };
 		36FB76F48BE4AED3852FD2E6 /* BaselineKeyboardTouchSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0847EA255A501801590C42CF /* BaselineKeyboardTouchSurfaceView.swift */; };
+		371DBD1A6583420C4F03B29D /* SwipeGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7E0BB220F07A3E6DCDF7C8 /* SwipeGeometry.swift */; };
 		3774D4CCFDBE95A8C4A9C52E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 74F9550BE157C25FEE275F7E /* PrivacyInfo.xcprivacy */; };
 		37997874615D6F240A2D8A41 /* SwipeContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 177C872CE709B655B92164ED /* SwipeContext.swift */; };
 		37F2BACCD92D72C03F674C52 /* VoiceModelCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 0317756E838E138D95914A88 /* VoiceModelCatalog.json */; };
@@ -115,6 +118,7 @@
 		435030C9AC5AC2ADDC3B5194 /* SuggestionBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D65EFAF37CE3C5028ECCF93 /* SuggestionBarView.swift */; };
 		43E9BE0076CA6F0874BB7E58 /* KlipyAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2938C7CAA64A92E04422F648 /* KlipyAPI.swift */; };
 		441B5B9E8EA874D005448417 /* VoiceStripIndicatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D7A56F1118C735EAD938B1 /* VoiceStripIndicatorView.swift */; };
+		446137AD267590665DCAA8DD /* SwipeContextWeights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2F836CF042819CB09DFFE2 /* SwipeContextWeights.swift */; };
 		447AF8A9D69A4B932F396E8E /* KlipyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E98DFF4A081F2600E71B25B /* KlipyClient.swift */; };
 		44F51760CDE14320F3E029CC /* MediaCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4149F8687DB5FF25B5BF7340 /* MediaCell.swift */; };
 		45243059DCD0D6196E34923D /* VoiceSiriLens.metal in Sources */ = {isa = PBXBuildFile; fileRef = 14FB6B151A032FEDB28DE4EC /* VoiceSiriLens.metal */; };
@@ -239,6 +243,7 @@
 		93C485648F8F22F6787162CB /* KeyboardAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516107FDC4DA5C3147A60CB7 /* KeyboardAppearance.swift */; };
 		93C9FC08E3B748306599367A /* KeyboardTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63A0E44B2BF4ECEBD1F200FA /* KeyboardTheme.swift */; };
 		941817F68AB83BC7F7D3916A /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78C9F77251F3803865E9E7A5 /* KeyboardViewController.swift */; };
+		944C7407859CCD3367C301AB /* SwipeCommitTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C7560B2ACFDD354EA3D0859 /* SwipeCommitTimingTests.swift */; };
 		94B7870802F5ED16699EBA00 /* EmojiPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F17B39BFA64FEDB13A98224 /* EmojiPanelView.swift */; };
 		9549B4CA9D78A51B8E5FDCBF /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1FF20E2656214A31CEB6A9B /* RootView.swift */; };
 		961248657E2F9DE3AEBAC286 /* MediaPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = C38D1697FE3326BFF5E2A045 /* MediaPreferences.swift */; };
@@ -281,6 +286,7 @@
 		AEB8B5FBC7395FE6718EC514 /* VoicePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5776134AFF34A8CF7FDB7D8 /* VoicePreferences.swift */; };
 		AEE631D626950E904121BF08 /* VoiceVisualState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0A35D1E63A63094ADB4377 /* VoiceVisualState.swift */; };
 		AF5C07DA637C7FFF9E24DD28 /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1E50431B09FA409A06E116 /* PrivacyView.swift */; };
+		AFB658DB74D788BD5BE80C16 /* SwipeTypingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F7411FEA4F3FB4FA045E0DF /* SwipeTypingSession.swift */; };
 		AFBE28DCA5BEE23E22F67060 /* KeyboardKeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61724397185A8DA236054BCD /* KeyboardKeyButton.swift */; };
 		B04A5723A73B265F25E9AD90 /* KeyboardPresentationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0673DAFA943618DBEB8473 /* KeyboardPresentationUITests.swift */; };
 		B0941F8E5AE63A52F9516351 /* PersonalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56AAC4510ABB86EA3558052E /* PersonalStore.swift */; };
@@ -341,6 +347,7 @@
 		D238FEEFECD3153F54922E5E /* KeyboardComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 823506CDCE3CC47B4525E0AC /* KeyboardComposer.swift */; };
 		D2E89C69F2E938738E19D8B9 /* ObadhIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A511810E19849BD6B9BE166E /* ObadhIdentity.swift */; };
 		D31BA279AD6561EF9799254D /* MediaRecentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C75542449D0073796C27D6 /* MediaRecentStore.swift */; };
+		D3BFB40DD18CABB1E50D2D62 /* SwipeLexicon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24A3C3EDAF3D9A40905848D1 /* SwipeLexicon.swift */; };
 		D44AE88EDF70EA047BD7B19A /* Acknowledgements.json in Resources */ = {isa = PBXBuildFile; fileRef = D09748430117437392D621B1 /* Acknowledgements.json */; };
 		D517F1CF8A2C203A1D6F2FB5 /* KeyboardKeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61724397185A8DA236054BCD /* KeyboardKeyButton.swift */; };
 		D6AAECD7905A4E3726442F70 /* EmojiVariantPreferenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 256744416FB780EEC1BCE05B /* EmojiVariantPreferenceStore.swift */; };
@@ -381,6 +388,7 @@
 		E8DFB2C221F23DC3C6D66F79 /* KeyboardFieldPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190D17F6799707B64EE60CE6 /* KeyboardFieldPolicy.swift */; };
 		E90FBE84CCDEB2EE1F48DB55 /* VoiceDraftReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F5BDC6D238260E7A844522 /* VoiceDraftReconciler.swift */; };
 		E9DD5170CB929BE3E6D473B2 /* KeyboardThemeUIKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C4A582321F4278F918B259 /* KeyboardThemeUIKit.swift */; };
+		E9EBA0CB240A5A191095743B /* SwipeDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C526E70688E4D4D897995A3 /* SwipeDecoder.swift */; };
 		EA2AD1E92FB109223A43D5AB /* ObadhEngine in Resources */ = {isa = PBXBuildFile; fileRef = 83031F542BC6CD7A38871A59 /* ObadhEngine */; };
 		EA576E9624D2F9A09E76D7B1 /* EmojiRecentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A590DD924D6A20FFDF0681E /* EmojiRecentStore.swift */; };
 		ECD1635E9D62BEB7C5323F7D /* IllustratedSceneSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F21A3D431251E017CCD667 /* IllustratedSceneSampler.swift */; };
@@ -565,6 +573,7 @@
 		766159654213756903EA86AB /* TypingTimingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingTimingUITests.swift; sourceTree = "<group>"; };
 		784FCA11063B2AAE654D78DC /* VoiceRecognitionPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecognitionPipeline.swift; sourceTree = "<group>"; };
 		78C9F77251F3803865E9E7A5 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		7C7560B2ACFDD354EA3D0859 /* SwipeCommitTimingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeCommitTimingTests.swift; sourceTree = "<group>"; };
 		7C7BF89E4657EF206E10D3A3 /* ObadhKeyboardLifecycleTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ObadhKeyboardLifecycleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7E7A08BDE93B4142634C087E /* ObadhApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObadhApp.swift; sourceTree = "<group>"; };
 		7E7E0BB220F07A3E6DCDF7C8 /* SwipeGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeGeometry.swift; sourceTree = "<group>"; };
@@ -847,6 +856,7 @@
 				043F3A4E497B9A02D9673725 /* KeyboardTypographyTests.swift */,
 				42DE689478946024F30D5F2C /* SharedTypingCasesTests.swift */,
 				094286E16618397D90938435 /* SuggestionBarPillTests.swift */,
+				7C7560B2ACFDD354EA3D0859 /* SwipeCommitTimingTests.swift */,
 				AC7B0FF2EA2B5222EB873F29 /* TypingTimingTests.swift */,
 				B49CD0AB962CCDA594B01477 /* VoiceKeyboardDeliveryTests.swift */,
 				14FBAC300F1792FE22043F72 /* TypingCases */,
@@ -1733,6 +1743,13 @@
 				F7F2ADF36FCDEFDF0C4C2B0E /* ObadhIdentity.swift in Sources */,
 				5812291FEB97D9CA65C2993F /* PersonalLearningTests.swift in Sources */,
 				B0941F8E5AE63A52F9516351 /* PersonalStore.swift in Sources */,
+				229506F27DF55B084783756C /* SwipeContext.swift in Sources */,
+				446137AD267590665DCAA8DD /* SwipeContextWeights.swift in Sources */,
+				E9EBA0CB240A5A191095743B /* SwipeDecoder.swift in Sources */,
+				134B71C86E1E289FF4841124 /* SwipeDecoderWeights.swift in Sources */,
+				371DBD1A6583420C4F03B29D /* SwipeGeometry.swift in Sources */,
+				D3BFB40DD18CABB1E50D2D62 /* SwipeLexicon.swift in Sources */,
+				AFB658DB74D788BD5BE80C16 /* SwipeTypingSession.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1837,6 +1854,7 @@
 				00D4B416C631C6C575E514DA /* SmartPunctuation.swift in Sources */,
 				3667B26FD69E4D849636B9DC /* SuggestionBarPillTests.swift in Sources */,
 				CE4B15E4C4F4D827ACCCC696 /* SuggestionBarView.swift in Sources */,
+				944C7407859CCD3367C301AB /* SwipeCommitTimingTests.swift in Sources */,
 				37997874615D6F240A2D8A41 /* SwipeContext.swift in Sources */,
 				9C8C51BE1003EAE2D2055205 /* SwipeContextWeights.swift in Sources */,
 				2D7312CC9466F8857E93608C /* SwipeDecoder.swift in Sources */,

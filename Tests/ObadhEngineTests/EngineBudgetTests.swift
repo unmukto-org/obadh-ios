@@ -10,7 +10,11 @@ import Testing
 ///   checks on the engine queue (letter p99 at most 8 ms);
 /// - a space: learning the word and the next words after it (p99 at most
 ///   16 ms);
-/// - opening the model files on a fresh client (at most 150 ms).
+/// - opening the model files on a fresh client (at most 150 ms);
+/// - a swipe: the decode, then obadh-lm's scores for the decoder's best
+///   readings after the text before the cursor and, for the look-back, after
+///   each other reading of the swipe before it, as `SwipeTypingSession` runs
+///   them on the engine queue.
 ///
 /// The budgets hold on the oldest supported device, so the suite measures and
 /// prints `OBADH-BUDGET` lines rather than failing on whatever runs it. It
@@ -112,4 +116,112 @@ struct EngineBudgetTests {
         print(Self.line("space", spaces))
         #expect(letters.count > 1000 && spaces.count > 200)
     }
+
+    /// The same sentences in Bangla, for swiping.
+    static let banglaSentences = [
+        "আমি আজকে অফিসে যাব না", "তুমি কেমন আছ", "আমার বাড়ি ঢাকায়", "ভাত খেয়ে ঘুমাব",
+        "কালকে অনেক বৃষ্টি হয়েছে", "এই বইটা অনেক ভালো", "আমরা সবাই মিলে খেলব", "মা আমাকে ডাকছে",
+        "রাস্তায় অনেক জ্যাম", "শুভ জন্মদিন বন্ধু", "চা খাবে নাকি কফি", "সন্ধ্যায় দেখা হবে",
+        "আমি তোমাকে পরে ফোন দিব", "আজকে আমার মন ভালো নেই", "কাল থেকে পরীক্ষা শুরু",
+        "তারা বাজারে গেছে", "আমাদের দেশ বাংলাদেশ", "খুব খুশি হলাম", "এটা কোনো কথা হলো",
+        "পরের বার থেকে সাবধানে থাকবে",
+    ]
+
+    @MainActor @Test func swipes() throws {
+        let client = ObadhEngineClient()
+        #expect(client.openModel(in: EngineTestBundle.bundle).languageModel)
+        let url = try #require(EngineTestBundle.bundle.url(
+            forResource: "bn-swipe", withExtension: "bin", subdirectory: "ObadhModels/swipe"))
+        var keys: [String: String] = [:]
+        for entry in try SwipeLexicon(contentsOf: url).entries() where keys[entry.text] == nil {
+            keys[entry.text] = entry.keys
+        }
+        let geometry = SwipeKeyboardGeometry.qwerty(width: 393, rowHeight: 54)
+        // A path through the key centres, bent a little, with a point every
+        // sixtieth of a second.
+        func path(_ letters: String) -> [SwipePoint] {
+            let centers = letters.utf8.map { geometry.centers[Int($0 - 97)] }
+            var points = [SwipePoint(x: centers[0].x, y: centers[0].y, time: 0)]
+            for index in 1..<centers.count {
+                for step in 1...8 {
+                    let t = Float(step) / 8
+                    let at = centers[index - 1] + (centers[index] - centers[index - 1]) * t
+                    let bend = sinf(Float.pi * t) * geometry.keyPitch * 0.15
+                    points.append(SwipePoint(x: at.x + bend, y: at.y - bend, time: Float(points.count) / 60))
+                }
+            }
+            return points
+        }
+        let session = SwipeTypingSession(lexiconURL: url, queue: DispatchQueue(label: "budget-swipe"))
+        let timings = ScoreTimings()
+        let scores: SwipeTypingSession.ContextScores = { words, before in
+            let start = CACurrentMediaTime()
+            let answer = client.score(committed: before, words: words)
+            timings.append(words: words.count, milliseconds: (CACurrentMediaTime() - start) * 1000)
+            guard answer.count == words.count else { return nil }
+            return answer.map {
+                SwipeContextScore(logProbability: $0.logProbability, known: $0.known, suppressed: $0.hiddenAfterContext)
+            }
+        }
+        var totals: [Double] = []
+        var calls: [Double] = []
+        var revised = 0
+        for _ in 0..<3 {
+            var text = ""
+            var previous: SwipeCommit?
+            for sentence in Self.banglaSentences {
+                for word in sentence.split(separator: " ").map(String.init) {
+                    guard let letters = keys[word], letters.count >= 2 else {
+                        text += word + " "
+                        previous = nil
+                        continue
+                    }
+                    var reading = SwipeReading()
+                    let before = timings.count
+                    session.decode(
+                        path(letters), geometry: geometry, limit: 4, before: text,
+                        previous: previous?.lookBack(contextBefore: text), scores: scores
+                    ) { reading = $0 }
+                    session.finishPending()
+                    totals.append(session.lastDecodeSeconds * 1000)
+                    calls.append(Double(timings.count - before))
+                    if let changed = reading.revisedPrevious, let commit = previous {
+                        text = commit.textBefore + commit.replacing(with: changed).inserted
+                        revised += 1
+                    }
+                    let best = reading.candidates.first?.text ?? word
+                    let commit = SwipeCommit(
+                        word: best, alternatives: [], readings: reading.readings,
+                        contextBefore: text, insertsSpaces: true)
+                    text += commit.inserted
+                    previous = commit
+                }
+                text = String(text.dropLast()) + "। "
+                previous = nil
+            }
+        }
+        print(Self.line("swipe_total", totals))
+        print(Self.line("swipe_score_call", timings.milliseconds))
+        print(String(format: "OBADH-BUDGET swipe_score_calls mean=%.2f per swipe, %d look-back changes, %d words max",
+                     calls.reduce(0, +) / Double(max(1, calls.count)), revised, timings.largest))
+        #expect(totals.count > 100)
+    }
+}
+
+/// What the score calls of the swipe budget took, from the decode's queue.
+private final class ScoreTimings: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Double] = []
+    private var widest = 0
+
+    func append(words: Int, milliseconds: Double) {
+        lock.withLock {
+            values.append(milliseconds)
+            widest = max(widest, words)
+        }
+    }
+
+    var milliseconds: [Double] { lock.withLock { values } }
+    var count: Int { lock.withLock { values.count } }
+    var largest: Int { lock.withLock { widest } }
 }

@@ -215,6 +215,12 @@ targets:
       - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Engine/AutoInsertGate.swift
       - path: Shared/Sources/Engine/LongPressOptions.swift
+      # The swipe decoder and its sentence context, for the swipe budget.
+      # The gesture tracker reads the keyboard's touch regions, which this
+      # bundle does not build.
+      - path: Shared/Sources/Swipe
+        excludes:
+          - SwipeGestureTracker.swift
       # The app's own assets (long press options), as the keyboard bundles them.
       - path: Resources/ObadhModels
         buildPhase: resources
