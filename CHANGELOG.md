@@ -35,6 +35,19 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 - Words learned by earlier releases (the learned-word list and the
   autosuggest snapshot) are not carried over: they do not import into the
   engine's store and are deleted once.
+- A commit applies only a correction or exact loanword the bar shows,
+  including when the open word's emoji takes the last slot. A commit that
+  arrives before any answer applies an exact loanword only, so the word does
+  not depend on typing speed.
+- A word past the engine's bound on one word's keys (64 letters or 256 bytes)
+  keeps its literal and commits it as typed, without ranking or correction.
+- Only a field Obadh learns from shares its text with the engine session: a
+  password field, a name field and the like get no sync, ranking, next words
+  or learning, and the first sync in a field reads that field.
+- An empty or failed export never replaces the saved store. Clear Learned
+  Words runs off the main thread, removes every copy of what was learned
+  (aside copies, temporary files of an interrupted write, the 0.x snapshot),
+  and says when it fails.
 - Swipe typing commits the decoder's own first reading. The sentence context
   that re-ranked a swipe, and the look-back that could change the previous
   swiped word, are removed with the n-gram file they read. The swipe
