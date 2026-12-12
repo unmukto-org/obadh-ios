@@ -447,13 +447,14 @@ class KeyboardViewController: UIInputViewController {
             engine.openModel(in: bundle)
             guard let sync else { return }
             sync.load()
+            // The app posts a notification after a clear; a running keyboard
+            // drops what it holds at once, so nothing cleared is ever offered
+            // or saved again. Here, not on the main thread: the sync's lock
+            // may be held by another controller's save.
+            sync.observeClears()
             sync.store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
             log.notice("OBADH-PERSONAL \(sync.summary, privacy: .public)")
         }
-        // The app posts a notification after a clear; a running keyboard
-        // drops what it holds at once, so nothing cleared is ever offered or
-        // saved again.
-        sync?.observeClears()
     }
 
     private func startThemeObserver() {

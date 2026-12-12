@@ -410,7 +410,7 @@ final class KeyboardEngineSessionTests: XCTestCase {
     // MARK: A clear from the app
 
     /// The app clears and posts a Darwin notification; a running keyboard
-    /// handles it on its engine queue and drops what it learned.
+    /// handles it on its sync's queue and drops what it learned.
     func testAClearFromTheAppReachesARunningKeyboard() throws {
         let (controller, engine) = try make()
         try type("ami", controller)
