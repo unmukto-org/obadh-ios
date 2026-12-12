@@ -23,6 +23,13 @@ import SwipeEvaluation
 /// Each reader has an engine session of its own, so its model state follows
 /// its own text as a keyboard's follows the field, and its timings are the
 /// keyboard's.
+///
+/// With `--prepare contexts`, before `context` and `lookback` read a swipe,
+/// their session prepares each text the read asks about, untimed, as the
+/// keyboard does while the finger is down (`SwipeTypingSession.prepare`):
+/// one score of a word from every obadh-lm tail band after each, in
+/// `SwipeLookBack.preparationOrder`. The answers are the same; the timings
+/// are what is left for the finger-up.
 func runSentences(_ options: Options) throws {
     let lexicon = try SwipeLexicon(contentsOf: URL(fileURLWithPath: options.positional[1]))
     guard let library = options.values["engine"], let models = options.values["models"] else {
@@ -64,6 +71,10 @@ func runSentences(_ options: Options) throws {
     let split = options.values["split"]
     let source = options.values["source"]
     let maximum = options.int("max-sentences", .max)
+    let preparationWords: [String]? = options.values["prepare"] == "contexts"
+        ? LanguageModelBands(contentsOf: URL(fileURLWithPath: models).appendingPathComponent(LanguageModelBands.fileName))?
+            .representatives ?? []
+        : nil
 
     var spellings: [String: [String]] = [:]
     for entry in lexicon.entries() { spellings[entry.text, default: []].append(entry.keys) }
@@ -173,8 +184,18 @@ func runSentences(_ options: Options) throws {
                     scores: { words, before in session.scores(for: words, after: before) })
             }
 
-            started = now()
+            /// What the keyboard does while the finger is down (`--prepare`).
+            func prepare(after before: [String], previous: SwipeLookBackState?, in session: EngineLibrary.Session) {
+                guard let preparationWords else { return }
+                for context in SwipeLookBack.preparationOrder(
+                    before: field(before), previous: previous, alternatives: alternatives) {
+                    _ = session.scores(for: preparationWords, after: context)
+                }
+            }
+
             let contextBefore = goldContext ? gold : contextText
+            prepare(after: contextBefore, previous: nil, in: contextSession)
+            started = now()
             let rescored = read(after: contextBefore, previous: nil, in: contextSession).candidates
             row.contextTime = now() - started
             row.context = rank(rescored, word)
@@ -194,7 +215,6 @@ func runSentences(_ options: Options) throws {
             // Look-back: the same reading, after asking whether the previous
             // swipe reads better with this one known. Own context only: with
             // the true text as context there is nothing to reconsider.
-            started = now()
             var lookbackBefore = goldContext ? gold : lookbackText
             var state: SwipeLookBackState?
             if let previous = open, !goldContext {
@@ -202,6 +222,8 @@ func runSentences(_ options: Options) throws {
                     readings: previous.readings,
                     contexts: previous.readings.map { field(previous.before + [$0.text]) })
             }
+            prepare(after: lookbackBefore, previous: state, in: lookbackSession)
+            started = now()
             let reading = read(after: lookbackBefore, previous: state, in: lookbackSession)
             if let chosen = reading.revisedPrevious, let previous = open {
                 let was = previous.readings[0].text
