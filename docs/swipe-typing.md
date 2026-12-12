@@ -167,7 +167,7 @@ and the main thread is free meanwhile. Every other key (delete and Shift act
 at touch-down, and page and panel keys) waits at touch-down; the next swipe's
 finger-up, a held space, a long press and a tap on the bar wait where they
 begin.
-The whole read takes about 13 ms on the simulator (see
+The whole read takes about 12 ms on the simulator (see
 [Speed and memory](#speed-and-memory)); a device has to confirm how much of
 that a finger can feel.
 
@@ -419,47 +419,50 @@ Isolated decodes of 30 to 150 ms appeared in long runs on a busy machine; they
 do not repeat for the same swipe and look like scheduling, not the decoder.
 
 Context costs more than the decode. obadh-lm answers per context, not per
-word: a context it has not seen costs one step of the model (about 1.5 ms on
-the Mac) and the normaliser of its rarer-word bands for that context (about
-2 ms), 3.75 ms in all for 32 words, while asking about other words after a
-context already scored costs about 0.05 ms. A swipe asks about its own context
-and, for look-back, about one context for each other reading of the swipe
-before it: 2.4 contexts a swipe on average. Over the 63,593 test swipes on the
-same Mac: the decode 0.60 ms on average and 2.1 ms at the 99th percentile;
-context scoring 4.0 ms (9.5 ms); context scoring with look-back 9.8 ms
-(20.9 ms).
+word: a context the session has not kept costs one step of the model and the
+normaliser of its rarer-word bands for that context, 3.01 ms for 32 words on
+an M3 Max by the engine's notes, while a context the session kept (it keeps
+the last four) answers in 0.04 ms. A swipe asks about its own context and, for
+look-back, about one context for each other reading of the swipe before it:
+2.4 contexts a swipe on average, each asked once. Over the 63,593 test swipes
+on an M3 Max with engine 1.0.1 (two runs side by side, the other on 1.0.0):
+the decode 0.60 ms on average and 2.1 ms at the 99th percentile; context
+scoring 3.2 ms (7.6 ms), 3.9 ms (8.6 ms) with 1.0.0; context scoring with
+look-back 8.0 ms (15.7 ms), 9.6 ms (18.2 ms) with 1.0.0.
 
 On the simulator (iPhone 17, iOS 27.2, on the same Mac; engine in Release,
 Swift optimised), from finger-up to the word in the document through the
 production controller with the real engine (`SwipeCommitTimingTests`, 225
-swipes): 13.1 ms at the median and 15.2 ms at the 99th percentile, of which
-0.57 ms at the 99th percentile is on the main thread. Obadh 1.1, whose n-gram
-model answered in about 0.1 ms, took 3.8 ms and 7.3 ms in the same test. The
-difference is obadh-lm's cost per context, which is the engine's to reduce:
-in `EngineBudgetTests` one score call takes 3.8 ms at the median and 5.3 ms at
-the 99th percentile. A phone is slower by some factor that has not been
-measured. obadh-lm is the model next words already keep open, so the context
-adds no file.
+swipes a run, three runs): 11.8 to 12.2 ms at the median and 17.5 to 19.1 ms
+at the 99th percentile, of which 1.1 to 1.3 ms at the 99th percentile is on
+the main thread. Engine 1.0.0 took 14.4 ms and 20.1 to 20.4 ms, and Obadh 1.1,
+whose n-gram model answered in about 0.1 ms, 3.4 to 4.4 ms and 7.8 to 11.3 ms,
+with the runs of the three builds interleaved. The difference is obadh-lm's
+cost per context, which is the engine's to reduce (KNOWN-ISSUES KI-014): in
+`EngineBudgetTests` one score call takes 3.0 ms at the median and 4.5 to
+5.3 ms at the 99th percentile, against 3.8 ms and 5.3 ms with 1.0.0. A phone
+is slower by some factor that has not been measured. obadh-lm is the model
+next words already keep open, so the context adds no file.
 
 A space tapped at once after a swipe that followed fast typing finds the
 engine queue still holding the typed word's ranking and the swipe's decode
 (`SwipeCommitTimingTests.testASpaceRightAfterASwipe`, 155 spaces for each
-time the finger stays down, 99th percentile in ms):
+time the finger stays down, 99th percentile in ms, the higher of two runs):
 
 | Finger down | Space touch-down | Space release | Longest while down |
 |---|---:|---:|---:|
-| 30 ms, Obadh 1.1 | 17.5 | 1.7 | 4.8 |
-| 30 ms | 0.1 | 0.7 | 3.0 |
-| 60 ms, Obadh 1.1 | 16.3 | 2.1 | 3.9 |
-| 60 ms | 0.05 | 0.7 | 3.3 |
-| 0 ms, Obadh 1.1 | 14.2 | 2.5 | 0 |
-| 0 ms | 0.05 | 25.8 | 0 |
+| 30 ms, Obadh 1.1 | 22.8 | 1.7 | 3.3 |
+| 30 ms | 0.1 | 1.2 | 3.9 |
+| 60 ms, Obadh 1.1 | 24.0 | 2.5 | 4.4 |
+| 60 ms | 0.1 | 1.1 | 3.5 |
+| 0 ms, Obadh 1.1 | 17.5 | 3.8 | 0 |
+| 0 ms | 0.07 | 14.9 | 0 |
 
 1.1 waited at touch-down for both. With the wait at the release, the decode
 finishes while the finger is down and the longest the main thread is held is
-the swipe's own commit, about 3 ms. A tap with no time down at all, which no
-finger makes, waits at its release for whatever is left: 25.8 ms, the
-engine's cost per context and per letter that KI-014 records.
+the swipe's own commit, about 4 ms. A tap with no time down at all, which no
+finger makes, waits at its release for whatever is left: 14.9 ms (25.9 ms with
+engine 1.0.0), the engine's cost per context that KI-014 records.
 
 The vocabulary is a 2.46 MB file that is mapped, so it adds address space but
 almost no dirty memory: the process footprint grew 0.05 MB when it was mapped
@@ -599,9 +602,10 @@ swipes a straight path through those keys.
   Wikipedia and social media comments. It removes about 30% of first-choice
   errors there, more on comments than on Wikipedia text. See
   [Results](#results).
-- **Context costs about 4 ms a context on the simulator.** With look-back a
-  swipe takes about 13 ms from finger-up to its word (15 ms at the 99th
-  percentile), against about 4 ms (7 ms) in Obadh 1.1 with its n-gram model.
+- **Context costs about 3 ms a context on the simulator.** With look-back a
+  swipe takes about 12 ms from finger-up to its word (17.5 to 19 ms at the
+  99th percentile), against about 4 ms (8 to 11 ms) in Obadh 1.1 with its
+  n-gram model.
   It runs on the engine queue, never on the main thread. Making it cheaper is
   the engine's work.
 - **A look-back change is silent.** The earlier word changes with no cue, and

@@ -1,13 +1,13 @@
 # Known issues
 
-Updated: **2026-12-11**. Only open issues and their relevant research belong here.
+Updated: **2026-12-12**. Only open issues and their relevant research belong here.
 Resolved work belongs in [CHANGELOG.md](CHANGELOG.md). Do not create separate
 research reports. Add dated evidence to the relevant issue; remove the entry when
 its acceptance checks pass and record the resolution in the changelog.
 
 **Scope:** v1.0.1 release evidence below remains unchanged except for the dated
 October 9 field-context work on `feature/voice-typing` in KI-005 and the
-December 11 engine 1.0 measurements on `feature/engine-1.0` in KI-014. Current device
+December 12 engine 1.0.1 measurements on `feature/engine-1.0` in KI-014. Current device
 install: Release **1.0.1 (200)**, engine **0.9.5** (`cac090ca`), installed and launched October 9 on
 iPhone 16 Pro Max / iOS 27.0.1 (24A446). This is not a hardware acceptance pass
 for the issues below or an iPhone 11/A13 qualification. Device readback confirms
@@ -30,7 +30,7 @@ is explicitly dated. Local evidence under `build/` is git-ignored.
 | [KI-007](#ki-007) | Native appearance coverage | Incomplete verification |
 | [KI-012](#ki-012) | Human typing accuracy | No demonstrated improvement yet |
 | [KI-013](#ki-013) | Native typing feel (branch `feature/typing-feel`) | Simulator-verified; hardware acceptance pending |
-| [KI-014](#ki-014) | Engine 1.0 rank and score latency | Engine work (1.0.1); no app workaround |
+| [KI-014](#ki-014) | Swipe context scoring latency | Engine work; no app workaround |
 
 <!-- feedback-draft:start -->
 <a id="ki-001"></a>
@@ -400,33 +400,38 @@ keyboard in the same app.
 
 <a id="ki-014"></a>
 
-## KI-014: Engine 1.0 rank and score latency
+## KI-014: Swipe context scoring latency
 
-**Known:** Two obadh_engine 1.0.0 calls cost more than the keyboard's budgets
-allow. Both run on the engine queue, never on the main thread. Measured
-December 11 on the iPhone 17 simulator (iOS 27.2), engine in Release:
+**Known:** A swipe takes about three times as long from finger-up to its word
+as in Obadh 1.1, almost all of it obadh_engine 1.0.1's `obadh_session_score`
+on the engine queue, never on the main thread. Measured December 12 on the
+iPhone 17 simulator (iOS 27.2), engine in Release, Swift optimised, the runs of
+the three builds interleaved:
 
-| Call | When | Measured | Budget or reference |
-| --- | --- | --- | --- |
-| `obadh_session_rank` | Every letter | p50 3.4 ms, p99 8.6 ms (`EngineBudgetTests`, `letter_rank`) | Letter p99 at most 8 ms |
-| `obadh_session_score` | Every swipe, 2.4 contexts on average | 3.8 ms a call at p50, 5.3 ms at p99; finger-up to the word p50 13.1 ms, p99 15.2 ms (`SwipeCommitTimingTests`, Swift optimised) | Obadh 1.1 in the same test: 3.8 ms and 7.3 ms |
+| Build | Finger-up to the word (`SwipeCommitTimingTests`, 225 swipes a run) | One score call (`EngineBudgetTests`) |
+| --- | --- | --- |
+| Engine 1.0.1 | p50 11.8 to 12.2 ms, p99 17.5 to 19.1 ms (three runs) | p50 3.0 ms, p99 4.5 to 5.3 ms (two runs) |
+| Engine 1.0.0 | p50 14.4 ms, p99 20.1 to 20.4 ms (two runs) | p50 3.8 ms, p99 5.3 ms (December 11) |
+| Obadh 1.1 | p50 3.4 to 4.4 ms, p99 7.8 to 11.3 ms (three runs) | |
 
-The score cost is per context, not per word. On an Apple silicon Mac a context
-obadh-lm has not seen costs 3.75 ms for 32 words: about 1.5 ms for the model's
-step and about 2 ms for the normaliser of its rarer-word bands. Other words
-after a context already scored cost about 0.05 ms.
+A swipe asks about 2.4 contexts on average: its own, then one for each other
+reading of the swipe before it, for look-back. The cost is per context, not
+per word. The engine's notes give 3.01 ms on an M3 Max for 32 words after a
+context the session has not kept, and 0.04 ms after one it kept; the keyboard
+asks each of a swipe's contexts once.
 
-The main thread waits for them only where a key acts while a swipe is still
+The main thread waits for a swipe only where a key acts while it is still
 being decoded. A letter, symbol, space or Return waits at its release, so with
 the finger down 30 ms a space tapped at once after a swipe holds the main
-thread 0.1 ms at touch-down and 0.7 ms at release (99th percentile), against
-17.5 ms at touch-down in 1.1. A tap with no time down, which no finger makes,
-waits 25.8 ms at its release (`SwipeCommitTimingTests.testASpaceRightAfterASwipe`).
+thread 0.1 ms at touch-down and 1.2 ms at release (99th percentile, the higher
+of two runs), against 22.8 ms at touch-down in 1.1. A tap with no time down,
+which no finger makes, waits 14.9 ms at its release, 25.9 ms with engine 1.0.0
+(`SwipeCommitTimingTests.testASpaceRightAfterASwipe`).
 
-**Decision:** The keyboard does not work around either: no skipped calls, and
-no caches or debouncing for latency. Swipe keeps 1.1's order, one commit
+**Decision:** The keyboard does not work around it: no skipped calls, and no
+caches or debouncing for latency. Swipe keeps 1.1's order, one commit
 carrying the word and its look-back change.
 
-**Acceptance:** an engine release that brings both within budget, measured
-with the same two tests against 1.1 on the same simulator, then on the oldest
-supported device.
+**Acceptance:** an engine release that brings a swipe's finger-up to word time
+to 1.1's or under, measured with `SwipeCommitTimingTests` against 1.1 on the
+same simulator, then on the oldest supported device.
