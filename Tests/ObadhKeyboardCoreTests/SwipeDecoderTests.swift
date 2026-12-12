@@ -261,6 +261,35 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertEqual(bare.replacing(with: "ভাল").inserted, "ভাল")
     }
 
+    /// A swiped word is learned after the whole text before it, with the space
+    /// the swipe set before the word, as a tapped word is.
+    func testTheWordIsLearnedAfterTheWholeTextBeforeItAndItsLeadingSpace() {
+        let long = String(repeating: "আমি ভাত খাই ", count: 20) + "আমি"
+        XCTAssertGreaterThan(long.count, SwipeCommit.tailLength)
+        let commit = SwipeCommit(word: "ভালো", alternatives: ["বলো"], contextBefore: long, insertsSpaces: true)
+        XCTAssertEqual(commit.textBefore, long)
+        XCTAssertEqual(commit.textBeforeWord, long + " ")
+        XCTAssertEqual(commit.replacing(with: "বলো").textBeforeWord, long + " ")
+        let afterSpace = SwipeCommit(word: "ভালো", alternatives: [], contextBefore: "আমি ", insertsSpaces: true)
+        XCTAssertEqual(afterSpace.textBeforeWord, "আমি ")
+        XCTAssertEqual(SwipeCommit(word: "আমি", alternatives: [], contextBefore: nil, insertsSpaces: true).textBeforeWord, "")
+    }
+
+    /// Without smart spacing a swiped word joins the text before it, and the
+    /// join can form one conjunct (ক্ + ষ = ক্ষ). The text before is kept whole
+    /// and a swap trims the word by its own scalars, never a letter before it.
+    func testAConjunctFormedAcrossTheJoinKeepsTheTextBeforeWhole() {
+        let before = "রাক্"
+        XCTAssertEqual((before + "ষ").count, 2, "ক্ষ is one character across the join")
+        let commit = SwipeCommit(word: "ষ", alternatives: ["ষা"], contextBefore: before, insertsSpaces: false)
+        XCTAssertEqual(commit.textBefore, before)
+        XCTAssertEqual(commit.textBeforeWord, before)
+        XCTAssertTrue(commit.isIntact(contextBefore: "রাক্ষ"))
+        let swapped = commit.replacing(with: "ষা")
+        XCTAssertEqual(swapped.textBefore, before)
+        XCTAssertTrue(swapped.isIntact(contextBefore: "রাক্ষা"), swapped.contextTail)
+    }
+
     func testOnlyClosingPunctuationTakesTheAutomaticSpace() {
         for symbol in ["।", ".", ",", "?", "!", ";", ")"] { XCTAssertTrue(SwipeCommit.attachesToPrecedingWord(symbol)) }
         for symbol in ["(", "\"", "-", ":", "৳", "1", "@"] { XCTAssertFalse(SwipeCommit.attachesToPrecedingWord(symbol)) }

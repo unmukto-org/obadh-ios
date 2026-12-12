@@ -3255,7 +3255,7 @@ class KeyboardViewController: UIInputViewController {
                 compositionController.replaceWordBeforeCursor(previous.inserted, with: replacement.inserted, in: documentEditor)
             }
             unlearn(previous.receipt)
-            _ = learn(word, event: .automaticKept, committedBefore: previous.textBefore)
+            _ = learn(word, event: .automaticKept, committedBefore: previous.textBeforeWord)
         }
         let contextBefore = textDocumentProxy.documentContextBeforeInput
         var commit = SwipeCommit(
@@ -3269,7 +3269,7 @@ class KeyboardViewController: UIInputViewController {
         }
         // The decoder chose the word for the user: an automatic substitution,
         // kept unless the next backspace or a tap on another reading undoes it.
-        commit.receipt = learn(best.text, event: .automaticKept, committedBefore: commit.textBefore)
+        commit.receipt = learn(best.text, event: .automaticKept, committedBefore: commit.textBeforeWord)
         swipeCommit = commit
         shifted = capsLocked
         manualShiftOverride = nil
@@ -3307,7 +3307,7 @@ class KeyboardViewController: UIInputViewController {
             compositionController.replaceWordBeforeCursor(commit.inserted, with: replacement.inserted, in: documentEditor)
         }
         unlearn(commit.receipt)
-        replacement.receipt = learn(alternative, event: .tapped, committedBefore: commit.textBefore)
+        replacement.receipt = learn(alternative, event: .tapped, committedBefore: commit.textBeforeWord)
         swipeCommit = replacement
         refreshKeyboard()
     }

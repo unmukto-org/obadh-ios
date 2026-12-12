@@ -34,6 +34,9 @@ struct SwipeCommit: Equatable {
     /// The end of the document right after the insertion. The commit is only
     /// acted on while the document still ends this way.
     let contextTail: String
+    /// The text before the insertion, whole, as it was read before it: the
+    /// spaces the swipe added are not in it.
+    let textBefore: String
     /// What learning the word returned, so deleting or swapping it takes that back.
     var receipt: LearnReceipt?
 
@@ -47,7 +50,8 @@ struct SwipeCommit: Equatable {
         self.alternatives = alternatives
         self.readings = readings.first?.text == word ? readings : []
         inserted = Self.insertion(for: word, contextBefore: contextBefore, insertsSpaces: insertsSpaces)
-        contextTail = String(((contextBefore ?? "") + inserted).suffix(Self.tailLength))
+        textBefore = contextBefore ?? ""
+        contextTail = String((textBefore + inserted).suffix(Self.tailLength))
     }
 
     /// A swiped word is a whole word: it is set off from the text before it,
@@ -74,9 +78,17 @@ struct SwipeCommit: Equatable {
         return String(contextBefore.suffix(Self.tailLength)) == contextTail
     }
 
-    /// The text before the swiped word, spaces it added excluded.
-    var textBefore: String {
-        String(contextTail.dropLast(inserted.count))
+    /// The text before the word itself, as the engine learns it after: the
+    /// text before the insertion and the space the swipe set before the word.
+    var textBeforeWord: String {
+        textBefore + (inserted.hasPrefix(" ") ? " " : "")
+    }
+
+    /// `text` without as many Unicode scalars at its end as `suffix` has.
+    /// Trimming by scalars, not characters, keeps a conjunct that formed across
+    /// the join (ক্ + ষ) from taking a letter of the text before with it.
+    private static func dropping(scalarsOf suffix: String, from text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.dropLast(suffix.unicodeScalars.count)))
     }
 
     /// What the next swipe needs to weigh this word again: its readings and,
@@ -85,8 +97,10 @@ struct SwipeCommit: Equatable {
     /// it, with its automatic space, at the end of `contextBefore`.
     func lookBack(contextBefore: String?) -> SwipeLookBackState? {
         guard readings.count > 1, endsWithAutomaticSpace, isIntact(contextBefore: contextBefore),
-              let contextBefore, contextBefore.hasSuffix(inserted) else { return nil }
-        let before = contextBefore.dropLast(inserted.count)
+              let contextBefore,
+              contextBefore.unicodeScalars.suffix(inserted.unicodeScalars.count).elementsEqual(inserted.unicodeScalars)
+        else { return nil }
+        let before = Self.dropping(scalarsOf: inserted, from: contextBefore)
         let leading = inserted.hasPrefix(" ") ? " " : ""
         return SwipeLookBackState(
             readings: readings,
@@ -99,18 +113,20 @@ struct SwipeCommit: Equatable {
         let leading = inserted.hasPrefix(" ") ? " " : ""
         let trailing = inserted.hasSuffix(" ") && inserted.count > word.count ? " " : ""
         let replacement = leading + alternative + trailing
-        let before = String(contextTail.dropLast(inserted.count))
+        let before = Self.dropping(scalarsOf: inserted, from: contextTail)
         return SwipeCommit(
             inserted: replacement, word: alternative,
             alternatives: alternatives.map { $0 == alternative ? word : $0 },
-            contextTail: String((before + replacement).suffix(Self.tailLength)))
+            contextTail: String((before + replacement).suffix(Self.tailLength)),
+            textBefore: textBefore)
     }
 
-    private init(inserted: String, word: String, alternatives: [String], contextTail: String) {
+    private init(inserted: String, word: String, alternatives: [String], contextTail: String, textBefore: String) {
         self.inserted = inserted
         self.word = word
         self.alternatives = alternatives
         self.contextTail = contextTail
+        self.textBefore = textBefore
     }
 }
 
