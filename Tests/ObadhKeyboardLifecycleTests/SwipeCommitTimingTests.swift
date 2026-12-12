@@ -160,7 +160,7 @@ final class SwipeCommitTimingTests: XCTestCase {
             var held: [Double] = []
             var words = 0
             // The first round warms the files and the caches; it is not counted.
-            for round in 0..<3 {
+            for round in 0..<6 {
                 for sentence in Self.sentences {
                     proxy.text = ""
                     proxy.cursor = 0
@@ -203,7 +203,7 @@ final class SwipeCommitTimingTests: XCTestCase {
             print(Self.line(label + "_touch_down", down))
             print(Self.line(label + "_release", release))
             print(Self.line(label + "_longest_while_held", held))
-            XCTAssertGreaterThan(words, 50)
+            XCTAssertGreaterThan(words, 100)
         }
     }
 }

@@ -441,6 +441,26 @@ the 99th percentile. A phone is slower by some factor that has not been
 measured. obadh-lm is the model next words already keep open, so the context
 adds no file.
 
+A space tapped at once after a swipe that followed fast typing finds the
+engine queue still holding the typed word's ranking and the swipe's decode
+(`SwipeCommitTimingTests.testASpaceRightAfterASwipe`, 155 spaces for each
+time the finger stays down, 99th percentile in ms):
+
+| Finger down | Space touch-down | Space release | Longest while down |
+|---|---:|---:|---:|
+| 30 ms, Obadh 1.1 | 17.5 | 1.7 | 4.8 |
+| 30 ms | 0.1 | 0.7 | 3.0 |
+| 60 ms, Obadh 1.1 | 16.3 | 2.1 | 3.9 |
+| 60 ms | 0.05 | 0.7 | 3.3 |
+| 0 ms, Obadh 1.1 | 14.2 | 2.5 | 0 |
+| 0 ms | 0.05 | 25.8 | 0 |
+
+1.1 waited at touch-down for both. With the wait at the release, the decode
+finishes while the finger is down and the longest the main thread is held is
+the swipe's own commit, about 3 ms. A tap with no time down at all, which no
+finger makes, waits at its release for whatever is left: 25.8 ms, the
+engine's cost per context and per letter that KI-014 records.
+
 The vocabulary is a 2.46 MB file that is mapped, so it adds address space but
 almost no dirty memory: the process footprint grew 0.05 MB when it was mapped
 and checked, and 1.2 MB over 2,000 decodes.
@@ -536,7 +556,8 @@ TEST_RUNNER_OBADH_BUDGETS=1 xcodebuild test -project Obadh.xcodeproj \
 - `ObadhKeyboardLifecycleTests/KeyboardEngineSessionTests`: a look-back change
   takes back what the first reading taught and teaches its replacement, and
   the first swipe in a field asks the model nothing.
-- `ObadhKeyboardLifecycleTests/SwipeCommitTimingTests` and the swipe case of
+- `ObadhKeyboardLifecycleTests/SwipeCommitTimingTests` (finger-up to the
+  word, and a space at once after a swipe) and the swipe case of
   `ObadhEngineTests/EngineBudgetTests`: the timings under
   [Speed and memory](#speed-and-memory). They run only when asked.
 - `ObadhKeyboardUITests/KeyboardSwipeTypingUITests`: real touches. A

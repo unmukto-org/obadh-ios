@@ -72,8 +72,12 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   taught and teaches its replacement. A swipe takes about 13 ms from
   finger-up to its word on the simulator (15 ms at the 99th percentile,
   against 7 ms in 1.1), almost all of it obadh-lm's cost per context on the
-  engine queue (KNOWN-ISSUES KI-014). The swipe vocabulary was rebuilt from
-  the 1.0 `bn.fst`; its bytes are unchanged.
+  engine queue (KNOWN-ISSUES KI-014). A letter, symbol, space or Return that
+  lands while a swipe is still being decoded waits at its release, not its
+  touch-down: a space tapped at once after a swipe, the finger down 30 ms,
+  holds the main thread 0.1 ms at touch-down and 0.7 ms at release (99th
+  percentile, simulator), against 17.5 ms at touch-down in 1.1. The swipe
+  vocabulary was rebuilt from the 1.0 `bn.fst`; its bytes are unchanged.
 - The keyboard runs the engine's shared typing cases (obadh_engine v1.0.0
   `tests/typing-cases`) through the production controller.
 

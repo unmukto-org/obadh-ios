@@ -416,6 +416,13 @@ obadh-lm has not seen costs 3.75 ms for 32 words: about 1.5 ms for the model's
 step and about 2 ms for the normaliser of its rarer-word bands. Other words
 after a context already scored cost about 0.05 ms.
 
+The main thread waits for them only where a key acts while a swipe is still
+being decoded. A letter, symbol, space or Return waits at its release, so with
+the finger down 30 ms a space tapped at once after a swipe holds the main
+thread 0.1 ms at touch-down and 0.7 ms at release (99th percentile), against
+17.5 ms at touch-down in 1.1. A tap with no time down, which no finger makes,
+waits 25.8 ms at its release (`SwipeCommitTimingTests.testASpaceRightAfterASwipe`).
+
 **Decision:** The keyboard does not work around either: no skipped calls, and
 no caches or debouncing for latency. Swipe keeps 1.1's order, one commit
 carrying the word and its look-back change.

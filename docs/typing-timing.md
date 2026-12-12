@@ -57,7 +57,9 @@ tracking emits a separate terminal marker from a hardware cancellation.
   allowed request does not prove the system played it or that hardware felt it.
 - `insert_return`, `delete_return`: proxy method returned, not host document paint.
   `commit_handler_start/end` only bracket that synchronous handler; touch-down,
-  repeat work, later host callbacks and async work have separate endpoints.
+  repeat work, later host callbacks and async work have separate endpoints. The
+  handler includes the wait for a swiped word still being decoded, which a
+  typing key makes at its release (see swipe-typing.md, Threads and order).
 - `suggestion_generation_start`, `suggestion_sync_end`, generation end and its
   `applied`/`stale_or_detached` detail separate synchronous work and async delivery.
   Cancelled queued work may never execute; a missing end is reported as such.
