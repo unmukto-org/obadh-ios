@@ -1,0 +1,305 @@
+import UIKit
+import XCTest
+
+/// The production controller with the real engine and models: word emoji taps,
+/// next words in the host contexts the brief names, and the session kept in
+/// step with cursor moves and edits. The engine is a fresh client per test, so
+/// what one test learns never reaches another.
+@MainActor
+final class KeyboardEngineSessionTests: XCTestCase {
+    private func make(_ proxy: SessionDocumentProxy = .init()) throws -> (SessionKeyboardController, RecordingEngine) {
+        let engine = RecordingEngine()
+        SessionKeyboardController.nextEngine = engine
+        let controller = SessionKeyboardController(proxy: proxy)
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 414, height: 253)
+        controller.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in controller.textWillChange(nil) }
+        try settle(controller)
+        return (controller, engine)
+    }
+
+    private func stored<T>(_ name: String, _ subject: Any) throws -> T {
+        var mirror: Mirror? = Mirror(reflecting: subject)
+        while let current = mirror {
+            if let value = current.children.first(where: { $0.label == name || $0.label == "$__lazy_storage_$_" + name })?.value as? T {
+                return value
+            }
+            mirror = current.superclassMirror
+        }
+        throw NSError(domain: "Missing test state: \(name)", code: 1)
+    }
+
+    /// Lets the engine queue finish and the main actor apply what it posted.
+    private func settle(_ controller: KeyboardViewController) throws {
+        let queue: DispatchQueue = try stored("engineQueue", controller)
+        for _ in 0..<3 {
+            queue.sync {}
+            RunLoop.main.run(until: Date().addingTimeInterval(0.003))
+        }
+    }
+
+    private func type(_ keys: String, _ controller: KeyboardViewController) throws {
+        controller.handleDebugCommand("tap", argument: keys.map(String.init).joined(separator: ","))
+        try settle(controller)
+    }
+
+    private func bar(_ controller: KeyboardViewController) throws -> (texts: [String], emojis: [String]) {
+        let bar: SuggestionBarView = try stored("suggestionBar", controller)
+        let suggestions: [KeyboardSuggestion] = try stored("suggestions", bar)
+        let emojis: [EmojiSuggestion] = try stored("emojis", bar)
+        return (suggestions.map(\.text), emojis.map(\.display))
+    }
+
+    private func tapEmoji(_ emoji: String, _ controller: KeyboardViewController) throws {
+        let bar: SuggestionBarView = try stored("suggestionBar", controller)
+        controller.suggestionBar(bar, didSelectEmoji: emoji)
+        try settle(controller)
+    }
+
+    // MARK: Word emoji
+
+    func testAWordsOwnEmojiReplacesTheOpenWordAndTeachesNothing() throws {
+        let proxy = SessionDocumentProxy()
+        let (controller, engine) = try make(proxy)
+        let before = engine.base.exportStore()
+        try type("rag", controller)
+        XCTAssertEqual(proxy.text, "রাগ")
+        let emoji = try XCTUnwrap(try bar(controller).emojis.first, "রাগ has emoji in the engine's map")
+        try tapEmoji(emoji, controller)
+        XCTAssertEqual(proxy.text, emoji, "The emoji takes the word's place, with no space")
+        XCTAssertTrue(engine.learned.isEmpty, "The word was the emoji's query: nothing is learned")
+        XCTAssertEqual(engine.base.exportStore(), before)
+        XCTAssertTrue(try bar(controller).emojis.isEmpty, "Taking the offer ends it")
+    }
+
+    func testAPhraseEmojiFollowsThePhraseAndTheWordIsLearnedOnceAsTyped() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.text = "শুভ "
+        let (controller, engine) = try make(proxy)
+        try type("kamona", controller)
+        XCTAssertEqual(proxy.text, "শুভ কামনা")
+        XCTAssertEqual(engine.base.wordEmoji(endingWith: "শুভ কামনা").words, 2)
+        let emoji = try XCTUnwrap(try bar(controller).emojis.first)
+        try tapEmoji(emoji, controller)
+        XCTAssertEqual(proxy.text, "শুভ কামনা " + emoji, "The phrase stays and the emoji follows it")
+        XCTAssertEqual(engine.learned.map(\.word), ["কামনা"], "Learned once")
+        XCTAssertEqual(engine.learned.first?.event, .typed, "As typed")
+        XCTAssertEqual(engine.learned.first?.committed, "শুভ ", "After the text before it")
+    }
+
+    func testAnEmojiPickedAfterACommitGoesInAtTheCaret() throws {
+        let proxy = SessionDocumentProxy()
+        let (controller, engine) = try make(proxy)
+        try type("rag", controller)
+        let offered = try bar(controller).emojis
+        controller.handleDebugCommand("tap", argument: "space")
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "রাগ ")
+        XCTAssertEqual(try bar(controller).emojis, offered, "The committed word's emoji stay offered")
+        let emoji = try XCTUnwrap(offered.first)
+        try tapEmoji(emoji, controller)
+        XCTAssertEqual(proxy.text, "রাগ " + emoji)
+        XCTAssertEqual(engine.learned.map(\.word), ["রাগ"], "Only the commit taught anything")
+    }
+
+    // MARK: Next words
+
+    /// After a newline, a danda or a full stop the bar shows obadh-lm's next
+    /// words for the text before the cursor. At the field start, and in a host
+    /// that gives no context, there is no text to follow, so the bar stays
+    /// empty, as on the web (`KeyboardViewController.refreshSuggestionsBody`).
+    func testNextWordsFollowTheTextBeforeTheCursorInEveryHostContext() throws {
+        let contexts: [(text: String, exposes: Bool)] = [
+            ("", true), ("আমি ভাত খাই\n", true), ("আমি ভাত খাই। ", true), ("I ate. ", true), ("আমি ", false),
+        ]
+        for context in contexts {
+            let proxy = SessionDocumentProxy()
+            proxy.text = context.text
+            proxy.exposesContext = context.exposes
+            let (controller, engine) = try make(proxy)
+            controller.textWillChange(nil)
+            controller.textDidChange(nil)
+            try settle(controller)
+            let hasText = context.exposes && context.text.contains { !$0.isWhitespace }
+            let expected = hasText ? engine.base.nextWords(committed: context.text, limit: 3).map(\.text) : []
+            XCTAssertEqual(try bar(controller).texts, expected, "\(context)")
+            if hasText, context.text.unicodeScalars.contains(where: { $0.value >= 0x0980 && $0.value <= 0x09FF }) {
+                XCTAssertFalse(expected.isEmpty, "obadh-lm has next words after \(context.text.debugDescription)")
+            }
+        }
+    }
+
+    func testTappingANextWordInsertsItAndLearnsItAsATap() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.text = "আমি "
+        let (controller, engine) = try make(proxy)
+        controller.textWillChange(nil)
+        controller.textDidChange(nil)
+        try settle(controller)
+        let suggestions: [KeyboardSuggestion] = try stored("suggestions", try stored("suggestionBar", controller) as SuggestionBarView)
+        let first = try XCTUnwrap(suggestions.first)
+        controller.suggestionBar(try stored("suggestionBar", controller), didSelect: first)
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "আমি " + first.text + " ")
+        XCTAssertEqual(engine.learned.map(\.word), [first.text])
+        XCTAssertEqual(engine.learned.first?.event, .tapped)
+        XCTAssertEqual(engine.learned.first?.committed, "আমি ")
+    }
+
+    // MARK: The session follows the field
+
+    func testACursorMoveAndAHostEditSyncTheSessionToTheTextBeforeTheCursor() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.text = "আমি ভাত খাই"
+        proxy.cursor = proxy.text.utf16.count
+        let (controller, engine) = try make(proxy)
+        engine.synced.removeAll()
+
+        controller.selectionWillChange(nil)
+        proxy.cursor = "আমি ".utf16.count
+        controller.selectionDidChange(nil)
+        try settle(controller)
+        XCTAssertEqual(engine.synced.last, "আমি ")
+
+        controller.textWillChange(nil)
+        proxy.text = "তুমি ভাত খাও"
+        proxy.cursor = proxy.text.utf16.count
+        controller.textDidChange(nil)
+        try settle(controller)
+        XCTAssertEqual(engine.synced.last, "তুমি ভাত খাও")
+
+        proxy.exposesContext = false
+        controller.selectionWillChange(nil)
+        controller.selectionDidChange(nil)
+        try settle(controller)
+        XCTAssertEqual(engine.synced.last, "", "A host that gives no context syncs to the empty text")
+    }
+
+    /// At 10 keys a second the next key comes 100 ms after a cursor move; the
+    /// sync queued by the move must be done well before it.
+    func testASyncAfterACursorMoveFinishesBeforeTheNextKey() throws {
+        let client = ObadhEngineClient()
+        client.openModel(in: Bundle(for: KeyboardViewController.self))
+        let paragraph = String(repeating: "আমি আজ সকালে ভাত খেয়ে অফিসে গিয়েছিলাম। ", count: 40)
+        var durations: [Double] = []
+        for cut in stride(from: 8, to: paragraph.count, by: max(1, paragraph.count / 60)) {
+            let before = String(paragraph.prefix(cut))
+            let start = CACurrentMediaTime()
+            client.sync(committed: before)
+            durations.append((CACurrentMediaTime() - start) * 1000)
+        }
+        durations.sort()
+        let p99 = durations[min(durations.count - 1, Int(Double(durations.count) * 0.99))]
+        print("OBADH-SYNC-MS n=\(durations.count) p50=\(durations[durations.count / 2]) p99=\(p99) max=\(durations.last ?? 0)")
+        XCTAssertLessThan(p99, 100)
+    }
+}
+
+/// The production controller with a recording engine.
+@MainActor
+private final class SessionKeyboardController: KeyboardViewController {
+    static var nextEngine: RecordingEngine?
+    let proxy: SessionDocumentProxy
+    init(proxy: SessionDocumentProxy) { self.proxy = proxy; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("Unused") }
+    override var textDocumentProxy: any UITextDocumentProxy { proxy }
+    override class func makeEngine() -> KeyboardEngine { nextEngine ?? RecordingEngine() }
+    override class func makePersonalStore() -> PersonalStore { IsolatedPersonalData.store() }
+}
+
+/// A fresh engine client that records the session and learning calls it
+/// passes on.
+private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
+    struct Learned: Equatable { let committed: String; let word: String; let event: LearnEvent }
+
+    let base = ObadhEngineClient()
+    private let lock = NSLock()
+    private var syncedStorage: [String] = []
+    private var learnedStorage: [Learned] = []
+
+    var synced: [String] {
+        get { lock.withLock { syncedStorage } }
+        set { lock.withLock { syncedStorage = newValue } }
+    }
+    var learned: [Learned] { lock.withLock { learnedStorage } }
+
+    func literal(forKeys keys: String) -> String { base.literal(forKeys: keys) }
+    func smiley(_ keys: String) -> SmileyMatch { base.smiley(keys) }
+    func detailed(keys: String, limit: Int) -> [DetailedCorrection] { base.detailed(keys: keys, limit: limit) }
+    func wordEmoji(endingWith text: String) -> WordEmojiMatch { base.wordEmoji(endingWith: text) }
+    func openModel(in bundle: Bundle) -> ModelParts { base.openModel(in: bundle) }
+    var parts: ModelParts { base.parts }
+    func transliterate(_ text: String) -> String { base.transliterate(text) }
+    func rank(committed: String, keys: String, gateLimit: Int) -> RankedCandidates {
+        base.rank(committed: committed, keys: keys, gateLimit: gateLimit)
+    }
+    func nextWords(committed: String, limit: Int) -> [NextWord] { base.nextWords(committed: committed, limit: limit) }
+    func score(committed: String, words: [String]) -> [WordScore] { base.score(committed: committed, words: words) }
+    func sync(committed: String) {
+        lock.withLock { syncedStorage.append(committed) }
+        base.sync(committed: committed)
+    }
+    func alternatives(for word: String, limit: Int) -> [String] { base.alternatives(for: word, limit: limit) }
+    func frequency(of word: String) -> UInt64 { base.frequency(of: word) }
+    func learn(committed: String, word: String, event: LearnEvent) -> UInt64 {
+        lock.withLock { learnedStorage.append(.init(committed: committed, word: word, event: event)) }
+        return base.learn(committed: committed, word: word, event: event)
+    }
+    func unlearn(_ receipt: UInt64) { base.unlearn(receipt) }
+    func isProtected(_ word: String) -> Bool { base.isProtected(word) }
+}
+
+/// A host field whose cursor counts UTF-16 code units.
+@MainActor
+private final class SessionDocumentProxy: NSObject, UITextDocumentProxy {
+    var text = "" { didSet { cursor = min(cursor, text.utf16.count) } }
+    lazy var cursor = text.utf16.count
+    var exposesContext = true
+    var documentIdentifier = UUID()
+    private var utf16: [UInt16] { Array(text.utf16) }
+    var documentContextBeforeInput: String? {
+        exposesContext ? String(decoding: utf16.prefix(cursor), as: UTF16.self) : nil
+    }
+    var documentContextAfterInput: String? {
+        exposesContext ? String(decoding: utf16.dropFirst(cursor), as: UTF16.self) : nil
+    }
+    var selectedText: String? { nil }
+    var documentInputMode: UITextInputMode? { nil }
+    var hasText: Bool { !text.isEmpty }
+    var keyboardType: UIKeyboardType = .default
+    var textContentType: UITextContentType! = nil
+    var autocapitalizationType: UITextAutocapitalizationType = .none
+    var autocorrectionType: UITextAutocorrectionType = .default
+    var spellCheckingType: UITextSpellCheckingType = .default
+    var smartQuotesType: UITextSmartQuotesType = .default
+    var smartDashesType: UITextSmartDashesType = .default
+    var smartInsertDeleteType: UITextSmartInsertDeleteType = .default
+    var returnKeyType: UIReturnKeyType = .default
+    var enablesReturnKeyAutomatically = false
+    var keyboardAppearance: UIKeyboardAppearance = .default
+    var isSecureTextEntry = false
+
+    func insertText(_ value: String) {
+        let units = utf16
+        text = String(decoding: units.prefix(cursor), as: UTF16.self) + value
+            + String(decoding: units.dropFirst(cursor), as: UTF16.self)
+        cursor += value.utf16.count
+    }
+
+    func deleteBackward() {
+        guard cursor > 0 else { return }
+        var before = String(decoding: utf16.prefix(cursor), as: UTF16.self)
+        let after = String(decoding: utf16.dropFirst(cursor), as: UTF16.self)
+        before.unicodeScalars.removeLast()
+        text = before + after
+        cursor = before.utf16.count
+    }
+
+    func adjustTextPosition(byCharacterOffset offset: Int) {
+        cursor = min(utf16.count, max(0, cursor + offset))
+    }
+
+    func setMarkedText(_ markedText: String, selectedRange: NSRange) { XCTFail("Fields stay plain text") }
+    func unmarkText() { XCTFail("Fields stay plain text") }
+}
