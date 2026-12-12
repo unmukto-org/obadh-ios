@@ -31,6 +31,8 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     private let personalHandle: OpaquePointer?
     private var sessionHandle: OpaquePointer?
     private var modelOpened = false
+    /// One word of each obadh-lm tail band, for `prepareContext`.
+    private var bandWords: [String] = []
 
     init() {
         precondition(obadh_abi_version() == 4, "ObadhBridge was built against a different engine C ABI")
@@ -68,6 +70,10 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
             return path.withUnsafeBufferPointer { obadh_model_open($0.baseAddress, $0.count, &status, &bits) }
         }
         sessionHandle = opened.flatMap { obadh_session_new($0, personalHandle) }
+        if opened != nil, bits & 4 != 0, let directory {
+            bandWords = LanguageModelBands(
+                contentsOf: directory.appendingPathComponent(LanguageModelBands.fileName))?.representatives ?? []
+        }
         handleLock.lock()
         modelHandle = opened
         openedStatus = opened == nil ? status : 0
@@ -243,6 +249,20 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         _ = withSession { session in
             committed.withUTF8 { obadh_session_sync(session, $0.baseAddress, $0.count) }
         }
+    }
+
+    func prepareContext(committed: String) {
+        let words = withSession { _ in bandWords } ?? []
+        if words.isEmpty {
+            sync(committed: committed)
+        } else {
+            _ = score(committed: committed, words: words)
+        }
+    }
+
+    /// One word of each obadh-lm tail band; empty without the model.
+    var preparationWords: [String] {
+        withSession { _ in bandWords } ?? []
     }
 
     private func withSession<T>(_ body: (OpaquePointer) -> T) -> T? {

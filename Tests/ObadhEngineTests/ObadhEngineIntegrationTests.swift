@@ -222,4 +222,62 @@ struct ObadhEngineIntegrationTests {
         #expect(!scores[1].known)
         #expect(scores[0].logProbability > scores[1].logProbability)
     }
+
+    // MARK: Preparing a context
+
+    @Test func theLanguageModelsBandsAreReadFromItsFile() throws {
+        let directory = try #require(EngineTestBundle.bundle.url(
+            forResource: ObadhEngineClient.modelDirectoryName, withExtension: nil))
+        let bands = try #require(LanguageModelBands(
+            contentsOf: directory.appendingPathComponent(LanguageModelBands.fileName)))
+        // obadh-lm at the models.lock pin: a head band of 8,000 words, then
+        // two tail bands.
+        #expect(bands.edges == [0, 8_000, 32_000, 200_002])
+        #expect(bands.representatives.count == 2)
+        #expect(engine.preparationWords == bands.representatives)
+        // The engine reads each as a word it knows, not as an unknown word.
+        let scores = engine.score(committed: "আমি ", words: bands.representatives)
+        #expect(scores.map { $0.known } == [true, true])
+    }
+
+    /// The words a swipe's finger-up asks about: common to rare, one unknown.
+    private static func askedWords() throws -> [String] {
+        let url = try #require(EngineTestBundle.bundle.url(
+            forResource: "bn-swipe", withExtension: "bin", subdirectory: "ObadhModels/swipe"))
+        let entries = try SwipeLexicon(contentsOf: url).entries()
+        return stride(from: 0, to: entries.count, by: entries.count / 31).prefix(31).map { entries[$0].text }
+            + ["অচেনাশব্দটি"]
+    }
+
+    @Test func preparingContextsChangesNoAnswerToTheLaterAsks() throws {
+        let words = try Self.askedWords()
+        let previous = SwipeLookBackState(
+            readings: [SwipeCandidate(text: "কাল", keys: "kal", score: 0, logFrequency: 8),
+                       SwipeCandidate(text: "কাজ", keys: "kaj", score: -1, logFrequency: 8),
+                       SwipeCandidate(text: "কাচ", keys: "kac", score: -2, logFrequency: 8)],
+            contexts: ["আমি কাল ", "আমি কাজ ", "আমি কাচ "])
+        let before = "আমি কাল "
+        let asked = SwipeLookBack.askedContexts(before: before, previous: previous)
+        #expect(asked == ["আমি কাল ", "আমি কাজ ", "আমি কাচ "])
+        func bits(_ scores: [WordScore]) -> [UInt32] { scores.map(\.logProbability.bitPattern) }
+
+        // A session of its own that is never prepared.
+        let cold = ObadhEngineClient()
+        cold.openModel(in: EngineTestBundle.bundle)
+        cold.sync(committed: "আমি ")
+        let expected = asked.map { cold.score(committed: $0, words: words) }
+        #expect(expected.allSatisfy { $0.count == words.count })
+
+        let warm = ObadhEngineClient()
+        warm.openModel(in: EngineTestBundle.bundle)
+        warm.sync(committed: "আমি ")
+        for context in SwipeLookBack.preparationOrder(before: before, previous: previous) {
+            warm.prepareContext(committed: context)
+        }
+        let answers = asked.map { warm.score(committed: $0, words: words) }
+        #expect(answers.map(bits) == expected.map(bits))
+        #expect(answers.map { $0.map { $0.known } } == expected.map { $0.map { $0.known } })
+        // And again, now that every context is one the session kept.
+        #expect(asked.map { bits(warm.score(committed: $0, words: words)) } == expected.map(bits))
+    }
 }

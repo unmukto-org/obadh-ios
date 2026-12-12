@@ -46,6 +46,12 @@ protocol KeyboardEngine: CompositionEngine {
     /// Brings the session's model state up to `committed`, so the next query
     /// after a cursor move or an edit starts warm.
     func sync(committed: String)
+    /// Does the work of a `score` after `committed` that does not depend on
+    /// the words asked: the model's step and every band's normaliser (see
+    /// `LanguageModelBands`). The session keeps them with the context, so a
+    /// `score` after the same text soon after, about any words, does only its
+    /// own words' share. Answers are the same either way.
+    func prepareContext(committed: String)
     /// Other spellings of a committed Bangla word.
     func alternatives(for word: String, limit: Int) -> [String]
     /// Lexicon frequency of `word`; 0 when it is not a lexicon word.
@@ -54,6 +60,10 @@ protocol KeyboardEngine: CompositionEngine {
     func learn(committed: String, word: String, event: LearnEvent) -> UInt64
     func unlearn(_ receipt: UInt64)
     func isProtected(_ word: String) -> Bool
+}
+
+extension KeyboardEngine {
+    func prepareContext(committed: String) {}
 }
 
 /// What `obadh_model_open` loaded (its `parts` bits). Every part but the
