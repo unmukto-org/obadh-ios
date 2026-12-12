@@ -262,6 +262,91 @@ final class KeyboardEngineSessionTests: XCTestCase {
         XCTAssertEqual(engine.literal(forKeys: long), engine.transliterate(PreeditBound.escaped(long)))
         XCTAssertTrue(engine.literal(forKeys: long).contains("ৎ"), "The escape applies past the bound")
     }
+
+    // MARK: What reaches the engine
+
+    /// A password field's text never reaches the engine: no sync, ranking,
+    /// next words or learning, and no call is handed any of its text.
+    func testAPasswordFieldNeverReachesTheEngine() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.isSecureTextEntry = true
+        proxy.text = "hunter2 "
+        let (controller, engine) = try make(proxy)
+        engine.forget()
+        controller.textWillChange(nil)
+        controller.textDidChange(nil)
+        try type("secret", controller)
+        try space(controller)
+        try type("pass", controller)
+        try backspace(controller)
+        controller.selectionWillChange(nil)
+        proxy.cursor = 3
+        controller.selectionDidChange(nil)
+        try settle(controller)
+        XCTAssertEqual(proxy.text, "hunter2 secret pas")
+        XCTAssertEqual(engine.synced, [])
+        XCTAssertEqual(engine.ranked, [])
+        XCTAssertEqual(engine.nextWordContexts, [])
+        XCTAssertEqual(engine.learned, [])
+        XCTAssertFalse(engine.texts.contains { $0.contains("hunter") || $0.contains("secret") || $0.contains("pas") },
+                       "\(engine.texts)")
+    }
+
+    /// A field Obadh does not learn from (a name) shares none of its text with
+    /// the session: no sync, ranking, next words or learning.
+    func testANameFieldGetsNoSessionCalls() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.textContentType = .name
+        proxy.text = "আমি "
+        let (controller, engine) = try make(proxy)
+        engine.forget()
+        controller.textWillChange(nil)
+        controller.textDidChange(nil)
+        try type("rohim", controller)
+        try space(controller)
+        XCTAssertTrue(proxy.text.hasPrefix("আমি "))
+        XCTAssertGreaterThan(proxy.text.count, "আমি ".count)
+        XCTAssertEqual(engine.synced, [])
+        XCTAssertEqual(engine.ranked, [])
+        XCTAssertEqual(engine.nextWordContexts, [])
+        XCTAssertEqual(engine.learned, [])
+        XCTAssertEqual(try bar(controller).texts, [], "No next words")
+    }
+
+    /// A host can name the next field while the proxy still describes the one
+    /// being left (here a password field). Nothing syncs until the change
+    /// lands, so the first sync in the next field reads that field, and the
+    /// appearance syncs the settled field too.
+    func testTheFirstSyncInTheNextFieldReadsThatField() throws {
+        let proxy = SessionDocumentProxy()
+        proxy.isSecureTextEntry = true
+        proxy.text = "hunter2"
+        let (controller, engine) = try make(proxy)
+        engine.forget()
+        proxy.documentIdentifier = UUID()
+        proxy.isSecureTextEntry = false
+        controller.textWillChange(nil)
+        try settle(controller)
+        XCTAssertEqual(engine.synced, [], "Nothing syncs before the change lands")
+        proxy.text = "নতুন "
+        controller.textDidChange(nil)
+        try settle(controller)
+        XCTAssertEqual(engine.synced, ["নতুন "])
+
+        engine.forget()
+        let next = SessionDocumentProxy()
+        next.text = "অন্য মাঠ "
+        controller.proxy = next
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        defer {
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+        }
+        try settle(controller)
+        XCTAssertEqual(engine.synced, ["অন্য মাঠ "])
+        XCTAssertFalse(engine.texts.contains { $0.contains("hunter") })
+    }
 }
 
 /// The production controller with a recording engine.

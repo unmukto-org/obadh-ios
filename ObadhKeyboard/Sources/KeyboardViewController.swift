@@ -746,6 +746,7 @@ class KeyboardViewController: UIInputViewController {
         showSpaceLanguageIntro()
         // Reflect the current cursor context (e.g. next-word suggestions) now that we
         // are back, rather than showing whatever was in the bar when we left.
+        syncSession()
         refreshSuggestions()
         #if DEBUG
         debugChannel.start()
@@ -927,7 +928,6 @@ class KeyboardViewController: UIInputViewController {
             backspaceRepeater.end()
             hideKeyPreview(animated: false)
             resetCompositionBookkeeping()
-            syncSession()
             if documentChanged { voice.hostInputDidChange() }
             showsEmojiPanel = false
             isEmojiSearchActive = false
@@ -1066,7 +1066,13 @@ class KeyboardViewController: UIInputViewController {
     /// Brings the engine session up to the text before the cursor, off the main
     /// thread, so the next ranking or next-word query after a cursor move or an
     /// edit starts warm. A field that gives no context syncs to the empty text.
+    ///
+    /// Called only once the host has settled the text (after a change, a
+    /// cursor move, the appearance), never from `textWillChange`, when the
+    /// proxy can still describe the field being left. Nothing is synced in a
+    /// field whose text must not reach the engine (a password field among them).
     private func syncSession() {
+        guard fieldPolicy.allowsEngineContext else { return }
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let engine = self.engine
         engineQueue.async { engine.sync(committed: before) }
@@ -1530,7 +1536,8 @@ class KeyboardViewController: UIInputViewController {
             // thread so the engine never blocks typing.
             deterministicIsOOV = false
             updateCompositionSuggestionBar()
-            guard fieldPolicy.allowsCorrections, !composer.isSmileyInput, !composer.isLiteralInput,
+            guard fieldPolicy.allowsCorrections, fieldPolicy.allowsEngineContext,
+                  !composer.isSmileyInput, !composer.isLiteralInput,
                   engine.parts.lexicon, composer.romanBuffer.contains(where: { $0.isASCII && $0.isLetter }),
                   PreeditBound.contains(composer.romanBuffer) else {
                 // A token without letters (digits, ৳) has no corrections to ask
@@ -1626,7 +1633,12 @@ class KeyboardViewController: UIInputViewController {
         }
 
         // Next words after the text before the cursor, wherever the cursor is:
-        // the session reads that text, not where typing stopped.
+        // the session reads that text, not where typing stopped. A field whose
+        // text must not reach the session gets none.
+        guard fieldPolicy.allowsEngineContext else {
+            suggestionBar.update(suggestions: [], emojis: carriedEmojis)
+            return
+        }
         let slots = suggestionSlotCount
         #if DEBUG
         timingAsync = true
@@ -2624,7 +2636,7 @@ class KeyboardViewController: UIInputViewController {
     /// the field does not learn.
     @discardableResult
     private func learn(_ word: String, event: LearnEvent, committedBefore: String) -> LearnReceipt? {
-        guard fieldPolicy.allowsLearning, word.contains(where: { !$0.isWhitespace }) else { return nil }
+        guard fieldPolicy.allowsEngineContext, word.contains(where: { !$0.isWhitespace }) else { return nil }
         let receipt = LearnReceipt()
         let engine = self.engine
         let sync = personalSync

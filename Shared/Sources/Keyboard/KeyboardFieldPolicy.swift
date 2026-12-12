@@ -171,6 +171,10 @@ struct KeyboardFieldPolicy: Equatable {
     var allowsLearning: Bool {
         usesBanglaComposition && traits.content == .ordinary
     }
+    /// Whether the field's text may reach the engine's session at all (sync,
+    /// ranking, next words, learning): only where Obadh may learn from it, so
+    /// never in a secure field or one for names, codes or private text.
+    var allowsEngineContext: Bool { allowsLearning && !traits.isSecure }
     var allowsEmoji: Bool { isProse }
     /// Smileys are recognised as typed tokens, with their emoji offered.
     var allowsSmileys: Bool {

@@ -21,7 +21,7 @@ UIKit or putting field decisions into the transliteration engine.
 | Social / Twitter | Bangla letters plus `@` and `#` | Bangla assistance |
 | Username, postal/tracking/flight identifier | Literal input; no numeric pad inferred from content alone | No language assistance, learning, emoji or voice |
 | Password, OTP, card details, cellular identifiers | Literal input, or the explicitly requested numeric pad | Same protections as identifiers |
-| Person or cardholder name | Phonetic Bangla | No automatic correction or personal learning |
+| Person or cardholder name | Phonetic Bangla | No automatic correction, next words or personal learning; the name never reaches the engine session |
 
 Explicit numeric and syntax keyboard types take precedence. Semantic email/URL
 content fills in a missing syntax hint; credential content always protects input.

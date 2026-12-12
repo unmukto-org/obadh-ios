@@ -8,6 +8,7 @@ final class KeyboardFieldPolicyTests: XCTestCase {
             XCTAssertTrue(policy.usesBanglaComposition)
             XCTAssertFalse(policy.shouldCapitalize(contextBefore: ""))
             XCTAssertTrue(policy.allowsLearning)
+            XCTAssertTrue(policy.allowsEngineContext)
         }
     }
 
@@ -20,6 +21,7 @@ final class KeyboardFieldPolicyTests: XCTestCase {
             XCTAssertFalse(policy.allowsCorrections)
             XCTAssertFalse(policy.allowsSuggestions)
             XCTAssertFalse(policy.allowsLearning)
+            XCTAssertFalse(policy.allowsEngineContext, "No text of this field reaches the session")
             XCTAssertFalse(policy.allowsSmartQuotes)
             XCTAssertFalse(policy.allowsSmartDashes)
             XCTAssertFalse(policy.allowsDoubleSpacePeriod)
@@ -52,6 +54,7 @@ final class KeyboardFieldPolicyTests: XCTestCase {
         XCTAssertTrue(policy.usesBanglaComposition)
         XCTAssertFalse(policy.allowsCorrections)
         XCTAssertFalse(policy.allowsLearning)
+        XCTAssertFalse(policy.allowsEngineContext)
     }
 
     func testHostOptOutsAreIndependentAndDoNotDisableExplicitInput() {

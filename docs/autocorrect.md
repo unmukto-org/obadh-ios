@@ -117,9 +117,16 @@ obadh-lm's predictions after the text before the cursor, with what the user
 taught the engine merged in. Wherever the cursor is, the text before it is the
 context. At the start of a field, or in a host that gives no context, there is
 no text to follow and no next word is offered, as on the web. The engine session
-is kept in step with the field: a cursor move, a host edit or a field change
-calls `obadh_session_sync` with the text before the cursor on the engine
-queue, so the next query starts warm.
+is kept in step with the field: after a cursor move, a host edit or the
+keyboard's appearance it calls `obadh_session_sync` with the text before the
+cursor on the engine queue, so the next query starts warm. It never syncs from
+`textWillChange`, when the proxy can still describe the field being left, so
+the first sync in the next field reads that field.
+
+Only a field Obadh learns from shares its text with the session
+(`KeyboardFieldPolicy.allowsEngineContext`). A secure field, a field for names,
+codes or private text, and literal-mode fields get no sync, ranking, next words
+or learning, and no text of a password field reaches the engine at all.
 
 ## Personal learning
 
