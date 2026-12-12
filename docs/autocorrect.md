@@ -123,10 +123,12 @@ cursor on the engine queue, so the next query starts warm. It never syncs from
 `textWillChange`, when the proxy can still describe the field being left, so
 the first sync in the next field reads that field.
 
-Only a field Obadh learns from shares its text with the session
-(`KeyboardFieldPolicy.allowsEngineContext`). A secure field, a field for names,
-codes or private text, and literal-mode fields get no sync, ranking, next words
-or learning, and no text of a password field reaches the engine at all.
+Three gates decide what the engine is given (see
+[input-field-context.md](input-field-context.md#what-the-engine-is-given)):
+reading (sync, next words, a swipe's context) in any field Obadh composes
+Bangla in, names included; ranking where correction is allowed, so not in a
+name field; learning in ordinary text only. A secure field opens none of them,
+and no text of it reaches the engine.
 
 ## Personal learning
 

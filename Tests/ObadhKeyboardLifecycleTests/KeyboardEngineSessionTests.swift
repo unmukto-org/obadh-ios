@@ -293,9 +293,10 @@ final class KeyboardEngineSessionTests: XCTestCase {
                        "\(engine.texts)")
     }
 
-    /// A field Obadh does not learn from (a name) shares none of its text with
-    /// the session: no sync, ranking, next words or learning.
-    func testANameFieldGetsNoSessionCalls() throws {
+    /// A name field is read as in 1.1: the session follows it and next words
+    /// are offered after it. It is not ranked (correction is off for names,
+    /// so the bar shows the literal) and teaches the engine nothing.
+    func testANameFieldIsReadButNeitherRankedNorLearnedFrom() throws {
         let proxy = SessionDocumentProxy()
         proxy.textContentType = .name
         proxy.text = "আমি "
@@ -303,15 +304,18 @@ final class KeyboardEngineSessionTests: XCTestCase {
         engine.forget()
         controller.textWillChange(nil)
         controller.textDidChange(nil)
+        XCTAssertEqual(engine.synced, ["আমি "], "The session follows the field")
         try type("rohim", controller)
+        XCTAssertEqual(try bar(controller).texts.first, controller.proxy.text.components(separatedBy: " ").last,
+                       "The literal leads the bar")
         try space(controller)
-        XCTAssertTrue(proxy.text.hasPrefix("আমি "))
-        XCTAssertGreaterThan(proxy.text.count, "আমি ".count)
-        XCTAssertEqual(engine.synced, [])
-        XCTAssertEqual(engine.ranked, [])
-        XCTAssertEqual(engine.nextWordContexts, [])
-        XCTAssertEqual(engine.learned, [])
-        XCTAssertEqual(try bar(controller).texts, [], "No next words")
+        let text = proxy.text
+        XCTAssertTrue(text.hasPrefix("আমি "))
+        XCTAssertGreaterThan(text.count, "আমি ".count)
+        XCTAssertEqual(engine.ranked, [], "No ranking in a name field, as in 1.1")
+        XCTAssertEqual(engine.learned, [], "Nothing is learned from a name")
+        XCTAssertEqual(engine.nextWordContexts.last, text, "Next words follow the name")
+        XCTAssertFalse(try bar(controller).texts.isEmpty, "Next words are offered")
     }
 
     /// A host can name the next field while the proxy still describes the one

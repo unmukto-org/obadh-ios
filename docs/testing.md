@@ -95,9 +95,10 @@ commit, next words after a newline, a danda and a full stop (and none at the
 field start or without host context), the session synced on cursor moves and
 host edits, with the sync's duration measured, and the first sync in the next
 field reading that field. They also type words of 65, 100 and 300 letters past
-the engine's bound and back under it, check that a password field and a name
-field hand the engine none of their text, and post the app's clear to a
-running keyboard, whose handler runs on the engine queue.
+the engine's bound and back under it, check that a password field hands the
+engine none of its text and that a name field is read but neither ranked nor
+learned from, and post the app's clear to a running keyboard, whose handler
+runs on the engine queue.
 
 `SharedTypingCasesTests` runs the engine's shared typing cases through the
 production controller. `TypingCases/cases.json` is `tests/typing-cases/cases.json`

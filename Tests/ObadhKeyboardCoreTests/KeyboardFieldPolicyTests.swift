@@ -8,7 +8,7 @@ final class KeyboardFieldPolicyTests: XCTestCase {
             XCTAssertTrue(policy.usesBanglaComposition)
             XCTAssertFalse(policy.shouldCapitalize(contextBefore: ""))
             XCTAssertTrue(policy.allowsLearning)
-            XCTAssertTrue(policy.allowsEngineContext)
+            XCTAssertTrue(policy.allowsEngineToRead)
         }
     }
 
@@ -21,7 +21,7 @@ final class KeyboardFieldPolicyTests: XCTestCase {
             XCTAssertFalse(policy.allowsCorrections)
             XCTAssertFalse(policy.allowsSuggestions)
             XCTAssertFalse(policy.allowsLearning)
-            XCTAssertFalse(policy.allowsEngineContext, "No text of this field reaches the session")
+            XCTAssertFalse(policy.allowsEngineToRead, "No text of this field reaches the engine")
             XCTAssertFalse(policy.allowsSmartQuotes)
             XCTAssertFalse(policy.allowsSmartDashes)
             XCTAssertFalse(policy.allowsDoubleSpacePeriod)
@@ -54,7 +54,7 @@ final class KeyboardFieldPolicyTests: XCTestCase {
         XCTAssertTrue(policy.usesBanglaComposition)
         XCTAssertFalse(policy.allowsCorrections)
         XCTAssertFalse(policy.allowsLearning)
-        XCTAssertFalse(policy.allowsEngineContext)
+        XCTAssertTrue(policy.allowsEngineToRead, "A name is read for next words, as in 1.1")
     }
 
     func testHostOptOutsAreIndependentAndDoNotDisableExplicitInput() {
@@ -62,8 +62,10 @@ final class KeyboardFieldPolicyTests: XCTestCase {
             smartQuotes: .disabled, smartDashes: .enabled, smartInsertDelete: .disabled))
         XCTAssertTrue(policy.usesBanglaComposition)
         XCTAssertTrue(policy.allowsSuggestions)
+        XCTAssertTrue(policy.allowsEngineToRead)
         XCTAssertFalse(policy.allowsCorrections)
         XCTAssertFalse(policy.allowsCursorCorrections)
+        XCTAssertTrue(policy.allowsLearning)
         XCTAssertFalse(policy.allowsSmartQuotes)
         XCTAssertTrue(policy.allowsSmartDashes)
         XCTAssertFalse(policy.allowsSmartSpacing)

@@ -21,7 +21,7 @@ UIKit or putting field decisions into the transliteration engine.
 | Social / Twitter | Bangla letters plus `@` and `#` | Bangla assistance |
 | Username, postal/tracking/flight identifier | Literal input; no numeric pad inferred from content alone | No language assistance, learning, emoji or voice |
 | Password, OTP, card details, cellular identifiers | Literal input, or the explicitly requested numeric pad | Same protections as identifiers |
-| Person or cardholder name | Phonetic Bangla | No automatic correction, next words or personal learning; the name never reaches the engine session |
+| Person or cardholder name | Phonetic Bangla | Next words; no ranking, automatic correction or personal learning |
 
 Explicit numeric and syntax keyboard types take precedence. Semantic email/URL
 content fills in a missing syntax hint; credential content always protects input.
@@ -29,6 +29,22 @@ An alphanumeric OTP must not become a number pad merely because its content type
 is `oneTimeCode`. Unknown types and absent hints retain normal Bangla behavior.
 Unavailable emoji command slots on iPad and protected standard layouts are inert,
 invisible, and omitted from accessibility while preserving surrounding geometry.
+
+## What the engine is given
+
+Three gates in `KeyboardFieldPolicy` decide it, and none opens in a secure
+field:
+
+| Gate | Opens in | What it allows |
+| --- | --- | --- |
+| Reading, `allowsEngineToRead` | Any field Obadh composes Bangla in, names included | The session is synced to the text before the cursor, next words follow it, a swipe is read in it |
+| Ranking, `allowsCorrections` | Reading fields, except names and fields whose host turns correction off | The open word is ranked and may be corrected; elsewhere the bar shows the literal |
+| Learning, `allowsLearning` | Reading fields with ordinary content, so never names, codes or private text | What is committed teaches the engine |
+
+A secure field is never Bangla composition, so no gate opens and no text of it
+reaches the engine. The stateless calls that turn keys into the literal and
+find a smiley or a word emoji read only what is being typed, in fields where
+Obadh composes Bangla.
 
 Apple takes over secure fields and phone/name-phone pads, and host apps can
 disable third-party keyboards entirely. These restrictions cannot be overridden

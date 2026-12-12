@@ -41,9 +41,11 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   not depend on typing speed.
 - A word past the engine's bound on one word's keys (64 letters or 256 bytes)
   keeps its literal and commits it as typed, without ranking or correction.
-- Only a field Obadh learns from shares its text with the engine session: a
-  password field, a name field and the like get no sync, ranking, next words
-  or learning, and the first sync in a field reads that field.
+- What the engine is given follows three gates, with 1.1's reach: reading
+  (sync, next words, a swipe's context) in any field Obadh composes Bangla in,
+  ranking where correction is allowed, learning in ordinary text. A secure
+  field gives the engine nothing, and the first sync in a field reads that
+  field.
 - An empty or failed export never replaces the saved store. Clear Learned
   Words runs off the main thread, removes every copy of what was learned
   (aside copies, temporary files of an interrupted write, the 0.x snapshot),

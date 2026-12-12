@@ -164,17 +164,26 @@ struct KeyboardFieldPolicy: Equatable {
     }
 
     var allowsSuggestions: Bool { usesBanglaComposition }
+
+    // Three gates decide what the engine is given (docs/input-field-context.md).
+    // None of them ever opens in a secure field.
+
+    /// Reading: the engine may see this field's text. The session is synced
+    /// to it, next words follow it and a swipe is read in it. Any field Obadh
+    /// composes Bangla in, names included.
+    var allowsEngineToRead: Bool { allowsSuggestions && !traits.isSecure }
+    /// Ranking: the open word is ranked and may be corrected. Not in a name
+    /// field or a field whose host turns correction off; there the bar shows
+    /// the literal.
     var allowsCorrections: Bool {
-        allowsSuggestions && traits.correction != .disabled && traits.content != .personName
+        allowsEngineToRead && traits.correction != .disabled && traits.content != .personName
     }
     var allowsCursorCorrections: Bool { allowsCorrections && traits.spelling != .disabled }
+    /// Learning: what is committed here teaches the engine. Ordinary text
+    /// only, never names, codes or private text.
     var allowsLearning: Bool {
-        usesBanglaComposition && traits.content == .ordinary
+        allowsEngineToRead && traits.content == .ordinary
     }
-    /// Whether the field's text may reach the engine's session at all (sync,
-    /// ranking, next words, learning): only where Obadh may learn from it, so
-    /// never in a secure field or one for names, codes or private text.
-    var allowsEngineContext: Bool { allowsLearning && !traits.isSecure }
     var allowsEmoji: Bool { isProse }
     /// Smileys are recognised as typed tokens, with their emoji offered.
     var allowsSmileys: Bool {
