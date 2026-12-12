@@ -280,4 +280,53 @@ struct ObadhEngineIntegrationTests {
         // And again, now that every context is one the session kept.
         #expect(asked.map { bits(warm.score(committed: $0, words: words)) } == expected.map(bits))
     }
+
+    /// What one word boundary asks in each prefetch test variant.
+    private enum Ask: Equatable { case ranking(RankedCandidates), nextWords([NextWord]) }
+
+    /// A held space asks for the next words after the text its release
+    /// leaves (`KeyboardViewController.prefetchNextWords`). Right or wrong
+    /// about that text, cancelled by a slide onto another letter or followed
+    /// by the release, a prefetch changes no byte of what is asked after it:
+    /// the open word's ranking, the release's next words, the next word's
+    /// ranking.
+    @Test func aNextWordsPrefetchChangesNoAnswerToTheLaterAsks() throws {
+        let sentences = ["ami ajke office e jabo na", "tumi kemon acho", "kalke onek brishti hoyeche"]
+        enum Prefetch: CaseIterable { case none, rightThenSlide, wrongThenSlide, rightThenRelease, wrongThenRelease }
+        func asks(_ prefetch: Prefetch) -> [Ask] {
+            let client = ObadhEngineClient(clock: { 1_800_000_000 })
+            client.openModel(in: EngineTestBundle.bundle)
+            var asked: [Ask] = []
+            for sentence in sentences {
+                var before = ""
+                let words = sentence.split(separator: " ").map(String.init)
+                for (index, keys) in words.enumerated() {
+                    let after = before + client.literal(forKeys: keys) + " "
+                    let wrong = before + "তুমি "
+                    let next = index + 1 < words.count ? String(words[index + 1].prefix(2)) : "a"
+                    asked.append(.ranking(client.rank(committed: before, keys: keys, gateLimit: 8)))
+                    switch prefetch {
+                    case .rightThenSlide: _ = client.nextWords(committed: after, limit: 3)
+                    case .wrongThenSlide: _ = client.nextWords(committed: wrong, limit: 3)
+                    default: break
+                    }
+                    asked.append(.ranking(client.rank(committed: before, keys: keys + "o", gateLimit: 8)))
+                    switch prefetch {
+                    case .rightThenRelease: _ = client.nextWords(committed: after, limit: 3)
+                    case .wrongThenRelease: _ = client.nextWords(committed: wrong, limit: 3)
+                    default: break
+                    }
+                    asked.append(.nextWords(client.nextWords(committed: after, limit: 3)))
+                    asked.append(.ranking(client.rank(committed: after, keys: next, gateLimit: 8)))
+                    before = after
+                }
+            }
+            return asked
+        }
+        let expected = asks(.none)
+        #expect(expected.contains { if case let .nextWords(words) = $0 { !words.isEmpty } else { false } })
+        for prefetch in Prefetch.allCases where prefetch != .none {
+            #expect(asks(prefetch) == expected, "\(prefetch)")
+        }
+    }
 }

@@ -33,12 +33,18 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     private var modelOpened = false
     /// One word of each obadh-lm tail band, for `prepareContext`.
     private var bandWords: [String] = []
+    /// The time the personal store's evidence is read and written at, in
+    /// seconds since 1970. Tests comparing two clients give both one time.
+    private let clock: @Sendable () -> UInt64
 
-    init() {
+    init(clock: @escaping @Sendable () -> UInt64 = ObadhEngineClient.systemTime) {
         precondition(obadh_abi_version() == 4, "ObadhBridge was built against a different engine C ABI")
         engineHandle = obadh_engine_new()
         personalHandle = obadh_personal_new()
+        self.clock = clock
     }
+
+    static let systemTime: @Sendable () -> UInt64 = { UInt64(max(0, Date().timeIntervalSince1970)) }
 
     deinit {
         if let sessionHandle { obadh_session_free(sessionHandle) }
@@ -215,7 +221,7 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         var committed = committed
         var keys = keys
         let gateLimit = UInt32(min(8, max(1, gateLimit)))
-        let now = Self.now
+        let now = clock()
         return withSession { session in
             committed.withUTF8 { context in
                 keys.withUTF8 { input in
@@ -233,7 +239,7 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     func nextWords(committed: String, limit: Int) -> [NextWord] {
         var committed = committed
         let limit = UInt32(min(8, max(1, limit)))
-        let now = Self.now
+        let now = clock()
         return withSession { session in
             committed.withUTF8 { context in
                 EngineRecords.nextWords(TypingSignposts.call("session_suggest") {
@@ -301,7 +307,7 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
         var committed = committed
         var word = word
         let model = self.model
-        let now = Self.now
+        let now = clock()
         lockState()
         defer { stateLock.unlock() }
         return committed.withUTF8 { context in
@@ -324,7 +330,7 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     func isProtected(_ word: String) -> Bool {
         guard !word.isEmpty else { return false }
         var word = word
-        let now = Self.now
+        let now = clock()
         lockState()
         defer { stateLock.unlock() }
         return word.withUTF8 { input in
@@ -378,10 +384,6 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     }
 
     // MARK: - Marshalling
-
-    private static var now: UInt64 {
-        UInt64(max(0, Date().timeIntervalSince1970))
-    }
 
     /// Calls a size-reporting C writer with a stack buffer, and once more with
     /// an exact one only when the result does not fit.
