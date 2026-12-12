@@ -46,11 +46,14 @@ reaches the engine. The stateless calls that turn keys into the literal and
 find a smiley or a word emoji read only what is being typed, in fields where
 Obadh composes Bangla.
 
-Each read of the text around the cursor is a synchronous query to the host. A
-word in a Bangla field reads it once, when the word begins, for the engine. In
-a literal field (email, URL, a password, ASCII) every key begins a word and the
-engine reads nothing, so a key reads the text before it only when it may start
-a smiley, which needs to know whether it follows a space.
+A word in a Bangla field reads the text around the cursor once, when the word
+begins, for the engine. In a literal field (email, URL, a password, ASCII)
+every key begins a word and the engine reads nothing, so, as in 1.1, a key
+reads the text before it only when it may start a smiley, which needs to know
+whether it follows a space. On the simulator the read costs no measurable
+time: over 400 letters in the email field the key's handler takes 0.41 ms at
+the 99th percentile with a read at every letter, 0.51 ms without, and 0.43 ms
+in 1.1. A device has not been measured.
 
 Apple takes over secure fields and phone/name-phone pads, and host apps can
 disable third-party keyboards entirely. These restrictions cannot be overridden

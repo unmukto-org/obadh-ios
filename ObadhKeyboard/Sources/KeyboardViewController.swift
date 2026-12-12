@@ -2484,8 +2484,8 @@ class KeyboardViewController: UIInputViewController {
             && engine.smiley(keys).isPrefix
         // The text before the word is for the engine, which reads only fields
         // Obadh composes Bangla in. In a literal field (email, URL, a password,
-        // ASCII) every key starts a word, and each read is a synchronous query
-        // to the host, so it reads only for a key that may start a smiley.
+        // ASCII) every key starts a word and nothing uses that text, so, as in
+        // 1.1, a key there reads it only when it may start a smiley.
         guard !literal || mayStartSmiley else {
             wordContextBefore = ""
             composer.beginInput(literal: true, allowsSmileys: false, wordContext: nil)
