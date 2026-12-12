@@ -26,6 +26,13 @@ Stale generations are discarded. Without a ranker the bar keeps the
 generator's order; without a lexicon there is no ranking and the bar shows the
 literal.
 
+The engine bounds the keys of one word at 64 scalars or 256 bytes:
+`obadh_transliterate_keys`, `obadh_model_detailed` and `obadh_session_rank`
+answer status 5 and nothing past it. A longer word (a long run of "haha", a
+pasted string) keeps its literal, taken from `obadh_transliterate` after the
+same khanda-ta escape (`PreeditBound`), and gets no ranking or correction;
+space commits it as shown. Backspacing back within the bound ranks it again.
+
 **Exact English loanwords are the exception to literal-first behavior.** The
 engine already matches them case-insensitively (source 9, Roman repair cost 0).
 The highest-ranked exact match leads the ribbon and commits on Space, Return or

@@ -1531,9 +1531,11 @@ class KeyboardViewController: UIInputViewController {
             deterministicIsOOV = false
             updateCompositionSuggestionBar()
             guard fieldPolicy.allowsCorrections, !composer.isSmileyInput, !composer.isLiteralInput,
-                  engine.parts.lexicon, composer.romanBuffer.contains(where: { $0.isASCII && $0.isLetter }) else {
+                  engine.parts.lexicon, composer.romanBuffer.contains(where: { $0.isASCII && $0.isLetter }),
+                  PreeditBound.contains(composer.romanBuffer) else {
                 // A token without letters (digits, ৳) has no corrections to ask
-                // for; without a model the literal is all there is.
+                // for; without a model the literal is all there is, and so it
+                // is for a word past the engine's bound.
                 pendingSuggestionWork?.cancel()
                 pendingSuggestionWork = nil
                 return

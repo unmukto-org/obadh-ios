@@ -194,13 +194,81 @@ final class KeyboardEngineSessionTests: XCTestCase {
         print("OBADH-SYNC-MS n=\(durations.count) p50=\(durations[durations.count / 2]) p99=\(p99) max=\(durations.last ?? 0)")
         XCTAssertLessThan(p99, 100)
     }
+
+    // MARK: Words past the engine's bound
+
+    private func backspace(_ controller: KeyboardViewController) throws {
+        let surface = KeyboardTouchSurfaceView()
+        controller.keyboardTouchSurface(surface, didBegin: .backspace)
+        controller.keyboardTouchSurface(surface, didEnd: .backspace, flickedDown: false)
+        try settle(controller)
+    }
+
+    private func space(_ controller: KeyboardViewController) throws {
+        controller.handleDebugCommand("tap", argument: "space")
+        try settle(controller)
+    }
+
+    /// `obadh_transliterate_keys` answers nothing past 64 scalars. The word
+    /// keeps its literal at any length, is never ranked, and space commits it.
+    func testAWordPastTheEnginesBoundKeepsItsLiteralAndSpaceCommitsIt() throws {
+        for length in [65, 100, 300] {
+            let (controller, engine) = try make()
+            let keys = String(String(repeating: "ha", count: length).prefix(length))
+            try type(keys, controller)
+            let composer: KeyboardComposer = try stored("composer", controller)
+            let literal = engine.base.transliterate(keys)
+            XCTAssertTrue(literal.hasPrefix("হাহা"), "\(length)")
+            XCTAssertEqual(composer.preview, literal, "\(length)")
+            XCTAssertEqual(controller.proxy.text, literal, "\(length): the field shows the word")
+            XCTAssertEqual(try bar(controller).texts, [literal], "\(length): the literal alone")
+            XCTAssertTrue(engine.ranked.allSatisfy(PreeditBound.contains), "\(length): no ranking past the bound")
+            try space(controller)
+            XCTAssertEqual(controller.proxy.text, literal + " ", "\(length)")
+        }
+    }
+
+    func testBackspacingBackUnderTheBoundRanksTheWordAgain() throws {
+        let (controller, engine) = try make()
+        let keys = String(repeating: "ha", count: 33)
+        try type(keys, controller)
+        XCTAssertFalse(engine.ranked.contains(keys))
+        try backspace(controller)
+        try backspace(controller)
+        let composer: KeyboardComposer = try stored("composer", controller)
+        let under = String(keys.prefix(64))
+        XCTAssertEqual(composer.romanBuffer, under)
+        XCTAssertEqual(composer.preview, engine.base.literal(forKeys: under))
+        XCTAssertEqual(controller.proxy.text, composer.preview)
+        XCTAssertEqual(engine.ranked.last, under, "Within the bound the word is ranked again")
+        let expected = composer.commitText
+        XCTAssertFalse(expected.isEmpty)
+        try space(controller)
+        XCTAssertEqual(controller.proxy.text, expected + " ")
+    }
+
+    /// Past the bound the literal comes from `obadh_transliterate` after the
+    /// khanda-ta escape; within it that path gives what the bounded call gives.
+    func testTheUnboundedLiteralIsTheBoundedOne() {
+        let engine = ObadhEngineClient()
+        for keys in ["ami", "utqpol", "Tq", "tq", "tqq", "sotq", "bidyutq", "tqtq", "Ami TOmake", "kotha bolo",
+                     String(repeating: "ha", count: 32)] {
+            XCTAssertTrue(PreeditBound.contains(keys))
+            XCTAssertFalse(engine.literal(forKeys: keys).isEmpty, keys)
+            XCTAssertEqual(engine.transliterate(PreeditBound.escaped(keys)), engine.literal(forKeys: keys), keys)
+        }
+        let long = String(repeating: "utqpol", count: 20)
+        XCTAssertFalse(PreeditBound.contains(long))
+        XCTAssertEqual(engine.literal(forKeys: long), engine.transliterate(PreeditBound.escaped(long)))
+        XCTAssertTrue(engine.literal(forKeys: long).contains("ৎ"), "The escape applies past the bound")
+    }
 }
 
 /// The production controller with a recording engine.
 @MainActor
 private final class SessionKeyboardController: KeyboardViewController {
     static var nextEngine: RecordingEngine?
-    let proxy: SessionDocumentProxy
+    var proxy: SessionDocumentProxy
     init(proxy: SessionDocumentProxy) { self.proxy = proxy; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("Unused") }
     override var textDocumentProxy: any UITextDocumentProxy { proxy }
@@ -209,7 +277,7 @@ private final class SessionKeyboardController: KeyboardViewController {
 }
 
 /// A fresh engine client that records the session and learning calls it
-/// passes on.
+/// passes on, and every text any call is handed.
 private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     struct Learned: Equatable { let committed: String; let word: String; let event: LearnEvent }
 
@@ -217,37 +285,71 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     private let lock = NSLock()
     private var syncedStorage: [String] = []
     private var learnedStorage: [Learned] = []
+    private var rankedStorage: [String] = []
+    private var nextWordStorage: [String] = []
+    private var textStorage: [String] = []
 
     var synced: [String] {
         get { lock.withLock { syncedStorage } }
         set { lock.withLock { syncedStorage = newValue } }
     }
     var learned: [Learned] { lock.withLock { learnedStorage } }
+    /// The keys of every ranking asked for.
+    var ranked: [String] { lock.withLock { rankedStorage } }
+    /// The text before the caret of every next-word query.
+    var nextWordContexts: [String] { lock.withLock { nextWordStorage } }
+    /// Every text handed to any call, in order.
+    var texts: [String] { lock.withLock { textStorage } }
 
-    func literal(forKeys keys: String) -> String { base.literal(forKeys: keys) }
-    func smiley(_ keys: String) -> SmileyMatch { base.smiley(keys) }
-    func detailed(keys: String, limit: Int) -> [DetailedCorrection] { base.detailed(keys: keys, limit: limit) }
-    func wordEmoji(endingWith text: String) -> WordEmojiMatch { base.wordEmoji(endingWith: text) }
+    func forget() {
+        lock.withLock {
+            syncedStorage = []; learnedStorage = []; rankedStorage = []; nextWordStorage = []; textStorage = []
+        }
+    }
+
+    private func saw(_ values: String...) { lock.withLock { textStorage += values } }
+
+    func literal(forKeys keys: String) -> String { saw(keys); return base.literal(forKeys: keys) }
+    func smiley(_ keys: String) -> SmileyMatch { saw(keys); return base.smiley(keys) }
+    func detailed(keys: String, limit: Int) -> [DetailedCorrection] {
+        saw(keys)
+        return base.detailed(keys: keys, limit: limit)
+    }
+    func wordEmoji(endingWith text: String) -> WordEmojiMatch { saw(text); return base.wordEmoji(endingWith: text) }
     func openModel(in bundle: Bundle) -> ModelParts { base.openModel(in: bundle) }
     var parts: ModelParts { base.parts }
-    func transliterate(_ text: String) -> String { base.transliterate(text) }
+    func transliterate(_ text: String) -> String { saw(text); return base.transliterate(text) }
     func rank(committed: String, keys: String, gateLimit: Int) -> RankedCandidates {
-        base.rank(committed: committed, keys: keys, gateLimit: gateLimit)
+        saw(committed, keys)
+        lock.withLock { rankedStorage.append(keys) }
+        return base.rank(committed: committed, keys: keys, gateLimit: gateLimit)
     }
-    func nextWords(committed: String, limit: Int) -> [NextWord] { base.nextWords(committed: committed, limit: limit) }
-    func score(committed: String, words: [String]) -> [WordScore] { base.score(committed: committed, words: words) }
+    func nextWords(committed: String, limit: Int) -> [NextWord] {
+        saw(committed)
+        lock.withLock { nextWordStorage.append(committed) }
+        return base.nextWords(committed: committed, limit: limit)
+    }
+    func score(committed: String, words: [String]) -> [WordScore] {
+        saw(committed)
+        return base.score(committed: committed, words: words)
+    }
     func sync(committed: String) {
+        saw(committed)
         lock.withLock { syncedStorage.append(committed) }
         base.sync(committed: committed)
     }
-    func alternatives(for word: String, limit: Int) -> [String] { base.alternatives(for: word, limit: limit) }
-    func frequency(of word: String) -> UInt64 { base.frequency(of: word) }
+    func alternatives(for word: String, limit: Int) -> [String] {
+        saw(word)
+        return base.alternatives(for: word, limit: limit)
+    }
+    func frequency(of word: String) -> UInt64 { saw(word); return base.frequency(of: word) }
     func learn(committed: String, word: String, event: LearnEvent) -> UInt64 {
+        saw(committed, word)
         lock.withLock { learnedStorage.append(.init(committed: committed, word: word, event: event)) }
         return base.learn(committed: committed, word: word, event: event)
     }
     func unlearn(_ receipt: UInt64) { base.unlearn(receipt) }
-    func isProtected(_ word: String) -> Bool { base.isProtected(word) }
+    func isProtected(_ word: String) -> Bool { saw(word); return base.isProtected(word) }
 }
 
 /// A host field whose cursor counts UTF-16 code units.

@@ -109,12 +109,19 @@ final class ObadhEngineClient: KeyboardEngine, PersonalStoreHandle, @unchecked S
     // MARK: - Sessionless
 
     func literal(forKeys keys: String) -> String {
-        var keys = keys
-        return keys.withUTF8 { input in
-            String(decoding: Self.readBytes { out, cap in
-                obadh_transliterate_keys(input.baseAddress, input.count, out, cap, nil)
-            }, as: UTF8.self)
+        if PreeditBound.contains(keys) {
+            var keys = keys
+            var status: UInt32 = 0
+            let literal = keys.withUTF8 { input in
+                String(decoding: Self.readBytes { out, cap in
+                    obadh_transliterate_keys(input.baseAddress, input.count, out, cap, &status)
+                }, as: UTF8.self)
+            }
+            if status != PreeditBound.tooLongStatus { return literal }
         }
+        // Past the bound the bounded call answers nothing; the same text comes
+        // from the unbounded transliterator, with the escape applied first.
+        return transliterate(PreeditBound.escaped(keys))
     }
 
     /// Free text, escapes as given (`obadh_transliterate`).

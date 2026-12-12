@@ -12,7 +12,9 @@ resolvers, the engine's record decoders, the personal store) builds as the
 `ObadhKeyboardCore` SwiftPM library and is unit-tested against the *real
 generated artifacts* without a simulator. `KeyboardComposerTests` drive the
 composer against a fixture engine (smileys, the ranked merge, word emoji, the
-gate on the generator's order); `PersonalStoreTests` cover the clear marker,
+gate on the generator's order); `PreeditBoundTests` cover the engine's bound
+on one word's keys and the escape the unbounded literal needs;
+`PersonalStoreTests` cover the clear marker,
 unreadable and read-only stores, and removal of data the engine does not
 import.
 
@@ -89,7 +91,8 @@ another's suggestions.
 and models: a word emoji tap and a phrase emoji tap, an emoji picked after a
 commit, next words after a newline, a danda and a full stop (and none at the
 field start or without host context), and the session synced on cursor moves
-and host edits, with the sync's duration measured.
+and host edits, with the sync's duration measured. They also type words of 65,
+100 and 300 letters past the engine's bound and back under it.
 
 `SharedTypingCasesTests` runs the engine's shared typing cases through the
 production controller. `TypingCases/cases.json` is `tests/typing-cases/cases.json`

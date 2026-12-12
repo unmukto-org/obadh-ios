@@ -5,7 +5,8 @@ import Foundation
 /// composer stays synchronous and testable with a fake.
 protocol CompositionEngine: AnyObject, Sendable {
     /// The literal for the keys as typed (`obadh_transliterate_keys`): the
-    /// same text `rank` returns as its literal. Needs no model.
+    /// same text `rank` returns as its literal. Needs no model. Any length:
+    /// past `PreeditBound` the same text comes from `obadh_transliterate`.
     func literal(forKeys keys: String) -> String
     /// Whether the whole token, as typed, is a smiley or begins one
     /// (`obadh_smiley`, a Bangla digit matching the ASCII digit). Needs no model.
@@ -80,5 +81,50 @@ struct ModelParts: Equatable, Sendable {
         ranker = bits & 8 != 0
         wordEmoji = bits & 16 != 0
         rankerOutcome = (bits >> 8) & 0xFF
+    }
+}
+
+/// The engine's bound on the keys of one word (`MAX_PREEDIT_SCALARS` and
+/// `MAX_PREEDIT_BYTES` in its api.rs). Past it the keyed calls
+/// (`obadh_transliterate_keys`, `obadh_model_detailed`, `obadh_session_rank`)
+/// answer status 5 and nothing, so a longer word keeps its literal and gets
+/// no ranking or correction.
+enum PreeditBound {
+    static let scalars = 64
+    static let bytes = 256
+    /// Status 5, input too long.
+    static let tooLongStatus: UInt32 = 5
+
+    static func contains(_ keys: String) -> Bool {
+        keys.utf8.count <= bytes && keys.unicodeScalars.count <= scalars
+    }
+
+    /// The keys as `obadh_transliterate_keys` hands them to the
+    /// transliterator: a single `q` after `t` or `T` is the khanda-ta escape
+    /// (the engine's `engine_keys`), so `utqpol` reads `ut``pol`. The
+    /// unbounded path applies it the same way, so a word past the bound gets
+    /// the literal it would get within it.
+    static func escaped(_ keys: String) -> String {
+        let bytes = Array(keys.utf8)
+        func hit(_ index: Int) -> Bool {
+            (bytes[index] == UInt8(ascii: "t") || bytes[index] == UInt8(ascii: "T"))
+                && index + 1 < bytes.count && bytes[index + 1] == UInt8(ascii: "q")
+                && !(index + 2 < bytes.count && bytes[index + 2] == UInt8(ascii: "q"))
+        }
+        guard bytes.indices.contains(where: hit) else { return keys }
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count + 2)
+        var index = 0
+        while index < bytes.count {
+            if hit(index) {
+                out.append(bytes[index])
+                out.append(contentsOf: [UInt8(ascii: "`"), UInt8(ascii: "`")])
+                index += 2
+            } else {
+                out.append(bytes[index])
+                index += 1
+            }
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 }

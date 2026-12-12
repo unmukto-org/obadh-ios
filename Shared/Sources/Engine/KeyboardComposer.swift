@@ -256,7 +256,8 @@ final class KeyboardComposer {
         // A rapid delimiter can beat the asynchronous ranking. Resolve once at
         // that boundary so exact loanwords do not depend on typing speed. This
         // never puts a correction query on each letter's preview path.
-        if allowCorrections && !correctionsResolved && !isSmileyInput && !literalInput {
+        if allowCorrections && !correctionsResolved && !isSmileyInput && !literalInput
+            && PreeditBound.contains(romanBuffer) {
             resolveAutocorrectTarget(
                 autoInsertEnabled: false,
                 baselineFrequency: 0,
