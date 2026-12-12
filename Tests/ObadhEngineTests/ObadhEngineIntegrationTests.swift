@@ -15,7 +15,7 @@ final class EngineTestBundle {
 }
 
 /// The Swift to C boundary against the real models (C ABI 4, obadh_engine
-/// 1.0.0): record decoding, buffer sizing, and the answers the keyboard's
+/// 1.0.1): record decoding, buffer sizing, and the answers the keyboard's
 /// behaviour rests on. An engine or model bump that changes any of them fails
 /// here first.
 @Suite(.serialized)
@@ -26,7 +26,7 @@ struct ObadhEngineIntegrationTests {
 
     @Test func linkedEngineVersionAndABI() {
         #expect(obadh_abi_version() == 4)
-        #expect(ObadhEngineClient.engineVersion == "1.0.0")
+        #expect(ObadhEngineClient.engineVersion == "1.0.1")
     }
 
     @Test func everyBundledPartLoadsAndTheRankerIsBound() {

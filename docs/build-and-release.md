@@ -26,7 +26,7 @@ files.
 ```
 
 Rerun after any change under `rust/`. The engine is `obadh_engine` from
-crates.io at an exact version (`=1.0.0` in `rust/ObadhBridge/Cargo.toml`, and
+crates.io at an exact version (`=1.0.1` in `rust/ObadhBridge/Cargo.toml`, and
 `Cargo.lock` names the crates.io registry as its source); never a path or git
 dependency on a local checkout. This script vendors two files from the
 resolved crate so they cannot drift from the linked engine: its C header into

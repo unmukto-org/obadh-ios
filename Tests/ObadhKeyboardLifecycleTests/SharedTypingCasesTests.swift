@@ -5,7 +5,7 @@ import XCTest
 /// The engine's shared typing cases run through the production controller.
 ///
 /// `TypingCases/cases.json` is `tests/typing-cases/cases.json` of obadh_engine
-/// at tag v1.0.0, unchanged (its README there says how a case runs). Each case
+/// at tag v1.0.1, unchanged (its README there says how a case runs). Each case
 /// carries the engine's answers, so the controller types against a stub that
 /// answers from them and the cases check only what the keyboard does with
 /// those answers. For every step the runner compares the field's text and

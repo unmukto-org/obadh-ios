@@ -174,7 +174,7 @@ final class KeyboardEngineShortcutTests: XCTestCase {
         composer.clear()
         composer.append("katla")
         XCTAssertEqual(composer.preview, "কাতলা")
-        XCTAssertEqual(AppBuildInfo.engineVersion, "1.0.0")
+        XCTAssertEqual(AppBuildInfo.engineVersion, "1.0.1")
     }
 
 }
