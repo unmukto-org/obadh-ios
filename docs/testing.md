@@ -55,7 +55,8 @@ engine. It covers transient root sizes, stable ribbon height, async suggestion
 invalidation, caps lock, held delete, cancelled touches, and accessible activation.
 `ObadhKeyboardUITests` enables Obadh through Settings and exercises genuine
 keyboard-menu switching, foregrounding, accessory views, system Emoji, landscape,
-and finger input. Use a dedicated simulator; it changes its keyboard settings.
+and finger input, and the app's Clear Learned Words. Use a dedicated simulator;
+it changes its keyboard settings.
 
 ```sh
 scripts/stamp-build.sh

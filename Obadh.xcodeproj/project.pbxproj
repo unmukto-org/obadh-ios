@@ -51,6 +51,7 @@
 		1E29DA45C1A8A352AD8EB170 /* SuggestionBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D65EFAF37CE3C5028ECCF93 /* SuggestionBarView.swift */; };
 		1F569DC3AFFAD7EDBA831BC8 /* MediaSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF551A15536EAD876AB1BA1 /* MediaSupport.swift */; };
 		1F7E4C37A232069143660A4B /* AppBuildInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E75F5DA9835F870053E7D8 /* AppBuildInfo.swift */; };
+		1FDDA20E6C568CC1E65BC9C5 /* PrivacySettingsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2556D7ADCB7E721B41895D /* PrivacySettingsUITests.swift */; };
 		21B9E5F78D026AF8DC5470FD /* KeyboardThemeCatalog+Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF91C42D01561C1D892A0AC /* KeyboardThemeCatalog+Presets.swift */; };
 		2202E11C424B1BE0BEEEFADC /* MediaRecentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C75542449D0073796C27D6 /* MediaRecentStore.swift */; };
 		23340C05C4CAD2A182FF1FB2 /* KeyboardFieldPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190D17F6799707B64EE60CE6 /* KeyboardFieldPolicy.swift */; };
@@ -471,6 +472,7 @@
 		094286E16618397D90938435 /* SuggestionBarPillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionBarPillTests.swift; sourceTree = "<group>"; };
 		0A0673DAFA943618DBEB8473 /* KeyboardPresentationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPresentationUITests.swift; sourceTree = "<group>"; };
 		0D177589C40D8E8234A4CCE8 /* AccuracyLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccuracyLabApp.swift; sourceTree = "<group>"; };
+		0E2556D7ADCB7E721B41895D /* PrivacySettingsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacySettingsUITests.swift; sourceTree = "<group>"; };
 		0E98DFF4A081F2600E71B25B /* KlipyClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KlipyClient.swift; sourceTree = "<group>"; };
 		0F7411FEA4F3FB4FA045E0DF /* SwipeTypingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeTypingSession.swift; sourceTree = "<group>"; };
 		0FC9666CF0AB1E7872412D58 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -777,6 +779,7 @@
 				0A0673DAFA943618DBEB8473 /* KeyboardPresentationUITests.swift */,
 				751E8F02EB9DD71E6D181695 /* KeyboardSoundSettingsUITests.swift */,
 				A1F58391CFCD51C38457E5A4 /* KeyboardSwipeTypingUITests.swift */,
+				0E2556D7ADCB7E721B41895D /* PrivacySettingsUITests.swift */,
 				044E1365CFA170CB1A61EA86 /* StoreScreenshotUITests.swift */,
 				766159654213756903EA86AB /* TypingTimingUITests.swift */,
 			);
@@ -1693,6 +1696,7 @@
 				B04A5723A73B265F25E9AD90 /* KeyboardPresentationUITests.swift in Sources */,
 				E134E54F61512CC0742EF6C7 /* KeyboardSoundSettingsUITests.swift in Sources */,
 				89F74D6C75A2119959811E59 /* KeyboardSwipeTypingUITests.swift in Sources */,
+				1FDDA20E6C568CC1E65BC9C5 /* PrivacySettingsUITests.swift in Sources */,
 				636AF9832623C11EA3BE2A8F /* StoreScreenshotUITests.swift in Sources */,
 				C19CEAAE52CC34068B36A42B /* TypingTimingUITests.swift in Sources */,
 			);

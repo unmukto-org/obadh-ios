@@ -176,12 +176,12 @@ step, deletes everything else in the directory: the store, its aside copies,
 the 0.x snapshot and any temporary file an interrupted atomic write left
 (`<name>.sb-…`, a hidden `.dat…` file, a "(A Document Being Saved By …)"
 folder), since each can hold learned words. It then posts a Darwin
-notification. If the marker cannot be written (a full disk) nothing is
-deleted. A running keyboard clears at once on the notification and checks the
-marker again whenever it appears, so cleared words are never offered or saved
-again.
+notification. The work runs off the main thread; if the marker cannot be
+written (a full disk) the screen says the clear failed and nothing is deleted.
+A running keyboard clears at once on the notification and checks the marker
+again whenever it appears, so cleared words are never offered or saved again.
 
 Learned data in formats the engine does not import (a learned-word list in the
 shared defaults and an autosuggest snapshot beside the store) is deleted once
-by the app and the keyboard, under the lock, with the temporary files of an
-interrupted write.
+by the app and the keyboard, off the main thread and under the lock, with the
+temporary files of an interrupted write.

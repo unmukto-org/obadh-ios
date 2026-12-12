@@ -2,8 +2,10 @@ import notify
 import SwiftUI
 
 struct PrivacyView: View {
+    private enum ClearState { case idle, clearing, cleared, failed }
+
     @State private var isConfirmingClear = false
-    @State private var didClear = false
+    @State private var clearState = ClearState.idle
 
     var body: some View {
         Form {
@@ -40,10 +42,16 @@ struct PrivacyView: View {
                 Button("Clear Learned Words", role: .destructive) {
                     isConfirmingClear = true
                 }
+                .disabled(clearState == .clearing)
             } footer: {
-                Text(didClear
-                    ? "Learned words cleared. Obadh starts fresh the next time you type."
-                    : "Removes the words Obadh has learned from your typing. Suggestions from the built-in dictionary are unaffected.")
+                switch clearState {
+                case .cleared:
+                    Text("Learned words cleared. Obadh starts fresh the next time you type.")
+                case .failed:
+                    Text("Learned words could not be cleared. Please try again.")
+                case .idle, .clearing:
+                    Text("Removes the words Obadh has learned from your typing. Suggestions from the built-in dictionary are unaffected.")
+                }
             }
         }
         .navigationTitle("Privacy")
@@ -54,18 +62,28 @@ struct PrivacyView: View {
             titleVisibility: .visible
         ) {
             Button("Clear", role: .destructive) {
-                // The keyboard is the store's one writer: the app raises the
-                // clear marker and deletes the file in one locked step, and a
-                // running keyboard drops what it holds when told.
-                let store = PersonalStore.shared()
-                let cleared = store.requestClear() != nil
-                store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
-                if cleared { notify_post(PersonalStore.clearedNotification) }
-                withAnimation { didClear = cleared }
+                clearLearnedWords()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Obadh will forget everything it has learned from your typing. This can't be undone.")
+        }
+    }
+
+    /// The keyboard is the store's one writer: the app raises the clear marker
+    /// and deletes the files in one locked step, and a running keyboard drops
+    /// what it holds when told. The file work (a durable write, a lock the
+    /// keyboard may hold while saving) runs off the main thread.
+    private func clearLearnedWords() {
+        clearState = .clearing
+        Task.detached(priority: .userInitiated) {
+            let store = PersonalStore.shared()
+            let cleared = store.requestClear() != nil
+            store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+            if cleared { notify_post(PersonalStore.clearedNotification) }
+            await MainActor.run {
+                withAnimation { clearState = cleared ? .cleared : .failed }
+            }
         }
     }
 

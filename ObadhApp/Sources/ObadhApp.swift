@@ -34,7 +34,10 @@ final class ObadhAppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         // What the 0.x engine releases learned does not carry over; the keyboard
         // drops it too, but only the app can write the container without Full Access.
-        PersonalStore.shared().removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+        // File work, so off the main thread.
+        DispatchQueue.global(qos: .utility).async {
+            PersonalStore.shared().removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+        }
         return true
     }
 
