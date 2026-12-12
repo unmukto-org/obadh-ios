@@ -153,6 +153,20 @@ struct EngineBudgetTests {
             return points
         }
         let session = SwipeTypingSession(lexiconURL: url, queue: DispatchQueue(label: "budget-swipe"))
+        for prepared in [false, true] {
+            try measureSwipes(client: client, session: session, keys: keys, geometry: geometry,
+                              path: path, prepared: prepared)
+        }
+    }
+
+    /// The swipe budget's loop. `prepared`: the contexts a swipe's scores ask
+    /// about are prepared first, as the keyboard does while the finger is
+    /// down (`SwipeTypingSession.prepare`), and only what follows is timed.
+    @MainActor private func measureSwipes(
+        client: ObadhEngineClient, session: SwipeTypingSession, keys: [String: String],
+        geometry: SwipeKeyboardGeometry, path: (String) -> [SwipePoint], prepared: Bool
+    ) throws {
+        let suffix = prepared ? "_prepared" : ""
         let timings = ScoreTimings()
         let scores: SwipeTypingSession.ContextScores = { words, before in
             let start = CACurrentMediaTime()
@@ -177,10 +191,16 @@ struct EngineBudgetTests {
                         continue
                     }
                     var reading = SwipeReading()
+                    let lookBack = previous?.lookBack(contextBefore: text)
+                    if prepared {
+                        for context in SwipeLookBack.preparationOrder(before: text, previous: lookBack) {
+                            client.prepareContext(committed: context)
+                        }
+                    }
                     let before = timings.count
                     session.decode(
                         path(letters), geometry: geometry, limit: 4, before: text,
-                        previous: previous?.lookBack(contextBefore: text), scores: scores
+                        previous: lookBack, scores: scores
                     ) { reading = $0 }
                     session.finishPending()
                     totals.append(session.lastDecodeSeconds * 1000)
@@ -200,10 +220,10 @@ struct EngineBudgetTests {
                 previous = nil
             }
         }
-        print(Self.line("swipe_total", totals))
-        print(Self.line("swipe_score_call", timings.milliseconds))
-        print(String(format: "OBADH-BUDGET swipe_score_calls mean=%.2f per swipe, %d look-back changes, %d words max",
-                     calls.reduce(0, +) / Double(max(1, calls.count)), revised, timings.largest))
+        print(Self.line("swipe_total" + suffix, totals))
+        print(Self.line("swipe_score_call" + suffix, timings.milliseconds))
+        print(String(format: "OBADH-BUDGET swipe_score_calls%@ mean=%.2f per swipe, %d look-back changes, %d words max",
+                     suffix, calls.reduce(0, +) / Double(max(1, calls.count)), revised, timings.largest))
         #expect(totals.count > 100)
     }
 }

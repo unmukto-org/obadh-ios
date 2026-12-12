@@ -4,7 +4,9 @@ import XCTest
 /// From a swipe's finger-up to its word in the document, for swipes made word
 /// after word, through the production controller with the real engine and
 /// models: the decode with its sentence context and look-back on the engine
-/// queue, then the commit on the main thread.
+/// queue, then the commit on the main thread. Each swipe takes as long as its
+/// path, a point every sixtieth of a second, with the main run loop running,
+/// as a finger would.
 ///
 /// It measures and prints `OBADH-BUDGET` lines rather than failing on
 /// whatever runs it, and runs only when asked, optimised:
@@ -89,6 +91,8 @@ final class SwipeCommitTimingTests: XCTestCase {
         var total: [Double] = []
         var engineQueue: [Double] = []
         var mainThread: [Double] = []
+        var began: [Double] = []
+        var moved: [Double] = []
         // The first round warms the files and the caches; it is not counted.
         for round in 0..<4 {
             for sentence in Self.sentences {
@@ -100,8 +104,22 @@ final class SwipeCommitTimingTests: XCTestCase {
                 for word in sentence.split(separator: " ") {
                     let points = path(String(word), geometry)
                     let before = proxy.text
+                    let touched = CACurrentMediaTime()
                     controller.keyboardTouchSurface(surface, didBeginSwipe: [points[0]])
-                    controller.keyboardTouchSurface(surface, didContinueSwipe: Array(points.dropFirst()))
+                    let beginDone = CACurrentMediaTime()
+                    // The finger moves on: each point once its time comes.
+                    var sent = 1
+                    var longestMove = 0.0
+                    while sent < points.count {
+                        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.001))
+                        let elapsed = Float(CACurrentMediaTime() - touched)
+                        let due = points[sent...].prefix { $0.time <= elapsed }
+                        guard !due.isEmpty else { continue }
+                        let start = CACurrentMediaTime()
+                        controller.keyboardTouchSurface(surface, didContinueSwipe: Array(due))
+                        longestMove = max(longestMove, CACurrentMediaTime() - start)
+                        sent += due.count
+                    }
                     // Finger-up: from here on, the production path.
                     let lifted = CACurrentMediaTime()
                     controller.keyboardTouchSurface(surface, didEndSwipe: points, fallbackKey: nil)
@@ -114,6 +132,8 @@ final class SwipeCommitTimingTests: XCTestCase {
                         total.append((committed - lifted) * 1000)
                         engineQueue.append((read - handed) * 1000)
                         mainThread.append(((handed - lifted) + (committed - read)) * 1000)
+                        began.append((beginDone - touched) * 1000)
+                        moved.append(longestMove * 1000)
                     }
                     settle()
                 }
@@ -122,6 +142,8 @@ final class SwipeCommitTimingTests: XCTestCase {
         print(Self.line("swipe_commit_total", total))
         print(Self.line("swipe_commit_engine_queue", engineQueue))
         print(Self.line("swipe_commit_main_thread", mainThread))
+        print(Self.line("swipe_begin_main_thread", began))
+        print(Self.line("swipe_move_main_thread_longest", moved))
         XCTAssertGreaterThan(total.count, 100)
     }
 
