@@ -6,6 +6,37 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-12-12: Engine 1.0.1
+
+- The keyboard builds on obadh_engine 1.0.1 from crates.io: the same C ABI 4
+  and model files (`models.lock` unchanged), faster ranking and scoring, and
+  the same answers as 1.0.0. Checked here: the transliteration of the 199,961
+  romanization benchmark inputs, every reading of the swipe test split (63,593
+  swipes; first choice 88.83%, top three 94.08%), the model fingerprint, and
+  the shared typing cases, unchanged at tag v1.0.1. The swipe vocabulary's
+  metadata names 1.0.1; its bytes are unchanged.
+- A letter's ranking fits its budget. On the iPhone 17 simulator, engine in
+  Release, it takes 0.9 ms at the median and 3.1 ms at the 99th percentile
+  (`EngineBudgetTests`, budget 8 ms), against 3.4 ms and 8.6 ms with 1.0.0
+  (December 11). A space (the word learned, then the next words) takes 3.4 ms
+  and 4.1 to 5.7 ms. In the keyboard a letter's candidates reach the bar in
+  4.9 ms at the median and 9.7 ms at the 99th percentile, against 6.0 ms and
+  19.2 ms in Obadh 1.1 (docs/typing-timing.md).
+- After a space the next words reach the bar in 11.1 ms at the median and
+  14.2 ms at the 99th percentile, against 2.5 ms and 5.4 ms in 1.1 (12.8 ms and
+  16.6 ms with 1.0.0). The main thread is held 0.4 ms in all three.
+- A swipe is about 15% faster at the median and still slower than in 1.1: from
+  finger-up to the word 11.8 to 12.2 ms at the median and 17.5 to 19.1 ms at
+  the 99th percentile, against 14.4 ms and 20.1 to 20.4 ms with 1.0.0 and 3.4
+  to 4.4 ms and 7.8 to 11.3 ms in 1.1, with the runs interleaved on one
+  simulator. KNOWN-ISSUES KI-014 stays open for the swipe; its letter-ranking
+  half is met by the numbers above.
+- Opening the model takes 80 to 84 ms at the median, and 86 to 147 ms the
+  first time in a process (`EngineBudgetTests`, budget 150 ms), as with 1.0.0.
+  Over a run of typing and swiping in a Debug build the keyboard's footprint
+  peaks at 48.1 MB, against 47.3 MB with 1.0.0 and 44.3 MB in 1.1.
+- Not measured on a device.
+
 ### 2026-12-11: Engine 1.0.0
 
 - The keyboard runs on obadh_engine 1.0.0 from crates.io, C ABI 4, with no
