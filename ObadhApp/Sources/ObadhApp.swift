@@ -30,6 +30,16 @@ final class ObadhApplication: UIApplication {
 final class ObadhAppDelegate: UIResponder, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // What the 0.x engine releases learned does not carry over; the keyboard
+        // drops it too, but only the app can write the container without Full Access.
+        PersonalStore.shared().removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+        return true
+    }
+
+    func application(
+        _ application: UIApplication,
         configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {

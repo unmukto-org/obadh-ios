@@ -1,25 +1,21 @@
 import Foundation
 import Testing
 
-private final class LongPressBundleToken {}
-
 /// Long-press choices checked against the real engine (the oracle that
 /// generated the option table).
 @Suite(.serialized)
 struct LongPressOptionsIntegrationTests {
-    let engine = ObadhBridgeClient.shared
+    let engine = EngineTestBundle.client
     let catalog: LongPressCatalog?
 
     init() {
-        let bundle = Bundle(for: LongPressBundleToken.self)
-        _ = ObadhBridgeClient.shared.configureModels(in: bundle)
-        catalog = bundle.url(forResource: "longpress-options-v1", withExtension: "json", subdirectory: "ObadhModels/longpress")
+        catalog = EngineTestBundle.bundle.url(forResource: "longpress-options-v1", withExtension: "json", subdirectory: "ObadhModels/longpress")
             .flatMap(LongPressCatalog.load(from:))
     }
 
     private func choices(_ key: String, after buffer: String) throws -> [LongPressChoice] {
         let catalog = try #require(catalog)
-        return catalog.choices(forKey: key, buffer: buffer, transliterate: engine.transliterate)
+        return catalog.choices(forKey: key, buffer: buffer, transliterate: engine.literal(forKeys:))
     }
 
     @Test func everyOfferedChoiceTypesExactlyItsCharacter() throws {
@@ -27,8 +23,8 @@ struct LongPressOptionsIntegrationTests {
         for buffer in ["", "k", "ka", "kar", "bangl", "a", "i"] {
             for key in catalog.keys.keys {
                 for choice in try choices(key, after: buffer) {
-                    let before = engine.transliterate(buffer).precomposedStringWithCanonicalMapping
-                    let after = engine.transliterate(buffer + choice.sequence).precomposedStringWithCanonicalMapping
+                    let before = engine.literal(forKeys: buffer).precomposedStringWithCanonicalMapping
+                    let after = engine.literal(forKeys: buffer + choice.sequence).precomposedStringWithCanonicalMapping
                     #expect(after == before + choice.character, "\(key) after \(buffer): \(choice)")
                 }
             }
@@ -47,7 +43,7 @@ struct LongPressOptionsIntegrationTests {
 
     @Test func afterAConsonantANewConsonantIsSealedNotJoined() throws {
         let t = try #require(try choices("t", after: "k").first { $0.character == "ট" })
-        #expect(engine.transliterate("k" + t.sequence) == "কট")
+        #expect(engine.literal(forKeys: "k" + t.sequence) == "কট")
     }
 
     @Test func aKeyWithOnlyOneOptionHasNoPopup() throws {

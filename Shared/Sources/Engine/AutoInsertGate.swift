@@ -1,43 +1,10 @@
 import Foundation
 
-/// One ranked correction from the engine's `suggest_detailed`, with the provenance
-/// the auto-insert gate is built on. Mirrors the packed C record exactly.
-struct DetailedCorrection: Equatable {
-    /// Frozen, append-only source codes from the engine (`FstCandidateSource`).
-    /// Unknown codes must be treated as not-auto-replaceable.
-    enum Source {
-        static let exact: UInt8 = 0
-        static let editDistance: UInt8 = 1
-        static let diacriticEdit: UInt8 = 2
-        static let orthographicVowelLength: UInt8 = 3
-        static let prefixCompletion: UInt8 = 4
-        static let stemSuffixCompletion: UInt8 = 5
-        static let skeletonVowelDrop: UInt8 = 6
-        static let consonantConfusion: UInt8 = 7
-        static let romanRepairExact: UInt8 = 8
-        static let englishLoanwordExact: UInt8 = 9
-        static let englishLoanwordFuzzy: UInt8 = 10
-        /// Exact aliases use a separate client policy, not word-frequency gates.
-        static let emoticonExact: UInt8 = 11
-        /// The learned roman→Bangla channel; carries a calibrated confidence.
-        static let transliteration: UInt8 = 12
-    }
-
-    let text: String
-    let source: UInt8
-    let editCost: UInt16
-    /// nil when the engine reports no roman-side repair (wire value 0xFFFF).
-    let romanRepairCost: UInt16?
-    /// Lexicon frequency of the candidate word.
-    let frequency: UInt64
-    /// Calibrated posterior in thousandths (0...1000) from channels that report
-    /// one; nil on the wire value 0xFFFF.
-    var confidence: UInt16? = nil
-}
-
-/// The client-owned auto-insert policy on the engine's 0.9.0 primitives
-/// (`suggest_detailed` + `word_frequency`), per the settled architecture: the
-/// engine ships provenance, the client owns the decision.
+/// The client-owned auto-insert policy on the generator's own list
+/// (`obadh_model_detailed`, or the gate section of `obadh_session_rank`) and
+/// the literal's lexicon frequency: the engine ships provenance, the client
+/// owns the decision. The bar shows the learned order; this reads the
+/// generator's order, whatever the bar shows.
 ///
 /// Fires only when every hurdle passes:
 ///  - the top correction comes from a CONFIDENT channel (typo-shaped fixes:
@@ -97,7 +64,7 @@ enum AutoInsertGate {
 
     /// One- and two-letter inputs are never auto-corrected: `a`, `o` and `j`
     /// are complete words as typed, yet the learned channel rates এ, ও and যে
-    /// above the confidence floor for them. Exact loanwords and emoticons keep
+    /// above the confidence floor for them. Exact loanwords and smileys keep
     /// their own policy.
     static let minimumTypedLength = 3
 

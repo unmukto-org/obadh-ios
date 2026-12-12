@@ -4,24 +4,24 @@ import UIKit
 @MainActor
 final class KeyboardLoanwordTests: XCTestCase {
     func testInspectBundledLoanwordCandidatesAndCurrentCommitPolicy() throws {
-        let engine = ObadhBridgeClient.shared
-        XCTAssertTrue(engine.configureModels(in: Bundle(for: Self.self)).autocorrectAvailable)
+        let engine = ObadhEngineClient.shared
+        XCTAssertTrue(engine.openModel(in: Bundle(for: Self.self)).loanwords)
         var rows: [[String: Any]] = []
         for roman in ["computer", "office", "school", "phone", "mobile", "internet", "keyboard", "email", "bus", "bank", "coffee", "doctor", "manager", "taxi"] {
             let composer = KeyboardComposer(engine: engine)
             for key in roman { composer.append(String(key)) }
             let literal = composer.preview
-            let frequency = engine.wordFrequency(literal)
-            let candidates = engine.compositionSuggestions(for: roman, limit: composer.autocorrectFetchLimit)
-            let detailed = engine.detailedCorrections(for: roman, limit: composer.autocorrectFetchLimit)
+            let frequency = engine.frequency(of: literal)
+            let ranked = engine.rank(committed: "", keys: roman, gateLimit: composer.autocorrectFetchLimit)
+            let detailed = ranked.gate
             XCTAssertTrue(detailed.contains { $0.source == DetailedCorrection.Source.englishLoanwordExact },
                           "The bundled dictionary should expose an exact loanword match for \(roman)")
-            composer.mergeAutocorrectCandidates(candidates, generation: composer.generation)
+            composer.mergeRankedCandidates(ranked.displayTexts, generation: composer.generation)
             composer.resolveAutocorrectTarget(autoInsertEnabled: false, baselineFrequency: frequency,
-                                              detailedCorrections: detailed, isProtectedWord: { _ in false })
+                                              gate: detailed, literalProtected: false, topProtected: false)
             let defaultCommit = composer.commitText
             composer.resolveAutocorrectTarget(autoInsertEnabled: true, baselineFrequency: frequency,
-                                              detailedCorrections: detailed, isProtectedWord: { _ in false })
+                                              gate: detailed, literalProtected: false, topProtected: false)
             rows.append([
                 "roman": roman, "literal": literal, "literalFrequency": frequency,
                 "ribbon": composer.activeSuggestions.map(\.text),
@@ -39,8 +39,8 @@ final class KeyboardLoanwordTests: XCTestCase {
         print("LOANWORD-PROBE " + String(decoding: data, as: UTF8.self))
     }
     func testExactLoanwordDefaultsInEveryCaseAndWithEitherSetting() throws {
-        let engine = ObadhBridgeClient.shared
-        XCTAssertTrue(engine.configureModels(in: Bundle(for: Self.self)).autocorrectAvailable)
+        let engine = ObadhEngineClient.shared
+        XCTAssertTrue(engine.openModel(in: Bundle(for: Self.self)).loanwords)
         let examples = ["computer": "কম্পিউটার", "office": "অফিস", "school": "স্কুল",
                         "phone": "ফোন", "mobile": "মোবাইল", "internet": "ইন্টারনেট",
                         "keyboard": "কিবোর্ড", "email": "ইমেইল", "bus": "বাস",
@@ -53,11 +53,11 @@ final class KeyboardLoanwordTests: XCTestCase {
                     let composer = KeyboardComposer(engine: engine)
                     composer.append(input)
                     let literal = composer.preview
-                    let detailed = engine.detailedCorrections(for: composer.engineInput, limit: composer.autocorrectFetchLimit)
-                    composer.mergeAutocorrectCandidates(detailed.map(\.text), generation: composer.generation)
+                    let detailed = engine.rank(committed: "", keys: input, gateLimit: composer.autocorrectFetchLimit).gate
+                    composer.mergeRankedCandidates(detailed.map(\.text), generation: composer.generation)
                     composer.resolveAutocorrectTarget(autoInsertEnabled: enabled,
-                        baselineFrequency: engine.wordFrequency(literal), detailedCorrections: detailed,
-                        isProtectedWord: { _ in true })
+                        baselineFrequency: engine.frequency(of: literal), gate: detailed,
+                        literalProtected: true, topProtected: true)
                     XCTAssertEqual(composer.commitText, expected, input)
                     XCTAssertEqual(Array(composer.activeSuggestions.prefix(2)).map(\.text), [expected, literal], input)
                     XCTAssertEqual(composer.preview, literal, input)
@@ -69,8 +69,8 @@ final class KeyboardLoanwordTests: XCTestCase {
     }
 
     func testImmediateCommitBeforeAsyncResultsStillUsesExactLoanword() {
-        let engine = ObadhBridgeClient.shared
-        XCTAssertTrue(engine.configureModels(in: Bundle(for: Self.self)).autocorrectAvailable)
+        let engine = ObadhEngineClient.shared
+        XCTAssertTrue(engine.openModel(in: Bundle(for: Self.self)).loanwords)
         var durations: [Double] = []
         for (input, expected) in [("computer", "কম্পিউটার"), ("OFFICE", "অফিস"), ("BuS", "বাস")] {
             let composer = KeyboardComposer(engine: engine)
@@ -85,14 +85,14 @@ final class KeyboardLoanwordTests: XCTestCase {
     }
 
     func testQuotedLiteralIsSecondSelectableRibbonEntry() throws {
-        let engine = ObadhBridgeClient.shared
-        XCTAssertTrue(engine.configureModels(in: Bundle(for: Self.self)).autocorrectAvailable)
+        let engine = ObadhEngineClient.shared
+        XCTAssertTrue(engine.openModel(in: Bundle(for: Self.self)).loanwords)
         let composer = KeyboardComposer(engine: engine)
         composer.append("bus") // Its literal is itself a lexicon word.
-        let detailed = engine.detailedCorrections(for: "bus", limit: 4)
-        composer.mergeAutocorrectCandidates(detailed.map(\.text), generation: composer.generation)
-        composer.resolveAutocorrectTarget(autoInsertEnabled: false, baselineFrequency: engine.wordFrequency(composer.preview),
-            detailedCorrections: detailed, isProtectedWord: { _ in false })
+        let detailed = engine.rank(committed: "", keys: "bus", gateLimit: 4).gate
+        composer.mergeRankedCandidates(detailed.map(\.text), generation: composer.generation)
+        composer.resolveAutocorrectTarget(autoInsertEnabled: false, baselineFrequency: engine.frequency(of: composer.preview),
+            gate: detailed, literalProtected: false, topProtected: false)
         let bar = SuggestionBarView()
         let delegate = LoanwordSuggestionDelegate()
         bar.delegate = delegate
@@ -112,8 +112,8 @@ final class KeyboardLoanwordTests: XCTestCase {
     }
 
     func testControllerFetchesAndPresentsLoanwordWithAutoInsertOff() async throws {
-        let engine = ObadhBridgeClient.shared
-        XCTAssertTrue(engine.configureModels(in: Bundle(for: Self.self)).autocorrectAvailable)
+        let engine = ObadhEngineClient.shared
+        XCTAssertTrue(engine.openModel(in: Bundle(for: Self.self)).loanwords)
         let controller = KeyboardViewController()
         controller.loadViewIfNeeded()
         func stored<T>(_ name: String, as type: T.Type) throws -> T {

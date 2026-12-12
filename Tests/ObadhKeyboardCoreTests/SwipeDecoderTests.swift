@@ -38,12 +38,15 @@ final class SwipeDecoderTests: XCTestCase {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(metadata["sha256"] as? String, digest, "Rebuild the metadata with the vocabulary")
         XCTAssertEqual(metadata["bytes"] as? Int, data.count)
-        XCTAssertEqual(metadata["engine"] as? String, "0.12.0", "Regenerate the swipe vocabulary for a new engine")
-        // The vocabulary is derived from the autocorrect lexicon; a new lexicon
+        XCTAssertEqual(metadata["engine"] as? String, "1.0.0", "Regenerate the swipe vocabulary for a new engine")
+        // The vocabulary is derived from the engine's lexicon; a new lexicon
         // without a new vocabulary would swipe words the engine no longer has.
-        let fst = try Data(contentsOf: Self.root.appendingPathComponent("Resources/ObadhModels/autocorrect/bn.fst"))
-        XCTAssertEqual(metadata["source_fst_sha256"] as? String,
-                       SHA256.hash(data: fst).map { String(format: "%02x", $0) }.joined(),
+        // models.lock pins the bn.fst the keyboard ships.
+        let lock = try String(contentsOf: Self.root.appendingPathComponent("models.lock"), encoding: .utf8)
+        let pinned = try XCTUnwrap(lock.split(separator: "\n")
+            .map { $0.split(whereSeparator: \.isWhitespace) }
+            .first { $0.first == "bn.fst" }?[2])
+        XCTAssertEqual(metadata["source_fst_sha256"] as? String, String(pinned),
                        "bn.fst changed; regenerate the swipe vocabulary")
         let lexicon = try Self.lexicon.get()
         XCTAssertEqual(metadata["entries"] as? Int, lexicon.entryCount)
@@ -304,28 +307,22 @@ final class SwipeDecoderTests: XCTestCase {
     }
 
     @MainActor
-    func testContextReordersADecodeAndACancelledDecodeIsNeverDelivered() throws {
+    func testTheDecodersOrderIsDeliveredAndACancelledDecodeIsNeverDelivered() throws {
         let session = SwipeTypingSession(lexiconURL: Self.lexiconURL, queue: DispatchQueue(label: "swipe-test"))
         var delivered: [[String]] = []
         // আড্ডা and আদা are both spelled along a-d-a.
         let path = straight("ada", geometry: geometry)
         session.decode(path, geometry: geometry, limit: 4) { delivered.append($0.candidates.map(\.text)) }
         session.finishPending()
-        let runnerUp = try XCTUnwrap(delivered[0].dropFirst().first)
-        // The model has seen only the runner-up after the text before.
-        let scores: SwipeTypingSession.ContextScores = { words, _ in
-            words.map { $0 == runnerUp ? SwipeContextScore(cost: 2048, order: 2) : SwipeContextScore(cost: 8192, order: 0) }
-        }
-        session.decode(path, geometry: geometry, limit: 4, before: "আমি ", scores: scores) {
-            delivered.append($0.candidates.map(\.text))
-        }
-        session.finishPending()
-        XCTAssertEqual(delivered[1].first, runnerUp)
-        XCTAssertEqual(delivered[1].count, 4)
+        // The session hands over exactly what the decoder read from the path:
+        // its first word is the commit, whatever came before.
+        let decoder = SwipeDecoder(lexicon: try Self.lexicon.get())
+        XCTAssertEqual(delivered[0], decoder.decode(path, geometry: geometry, limit: 4).map(\.text))
+        XCTAssertEqual(delivered[0].count, 4)
         session.decode(path, geometry: geometry, limit: 4) { delivered.append($0.candidates.map(\.text)) }
         session.cancelPending()
         session.finishPending()
-        XCTAssertEqual(delivered.count, 2)
+        XCTAssertEqual(delivered.count, 1)
     }
 
     @MainActor

@@ -6,9 +6,8 @@ import XCTest
 @MainActor
 final class KeyboardSpatialSuggestionTests: XCTestCase {
     func testInspectPilotWordsAgainstShippedEngine() throws {
-        let engine = ObadhBridgeClient.shared
-        let configuration = engine.configureModels(in: Bundle(for: Self.self))
-        XCTAssertTrue(configuration.autocorrectAvailable)
+        let engine = ObadhEngineClient.shared
+        XCTAssertTrue(engine.openModel(in: Bundle(for: Self.self)).lexicon)
         struct Probe: Codable {
             let roman: String
             let baseline: String
@@ -18,9 +17,9 @@ final class KeyboardSpatialSuggestionTests: XCTestCase {
         let words = ["bikale", "bikele", "bimale", "bijele", "nodir", "nidir", "hobe", "hobr", "acho", "achi",
                      "ami", "banglay", "likhi", "tumi", "kemon", "aj", "pare", "dekha"]
         let probes = words.map { word in
-            let baseline = engine.transliterate(word)
-            return Probe(roman: word, baseline: baseline, frequency: engine.wordFrequency(baseline),
-                         suggestions: engine.compositionSuggestions(for: word, limit: 4))
+            let baseline = engine.literal(forKeys: word)
+            return Probe(roman: word, baseline: baseline, frequency: engine.frequency(of: baseline),
+                         suggestions: engine.rank(committed: "", keys: word, gateLimit: 4).items.map(\.text))
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

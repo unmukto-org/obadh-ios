@@ -137,8 +137,19 @@ struct BanglaEmojiSearchStore {
         return distance <= maxDistance ? distance : nil
     }
 
+    /// NFC with the zero-width joiners removed, the form the search keys are built in.
+    static func normalize(_ value: String) -> String {
+        let composed = value.precomposedStringWithCanonicalMapping
+        var scalars = String.UnicodeScalarView()
+        scalars.reserveCapacity(composed.unicodeScalars.count)
+        for scalar in composed.unicodeScalars where scalar != "\u{200c}" && scalar != "\u{200d}" {
+            scalars.append(scalar)
+        }
+        return String(scalars).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func tokenize(_ query: String) -> [String] {
-        BanglaEmojiSuggestionStore.normalize(query)
+        normalize(query)
             .split { $0.isWhitespace || $0 == "," }
             .map(String.init)
             .filter { $0.count >= 1 }

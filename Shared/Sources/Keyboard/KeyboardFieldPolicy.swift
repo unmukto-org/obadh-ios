@@ -172,7 +172,8 @@ struct KeyboardFieldPolicy: Equatable {
         usesBanglaComposition && traits.content == .ordinary
     }
     var allowsEmoji: Bool { isProse }
-    var allowsEmoticonReplacement: Bool {
+    /// Smileys are recognised as typed tokens, with their emoji offered.
+    var allowsSmileys: Bool {
         isProse && traits.correction != .disabled && traits.content != .personName
     }
     var allowsVoice: Bool { usesBanglaComposition }

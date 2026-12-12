@@ -1,12 +1,12 @@
 import XCTest
 
 /// Uses the bundled C engine, not a fixture that reimplements its Roman rules.
+/// The engine owns the khanda-ta escape: the keys reach it as typed.
 @MainActor
 final class KeyboardEngineShortcutTests: XCTestCase {
-    private func configuredEngine() -> ObadhBridgeClient {
-        let engine = ObadhBridgeClient.shared
-        let configuration = engine.configureModels(in: Bundle(for: Self.self))
-        XCTAssertTrue(configuration.autocorrectAvailable)
+    private func configuredEngine() -> ObadhEngineClient {
+        let engine = ObadhEngineClient.shared
+        XCTAssertTrue(engine.openModel(in: Bundle(for: Self.self)).lexicon)
         return engine
     }
 
@@ -17,7 +17,7 @@ final class KeyboardEngineShortcutTests: XCTestCase {
             ("qqq", "ঁক"), ("qqqq", "ঁঁ"), ("tqq", "তঁ"),
             ("iraq", "ইরাক"), ("Qq", "ক্ক"), ("qQ", "ক্ক"), ("QQ", "ক্ক")
         ] {
-            XCTAssertEqual(engine.transliterate(roman), expected, roman)
+            XCTAssertEqual(engine.literal(forKeys: roman), expected, roman)
         }
     }
 
@@ -51,21 +51,22 @@ final class KeyboardEngineShortcutTests: XCTestCase {
         XCTAssertEqual(composer.preview, "ক", "No modifier state may survive deletion")
     }
 
-    func testShortcutCorrectionQueriesMatchExplicitEngineSignal() {
+    /// The engine reads `tq` as the explicit khanda-ta escape for the literal
+    /// and the generator, so the shortcut and the spelled-out form give the
+    /// same word and the same corrections for the gate. (The ranker and the
+    /// transliteration channel read the keys as typed, so the learned order
+    /// and obadh-lm's proposals may differ between the two.)
+    func testTheShortcutMeansTheSameAsTheExplicitEscapeForTheLiteralAndTheGate() {
         let engine = configuredEngine()
         for (raw, canonical) in [("sotq", "sot``"), ("utqsob", "ut``sob"), ("bidyutq", "bidyut``")] {
-            let composer = KeyboardComposer(engine: engine)
-            for key in raw { composer.append(String(key)) }
-            XCTAssertEqual(composer.romanBuffer, raw)
-            XCTAssertEqual(composer.engineInput, canonical)
-            XCTAssertEqual(engine.compositionSuggestions(for: composer.engineInput, limit: 4),
-                           engine.compositionSuggestions(for: canonical, limit: 4))
-            XCTAssertEqual(engine.detailedCorrections(for: composer.engineInput, limit: 4),
-                           engine.detailedCorrections(for: canonical, limit: 4))
+            XCTAssertEqual(engine.literal(forKeys: raw), engine.literal(forKeys: canonical), raw)
+            XCTAssertEqual(engine.detailed(keys: raw, limit: 4), engine.detailed(keys: canonical, limit: 4), raw)
+            XCTAssertEqual(engine.rank(committed: "", keys: raw, gateLimit: 4).gate,
+                           engine.rank(committed: "", keys: canonical, gateLimit: 4).gate, raw)
         }
     }
 
-    func testControllerUsesCanonicalInputForAsyncSuggestions() async throws {
+    func testControllerRanksTheKeysAsTyped() async throws {
         let controller = KeyboardViewController()
         controller.loadViewIfNeeded()
         controller.beginAppearanceTransition(true, animated: false)
@@ -79,9 +80,9 @@ final class KeyboardEngineShortcutTests: XCTestCase {
             .first { $0.label == "composer" || $0.label == "$__lazy_storage_$_composer" }?.value as? KeyboardComposer)
         XCTAssertEqual(composer.preview, "সৎ")
         let expected = KeyboardComposer(engine: configuredEngine())
-        expected.append("sot``")
-        expected.mergeAutocorrectCandidates(
-            configuredEngine().compositionSuggestions(for: "sot``", limit: expected.autocorrectFetchLimit),
+        expected.append("sotq")
+        expected.mergeRankedCandidates(
+            configuredEngine().rank(committed: "", keys: "sotq", gateLimit: 4).displayTexts,
             generation: expected.generation)
         XCTAssertGreaterThan(expected.activeSuggestions.count, 1, "Exercise async candidates, not just preview")
         for _ in 0..<100 {
@@ -119,7 +120,7 @@ final class KeyboardEngineShortcutTests: XCTestCase {
                 prefix.append(key)
                 composer.append(String(key))
                 XCTAssertEqual(composer.romanBuffer, prefix)
-                XCTAssertEqual(composer.preview, engine.transliterate(composer.engineInput), prefix)
+                XCTAssertEqual(composer.preview, engine.literal(forKeys: prefix), prefix)
             }
         }
     }
@@ -147,9 +148,9 @@ final class KeyboardEngineShortcutTests: XCTestCase {
         let engine = configuredEngine()
         let composer = KeyboardComposer(engine: engine)
         for key in "baqq" { composer.append(String(key)) }
-        let candidates = engine.compositionSuggestions(for: composer.engineInput, limit: composer.autocorrectFetchLimit)
-        XCTAssertEqual(candidates.first, engine.transliterate("ba^"))
-        composer.mergeAutocorrectCandidates(candidates, generation: composer.generation)
+        let ranked = engine.rank(committed: "", keys: "baqq", gateLimit: 4)
+        XCTAssertEqual(ranked.items.first { $0.isLiteral }?.text, engine.literal(forKeys: "ba^"))
+        composer.mergeRankedCandidates(ranked.displayTexts, generation: composer.generation)
         XCTAssertEqual(composer.activeSuggestions.first?.text, "বাঁ")
         XCTAssertEqual(composer.commitText, "বাঁ")
     }
@@ -165,7 +166,7 @@ final class KeyboardEngineShortcutTests: XCTestCase {
         composer.append("q")
         XCTAssertEqual(composer.preview, "ক")
     }
-    func testEngine094KeepsExplicitKhandaTaBeforeLaReachableOnIOS() {
+    func testExplicitKhandaTaBeforeLaStaysReachable() {
         let engine = configuredEngine()
         let composer = KeyboardComposer(engine: engine)
         composer.append("sotqlOk")
@@ -173,7 +174,7 @@ final class KeyboardEngineShortcutTests: XCTestCase {
         composer.clear()
         composer.append("katla")
         XCTAssertEqual(composer.preview, "কাতলা")
-        XCTAssertEqual(AppBuildInfo.engineVersion, "0.12.0")
+        XCTAssertEqual(AppBuildInfo.engineVersion, "1.0.0")
     }
 
 }

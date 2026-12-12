@@ -43,7 +43,7 @@ let package = Package(
                 "Keyboard/SuggestionBarView.swift",
                 "Keyboard/SwipeTrailView.swift",
                 "Keyboard/VoiceStripIndicatorView.swift",
-                "Engine/ObadhBridgeClient.swift"
+                "Engine/ObadhEngineClient.swift"
             ]
         ),
         // Offline accuracy and latency harness for the swipe decoder.

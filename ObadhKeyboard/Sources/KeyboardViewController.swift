@@ -15,10 +15,12 @@ class KeyboardViewController: UIInputViewController {
     /// Simulator via: `xcrun simctl spawn booted log stream --predicate
     /// 'subsystem == "org.unmukto.obadh.keyboard"'`.
     private let lifecycleLog = Logger(subsystem: "org.unmukto.obadh.keyboard", category: "lifecycle")
-    private let engine = ObadhBridgeClient.shared
+    /// The engine this controller types with. Controller tests override
+    /// `makeEngine` to run the production controller against a stub.
+    class func makeEngine() -> KeyboardEngine { ObadhEngineClient.shared }
+    private lazy var engine: KeyboardEngine = type(of: self).makeEngine()
     private lazy var composer = KeyboardComposer(
-        engine: ObadhBridgeClient.shared,
-        emojiSuggester: BanglaEmojiSuggestionStore(bundle: Bundle(for: KeyboardViewController.self)),
+        engine: engine,
         compositionSuggestionLimit: suggestionSlotCount
     )
     /// How many text candidates the strip can show. Three on iPhone, up to six on
@@ -28,24 +30,36 @@ class KeyboardViewController: UIInputViewController {
         currentMetrics.suggestionSlotCount
     }
     private let compositionController = TextCompositionController()
-    /// A commit that changed the typed word (an auto-inserted correction, an exact
-    /// loanword or an emoticon). The next backspace, before any other key, puts
-    /// back what was typed, as native keyboards do.
+    /// A commit that changed the typed word (an auto-inserted correction or an
+    /// exact loanword). The next backspace, before any other key, puts back what
+    /// was typed, as native keyboards do.
     private struct CommitUndo {
         let literal: String
         let inserted: String
         let contextTail: String
-        /// Whether restoring should also protect the literal from future
-        /// auto-insert. Emoticons are not words, so they never learn.
+        /// Whether restoring also teaches the engine to keep the literal (an
+        /// undo event) and takes back what the replacement taught.
         let learnsKeep: Bool
+        /// The replacement's learn receipt.
+        let receipt: LearnReceipt?
     }
     private var commitUndo: CommitUndo?
-    private let personalAutosuggestStore = PersonalAutosuggestStore()
-    /// Words the user has committed, protected from auto-insert corrections.
-    private let learnedWordStore = LearnedWordStore()
-    /// Serial queue for heavy engine work (snapshot export/write) so it stays
-    /// off the main thread while remaining serialized against the Rust session.
+    /// Serial queue for every session and personal-store call (ranking, next
+    /// words, learning, saving), so they stay off the main thread and run one
+    /// at a time, as the engine requires.
     private let engineQueue = DispatchQueue(label: "org.unmukto.obadh.engine", qos: .userInitiated)
+    /// Where the personal store lives: the App Group. A test subclass overrides
+    /// it with a directory of its own.
+    class func makePersonalStore() -> PersonalStore { .shared() }
+    /// The engine's personal store kept in step with the App Group file; nil
+    /// for an engine that keeps none (controller tests). Used on `engineQueue`.
+    private lazy var personalSync: PersonalSync? = (engine as? PersonalStoreHandle).map {
+        PersonalSync(store: type(of: self).makePersonalStore(), handle: $0)
+    }
+    private var personalClearToken: Int32?
+    /// The text before the open word, read when it began: what the engine
+    /// ranks and learns the word after.
+    private var wordContextBefore = ""
     private let feedbackController = KeyboardFeedbackController()
     private let backspaceRepeater = BackspaceRepeatController()
     private var suggestionBar = SuggestionBarView()
@@ -319,11 +333,8 @@ class KeyboardViewController: UIInputViewController {
         memoryProbe.record("viewDidLoad")
         recordFullAccessIfGranted()
         configureInputViewShell()
-        let configuration = engine.configureModels(in: Bundle(for: KeyboardViewController.self))
-        if configuration.autosuggestAvailable {
-            restorePersonalAutosuggest()
-        }
-        memoryProbe.record("models and autosuggest restored")
+        openEngine()
+        memoryProbe.record("engine opening queued")
         // Haptics are prepared in viewWillAppear, only for an actual presentation.
         themeAppearance = keyboardPreferences.appearance
         if !themeAppearance.isSystem, let preset = KeyboardThemeCatalog.preset(themeAppearance.themeID) {
@@ -441,9 +452,32 @@ class KeyboardViewController: UIInputViewController {
     deinit {
         themePhotoTask?.cancel()
         if let token = themeNotificationToken { notify_cancel(token) }
+        if let token = personalClearToken { notify_cancel(token) }
         #if DEBUG
         stopKeyTintObserver()
         #endif
+    }
+
+    /// Opens the model files and loads the personal store on the engine queue,
+    /// so loading never holds up the first layout. Until the model is open the
+    /// literal types as usual (it needs no model) and the bar waits.
+    private func openEngine() {
+        let engine = self.engine
+        let sync = personalSync
+        let bundle = Bundle(for: KeyboardViewController.self)
+        engineQueue.async {
+            engine.openModel(in: bundle)
+            sync?.load()
+            sync?.store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+        }
+        guard personalClearToken == nil, let sync else { return }
+        // The app posts this after a clear; a running keyboard drops what it
+        // holds at once, so nothing cleared is ever offered or saved again.
+        var token: Int32 = 0
+        let status = notify_register_dispatch(PersonalStore.clearedNotification, &token, engineQueue) { _ in
+            sync.honourClearMarker()
+        }
+        if status == NOTIFY_STATUS_OK { personalClearToken = token }
     }
 
     private func startThemeObserver() {
@@ -758,6 +792,13 @@ class KeyboardViewController: UIInputViewController {
         // panel comes back and the text spoken meanwhile lands.
         suggestionBar.setMicButton(visible: voicePreferences.micButtonEnabled && fieldPolicy.allowsVoice, state: .idle)
         voice.hostWillAppear()
+        // A store unreadable before the first unlock loads now; a clear the app
+        // made while the keyboard was away applies before anything is offered.
+        let sync = personalSync
+        engineQueue.async {
+            sync?.retryIfUnloaded()
+            sync?.honourClearMarker()
+        }
     }
 
     override func updateViewConstraints() {
@@ -810,6 +851,8 @@ class KeyboardViewController: UIInputViewController {
         spaceLanguageIntroDismissal = nil
         viewWillAppearWasCalled = false
         voice.hostDidDisappear()
+        let sync = personalSync
+        engineQueue.async { sync?.save() }
         memoryProbe.record("viewWillDisappear")
         #if DEBUG
         stopFrameMonitor()
@@ -1140,7 +1183,7 @@ class KeyboardViewController: UIInputViewController {
         let inputChanged = next.layout != fieldPolicy.layout
             || next.usesBanglaComposition != fieldPolicy.usesBanglaComposition
             || next.allowsCorrections != fieldPolicy.allowsCorrections
-            || next.allowsEmoticonReplacement != fieldPolicy.allowsEmoticonReplacement
+            || next.allowsSmileys != fieldPolicy.allowsSmileys
             || next.traits.content != fieldPolicy.traits.content
             || next.traits.kind != fieldPolicy.traits.kind
             || next.traits.isSecure != fieldPolicy.traits.isSecure
@@ -1156,7 +1199,7 @@ class KeyboardViewController: UIInputViewController {
             backspaceRepeater.end()
             hideKeyPreview(animated: false)
             resetCompositionBookkeeping()
-            engineQueue.async { [engine] in engine.clearAutosuggestSession() }
+            syncSession()
             if documentChanged { voice.hostInputDidChange() }
             showsEmojiPanel = false
             isEmojiSearchActive = false
@@ -1256,12 +1299,8 @@ class KeyboardViewController: UIInputViewController {
         synchronizeHostInputTraits(forceRead: true)
         manualShiftOverride = nil
         updateAutomaticCapitalization()
-        if !composer.hasActiveInput,
-           (textDocumentProxy.documentContextBeforeInput ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .isEmpty {
-            engine.clearAutosuggestSession()
-        }
+        // The host changed the text: bring the session up to what is there now.
+        syncSession()
         refreshKeyboard()
     }
 
@@ -1299,7 +1338,18 @@ class KeyboardViewController: UIInputViewController {
         synchronizeHostInputTraits(forceRead: true)
         manualShiftOverride = nil
         updateAutomaticCapitalization()
+        // The cursor moved: the session reads the text before it from now on.
+        syncSession()
         refreshKeyboard()
+    }
+
+    /// Brings the engine session up to the text before the cursor, off the main
+    /// thread, so the next ranking or next-word query after a cursor move or an
+    /// edit starts warm. A field that gives no context syncs to the empty text.
+    private func syncSession() {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let engine = self.engine
+        engineQueue.async { engine.sync(committed: before) }
     }
 
     private func configureRootView() {
@@ -1736,7 +1786,7 @@ class KeyboardViewController: UIInputViewController {
         let engine = self.engine
         activeCursorWord = nil
 
-        guard (fieldPolicy.allowsSuggestions || (fieldPolicy.allowsEmoticonReplacement && composer.isEmoticonInput)),
+        guard (fieldPolicy.allowsSuggestions || (fieldPolicy.allowsSmileys && composer.isSmileyInput)),
               !isPanelSearchActive else {
             pendingSuggestionWork?.cancel()
             pendingSuggestionWork = nil
@@ -1758,47 +1808,55 @@ class KeyboardViewController: UIInputViewController {
         }
 
         if composer.hasActiveInput {
-            // The deterministic preview is already known synchronously; show it
-            // immediately (not yet quoted — its dictionary status is unknown until the
-            // async result below), then fill in autocorrect candidates off the main
-            // thread so the FST traversal never blocks typing.
+            // The literal is already known synchronously; show it at once (not
+            // yet quoted: whether it is a lexicon word is unknown until the
+            // ranking below), then fill in the ranked candidates off the main
+            // thread so the engine never blocks typing.
             deterministicIsOOV = false
             updateCompositionSuggestionBar()
-            guard fieldPolicy.allowsCorrections, !composer.isEmoticonInput else {
+            guard fieldPolicy.allowsCorrections, !composer.isSmileyInput, !composer.isLiteralInput,
+                  engine.parts.lexicon, composer.romanBuffer.contains(where: { $0.isASCII && $0.isLetter }) else {
+                // A token without letters (digits, ৳) has no corrections to ask
+                // for; without a model the literal is all there is.
                 pendingSuggestionWork?.cancel()
                 pendingSuggestionWork = nil
                 return
             }
-            let buffer = composer.engineInput
+            let keys = composer.romanBuffer
+            let committed = wordContextBefore
             let composerGeneration = composer.generation
-            let limit = composer.autocorrectFetchLimit
+            let gateLimit = composer.autocorrectFetchLimit
             let autoInsert = keyboardPreferences.autoInsertTopCorrection
-            let shownWord = composer.preview
+            let literal = composer.preview
             #if DEBUG
             timingAsync = true
             #endif
             scheduleSuggestionQuery { [weak self] in
-                // One traversal supplies both text and provenance, even with
-                // ordinary auto-insert off: exact loanwords are always defaults.
-                let detailed = engine.detailedCorrections(for: buffer, limit: limit)
-                let candidates = detailed.map(\.text)
+                // One ranking supplies the bar (the learned order) and the
+                // generator's own list, which the auto-insert gate and the exact
+                // loanword default read.
+                let ranking = engine.rank(committed: committed, keys: keys, gateLimit: gateLimit)
                 // The literal's frequency drives both the native-style "keep my
-                // spelling" quote (0 = not a word) and, with the detailed records'
-                // provenance, the auto-insert gate (when enabled).
-                let baselineFrequency = shownWord.isEmpty ? 0 : engine.wordFrequency(shownWord)
+                // spelling" quote (0 = not a word) and the gate's ratio rule.
+                let baselineFrequency = literal.isEmpty ? 0 : engine.frequency(of: literal)
+                let literalProtected = engine.isProtected(literal)
+                let top = ranking.gate.first { $0.text != literal }
+                let topProtected = top.map { engine.isProtected($0.text) } ?? false
                 Task { @MainActor in
                     #if DEBUG
                     var timingApplied = false
                     defer { TypingTiming.shared.finishSuggestion(origin: timingOrigin, generation: generation, applied: timingApplied) }
                     #endif
-                    guard let self, self.suggestionGeneration == generation else { return }
-                    self.deterministicIsOOV = !shownWord.isEmpty && baselineFrequency == 0
-                    self.composer.mergeAutocorrectCandidates(candidates, generation: composerGeneration)
+                    guard let self, self.suggestionGeneration == generation,
+                          self.composer.generation == composerGeneration else { return }
+                    self.deterministicIsOOV = !literal.isEmpty && baselineFrequency == 0
+                    self.composer.mergeRankedCandidates(ranking.displayTexts, generation: composerGeneration)
                     self.composer.resolveAutocorrectTarget(
                         autoInsertEnabled: autoInsert,
                         baselineFrequency: baselineFrequency,
-                        detailedCorrections: detailed,
-                        isProtectedWord: { self.learnedWordStore.isProtected($0) }
+                        gate: ranking.gate,
+                        literalProtected: literalProtected,
+                        topProtected: topProtected
                     )
                     self.updateCompositionSuggestionBar()
                     #if DEBUG
@@ -1830,7 +1888,7 @@ class KeyboardViewController: UIInputViewController {
             #endif
             scheduleSuggestionQuery { [weak self] in
                 let alternatives = engine
-                    .wordAlternatives(for: cursorWord.word, limit: slots + 1)
+                    .alternatives(for: cursorWord.word, limit: slots + 1)
                     .filter { !$0.isEmpty && $0 != cursorWord.word }
                     .prefix(slots)
                     .map { KeyboardSuggestion(text: $0, source: .autocorrect) }
@@ -1849,43 +1907,26 @@ class KeyboardViewController: UIInputViewController {
             return
         }
 
-        // The autosuggest session accumulates as the user types left-to-right; it
-        // reflects where typing stopped, not where the cursor is, and it never rewinds.
-        // So it's only trustworthy at the end of the text. With the cursor moved into
-        // earlier text, it buries the cursor-accurate context lookup — use that alone.
-        let cursorAtEnd = (textDocumentProxy.documentContextAfterInput ?? "").isEmpty
+        // Next words after the text before the cursor, wherever the cursor is:
+        // the session reads that text, not where typing stopped.
         let slots = suggestionSlotCount
-        // Fetch a little deeper than the strip can show so dedup between the session
-        // and context sources still leaves a full row.
-        let fetchLimit = slots * 2
         #if DEBUG
         timingAsync = true
         #endif
         scheduleSuggestionQuery { [weak self] in
-            let contextSuggestions = engine
-                .autosuggestSuggestions(for: contextBeforeInput, limit: fetchLimit)
-                .filter { !$0.isEmpty }
+            var seen = Set<String>()
+            let words = engine.nextWords(committed: contextBeforeInput, limit: slots)
+                .map(\.text)
+                .filter { !$0.isEmpty && seen.insert($0).inserted }
+                .prefix(slots)
                 .map { KeyboardSuggestion(text: $0, source: .autosuggest) }
-            let merged: [KeyboardSuggestion]
-            if cursorAtEnd {
-                let sessionSuggestions = engine
-                    .autosuggestSessionSuggestions(limit: fetchLimit)
-                    .map { KeyboardSuggestion(text: $0, source: .autosuggest) }
-                merged = KeyboardComposer.mergeSuggestions(
-                    primary: sessionSuggestions,
-                    fallback: contextSuggestions,
-                    limit: slots
-                )
-            } else {
-                merged = Array(contextSuggestions.prefix(slots))
-            }
             Task { @MainActor in
                 #if DEBUG
                 var timingApplied = false
                 defer { TypingTiming.shared.finishSuggestion(origin: timingOrigin, generation: generation, applied: timingApplied) }
                 #endif
                 guard let self, self.suggestionGeneration == generation else { return }
-                self.suggestionBar.update(suggestions: merged, emojis: self.carriedEmojis)
+                self.suggestionBar.update(suggestions: Array(words), emojis: self.carriedEmojis)
                 #if DEBUG
                 timingApplied = true
                 #endif
@@ -1984,7 +2025,7 @@ class KeyboardViewController: UIInputViewController {
             shiftEngagedAtTouchDown = false
         }
         // Deferred so it also runs after the early returns below (an apostrophe
-        // can start an emoticon and return early).
+        // can start a smiley and return early).
         let pageToLeave = pageReturnsToLetters(after: key)
         defer { if pageToLeave { returnToLetters() } }
         switch key {
@@ -2022,15 +2063,15 @@ class KeyboardViewController: UIInputViewController {
             carriedEmojis = []
             let output = shifted ? value.uppercased() : value
             prepareComposerInput(for: output)
-            if composer.canAppendEmoticon(output) {
-                composer.append(EmoticonRules.canonicalKeys(output))
+            if composer.canAppendSmiley(output) {
+                composer.append(output)
                 shifted = capsLocked
                 manualShiftOverride = nil
                 refreshCompositionPreview()
                 break
             }
-            if composer.hasActiveInput && (composer.isEmoticonInput || composer.isLiteralInput) {
-                // A letter is not a boundary: :Dabc must never become 😄abc.
+            if composer.hasActiveInput && (composer.isSmileyInput || composer.isLiteralInput) {
+                // A letter ends a smiley as typed and starts a word of its own.
                 _ = commitActiveInputIfNeeded()
                 prepareComposerInput(for: output)
             }
@@ -2055,8 +2096,9 @@ class KeyboardViewController: UIInputViewController {
             refreshCompositionPreview()
         case let .symbol(symbol):
             prepareComposerInput(for: symbol.output)
-            if symbol.role == .literal, composer.canAppendEmoticon(symbol.output) {
-                composer.append(EmoticonRules.canonicalKeys(symbol.output))
+            if symbol.role == .literal, composer.canAppendSmiley(symbol.output) {
+                // As typed: a Bangla digit stays a Bangla digit (`<৩`).
+                composer.append(symbol.output)
                 refreshCompositionPreview()
                 previousKeyWasSpace = false
                 refreshKeyboard()
@@ -2072,7 +2114,7 @@ class KeyboardViewController: UIInputViewController {
             // sequence of keys on this keyboard could produce ঃ.
             if symbol.role == .literal,
                Self.compositionJoiningSymbols.contains(symbol.output),
-               composer.hasActiveInput, !composer.isEmoticonInput, !composer.isLiteralInput {
+               composer.hasActiveInput, !composer.isSmileyInput, !composer.isLiteralInput {
                 composer.append(symbol.output)
                 refreshCompositionPreview()
                 return
@@ -2092,14 +2134,13 @@ class KeyboardViewController: UIInputViewController {
             // Use the public Return input separately from any word replacement.
             // Hosts decide newline/submission behavior; UIKit's single-line
             // divergence on iOS 26.5 is tracked by KI-005 and a real UI test.
-            _ = commitActiveInputIfNeeded(replaceEmoticons: true)
+            _ = commitActiveInputIfNeeded()
             performTextUpdate {
                 textDocumentProxy.insertText("\n")
                 #if DEBUG
                 TypingTiming.shared.record("insert_return")
                 #endif
             }
-            engineQueue.async { [engine] in engine.clearAutosuggestSession() }
         case .backspace:
             backspaceRepeater.end()
         case .shift:
@@ -2144,7 +2185,7 @@ class KeyboardViewController: UIInputViewController {
             keyboardTouchSurface.cancelTracking()
             advanceToNextInputMode()
         case .tab:
-            _ = commitActiveInputIfNeeded(replaceEmoticons: true)
+            _ = commitActiveInputIfNeeded()
             performTextUpdate {
                 textDocumentProxy.insertText("\t")
                 #if DEBUG
@@ -2559,7 +2600,8 @@ class KeyboardViewController: UIInputViewController {
                 performTextUpdate {
                     compositionController.replaceWordBeforeCursor(commit.inserted, with: "", in: documentEditor)
                 }
-                engine.clearAutosuggestSession()
+                unlearn(commit.receipt)
+                syncSession()
                 previousKeyWasSpace = false
                 refreshSuggestions()
                 return true
@@ -2575,7 +2617,13 @@ class KeyboardViewController: UIInputViewController {
                 performTextUpdate {
                     compositionController.replaceWordBeforeCursor(undo.inserted, with: undo.literal, in: documentEditor)
                 }
-                if undo.learnsKeep { observeCommittedToken(undo.literal, keep: true) }
+                if undo.learnsKeep {
+                    // The literal is kept from now on, and what the replacement
+                    // taught is taken back.
+                    let before = String(context.unicodeScalars.dropLast(undo.inserted.unicodeScalars.count))
+                    learn(undo.literal, event: .undo, committedBefore: before)
+                    unlearn(undo.receipt)
+                }
                 previousKeyWasSpace = false
                 refreshSuggestions()
                 return true
@@ -2595,7 +2643,7 @@ class KeyboardViewController: UIInputViewController {
                 TypingTiming.shared.record("delete_return")
                 #endif
             }
-            engine.clearAutosuggestSession()
+            syncSession()
             refreshSuggestions()
             return true
         }
@@ -2623,13 +2671,16 @@ class KeyboardViewController: UIInputViewController {
                 #endif
             }
         }
-        engine.clearAutosuggestSession()
+        syncSession()
         refreshSuggestions()
         return true
     }
 
+    /// Ends the open word, inserting `trailingText` after it, and learns it:
+    /// the literal as typed (event 0) or the automatic replacement kept (1).
+    /// Smileys and literal-mode tokens commit as typed and learn nothing.
     @discardableResult
-    private func commitActiveInputIfNeeded(trailingText: String = "", replaceEmoticons: Bool = false) -> Bool {
+    private func commitActiveInputIfNeeded(trailingText: String = "") -> Bool {
         guard composer.hasActiveInput else { return false }
         pendingSuggestionWork?.cancel()
         pendingSuggestionWork = nil
@@ -2639,32 +2690,32 @@ class KeyboardViewController: UIInputViewController {
         // snatch away the one suggestion the user was reaching for.
         carriedEmojis = resolvedEmojiSuggestions()
         let literal = composer.preview
-        let isEmoticon = composer.isEmoticonInput
+        let keys = composer.romanBuffer
+        let isSmiley = composer.isSmileyInput
         let isLiteral = composer.isLiteralInput
-        let replacement = replaceEmoticons && fieldPolicy.allowsEmoticonReplacement
-            && composer.emoticonEmoji != nil
-            && compositionController.composedText == literal
-            && textDocumentProxy.documentContextBeforeInput?.hasSuffix(literal) == true
-        guard let committed = composer.commitActiveInput(allowCorrections: fieldPolicy.allowsCorrections,
-                                                         replaceEmoticon: replacement) else { return false }
+        let before = wordContextBefore
+        guard let committed = composer.commitActiveInput(allowCorrections: fieldPolicy.allowsCorrections) else {
+            return false
+        }
         performTextUpdate {
             compositionController.commit(finalText: committed, trailingText: trailingText, in: documentEditor)
+        }
+        var receipt: LearnReceipt?
+        if !isSmiley, !isLiteral, keys.contains(where: { $0.isASCII && $0.isLetter }) {
+            receipt = learn(committed, event: committed == literal ? .typed : .automaticKept, committedBefore: before)
         }
         if committed != literal, !isLiteral, let context = textDocumentProxy.documentContextBeforeInput,
            context.hasSuffix(committed + trailingText) {
             commitUndo = CommitUndo(literal: literal, inserted: committed + trailingText,
-                                    contextTail: String(context.suffix(128)), learnsKeep: !isEmoticon)
+                                    contextTail: String(context.suffix(128)), learnsKeep: !isSmiley,
+                                    receipt: receipt)
         }
-        if !isEmoticon && !isLiteral { observeCommittedToken(committed) }
-        observeAutosuggestBoundary(trailingText)
         return true
     }
 
-    /// দাঁড়ি `।`, `?`, `!`: finalize any active composition, insert the glyph,
-    /// and reset the autosuggest session for a new sentence. Handled purely on
-    /// the iOS layer — the engine is not consulted.
+    /// দাঁড়ি `।`, `?`, `!`: finalize any active composition and insert the glyph.
     private func insertSentenceTerminator(_ output: String) {
-        if !commitActiveInputIfNeeded(trailingText: output, replaceEmoticons: true) {
+        if !commitActiveInputIfNeeded(trailingText: output) {
             performTextUpdate {
                 textDocumentProxy.insertText(output)
                 #if DEBUG
@@ -2672,7 +2723,6 @@ class KeyboardViewController: UIInputViewController {
                 #endif
             }
         }
-        engine.clearAutosuggestSession()
     }
 
     /// Any other symbol (digits, `,`, `.`, `৳`, brackets, quotes, dashes…):
@@ -2684,35 +2734,45 @@ class KeyboardViewController: UIInputViewController {
     /// Scoped deliberately. A standalone colon stays a literal colon, so ordinary
     /// punctuation is unaffected; it only becomes bisarga when it lands inside a
     /// word the engine is already transliterating. The engine settles the rest:
-    /// 0.9.2 keeps a colon between digits literal, so `9:45` is ৯:৪৫ even though
+    /// it keeps a colon between digits literal, so `9:45` is ৯:৪৫ even though
     /// the same key produces ঃ in দুঃখ.
     private static let compositionJoiningSymbols: Set<String> = [":"]
 
+    /// Begins a word (when none is open) with what it needs from the field: the
+    /// text on either side, read once per word, and whether these keys can start
+    /// a smiley there (only at a visible token boundary).
     private func prepareComposerInput(for keys: String) {
         guard !composer.hasActiveInput else { return }
-        // Most Latin keys and protected fields cannot start a face. Avoid a
-        // synchronous cross-process context query for those ordinary keystrokes.
-        guard fieldPolicy.allowsEmoticonReplacement, keys == EmoticonRules.canonicalKeys(keys),
-              EmoticonRules.isPrefix(keys) else {
-            composer.beginInput(literal: !fieldPolicy.usesBanglaComposition, allowsEmoticons: false)
+        let proxy = textDocumentProxy
+        let literal = !fieldPolicy.usesBanglaComposition
+        let context = proxy.documentContextBeforeInput
+        wordContextBefore = context ?? ""
+        let wordContext = fieldPolicy.allowsSuggestions && !literal
+            ? (before: wordContextBefore, after: proxy.documentContextAfterInput ?? "") : nil
+        // A Bangla digit is a numeral on its own; it never starts a smiley.
+        guard fieldPolicy.allowsSmileys,
+              !keys.unicodeScalars.contains(where: KeyboardComposer.isBanglaDigit),
+              engine.smiley(keys).isPrefix else {
+            composer.beginInput(literal: literal, allowsSmileys: false, wordContext: wordContext)
             return
         }
-        let context = textDocumentProxy.documentContextBeforeInput
         let atBoundary = context.map { $0.isEmpty || $0.last?.isWhitespace == true }
-            ?? !textDocumentProxy.hasText
+            ?? !proxy.hasText
         let quote = SmartPunctuation.literalSubstitution(for: "'", contextBefore: context ?? "",
             smartQuotes: fieldPolicy.allowsSmartQuotes, smartDashes: false, smartEllipsis: false).insertion
-        composer.beginInput(literal: !fieldPolicy.usesBanglaComposition,
-                            allowsEmoticons: fieldPolicy.allowsEmoticonReplacement && atBoundary,
-                            singleQuotePreview: quote)
+        composer.beginInput(literal: literal,
+                            allowsSmileys: atBoundary,
+                            singleQuotePreview: quote,
+                            wordContext: wordContext)
     }
 
     private func insertLiteralSymbol(_ output: String) {
-        if composer.emoticonEmoji != nil, EmoticonRules.isCommitBoundary(output),
-           commitActiveInputIfNeeded(trailingText: output, replaceEmoticons: true) {
+        // A recognised smiley ends at these as typed, the mark following it.
+        if composer.smileyEmoji != nil, KeyboardComposer.smileyEnders.contains(output),
+           commitActiveInputIfNeeded(trailingText: output) {
             return
         }
-        _ = commitActiveInputIfNeeded(replaceEmoticons: EmoticonRules.isCommitBoundary(output))
+        _ = commitActiveInputIfNeeded()
         let needsContext = fieldPolicy.allowsSmartQuotes || fieldPolicy.allowsSmartDashes
             || fieldPolicy.allowsDoubleSpacePeriod
         let contextBefore = needsContext ? (textDocumentProxy.documentContextBeforeInput ?? "") : ""
@@ -2732,7 +2792,7 @@ class KeyboardViewController: UIInputViewController {
         let withinDoubleTapWindow = previousKeyWasSpace
             && now - lastSpaceKeyTime <= Self.dariDoubleSpaceWindow
         lastSpaceKeyTime = now
-        if commitActiveInputIfNeeded(trailingText: " ", replaceEmoticons: true) {
+        if commitActiveInputIfNeeded(trailingText: " ") {
             return
         }
         // Double-space → dari ends a sentence: only at the end of the text, and only
@@ -2849,66 +2909,48 @@ class KeyboardViewController: UIInputViewController {
         compositionController.insertSpace(in: documentEditor)
     }
 
-    private func restorePersonalAutosuggest() {
-        guard let snapshot = personalAutosuggestStore.loadSnapshot() else {
-            return
-        }
-        if !engine.importPersonalAutosuggestSnapshot(snapshot) {
-            personalAutosuggestStore.removeSnapshot()
-        }
-    }
-
-    /// Learn from a committed word. `keep` marks the strong signal — the user tapped
-    /// their quoted spelling to reject a correction — versus an ordinary commit.
-    private func observeCommittedToken(_ token: String, keep: Bool = false) {
-        guard fieldPolicy.allowsLearning else { return }
-        guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return
-        }
-        // Every bridge call here is off the space-key critical path, including the
-        // commit itself: it takes the autosuggest handle, which the snapshot export
-        // below also holds for as long as it takes to serialize. Committing on the
-        // main thread meant one space key could block on the previous space key's
-        // export. Ordering is preserved because engineQueue is serial.
+    /// Teaches the engine one event on the engine queue. `committedBefore` is
+    /// the text before the word. Returns the box its receipt lands in (read on
+    /// the same queue, so an undo queued later always finds it), or nil when
+    /// the field does not learn.
+    @discardableResult
+    private func learn(_ word: String, event: LearnEvent, committedBefore: String) -> LearnReceipt? {
+        guard fieldPolicy.allowsLearning, word.contains(where: { !$0.isWhitespace }) else { return nil }
+        let receipt = LearnReceipt()
         let engine = self.engine
-        let store = self.personalAutosuggestStore
-        let learnedWordStore = self.learnedWordStore
-        engineQueue.async {
-            // Word protection FIRST, and independent of autosuggest: they are unrelated
-            // subsystems, and an unavailable autosuggest handle must not silence
-            // learning. On iOS the artifact is always bundled so this never bit here,
-            // but a straight port to a client that ships no autosuggest learned nothing
-            // at all (issue #19).
-            //
-            // An explicit keep is never gated on the lexicon. The `isLexiconWord` guard
-            // is right for the weak signal — it stops the store filling with words that
-            // were never at risk — but wrong for the strong one: the user tapping their
-            // own quoted spelling is saying "leave this alone", and whether the lexicon
-            // knows the word is beside the point. Gating both silenced protection for
-            // exactly the main case, because the frequency-ratio gate exists to correct
-            // RARE LEXICON WORDS: মানুস (49) → মানুষ (95278) and বন্দু (25) → বন্ধু
-            // (21081) are both lexicon entries, so a keep on either stored nothing and
-            // the same correction came back forever, with no way to stop it.
-            if keep {
-                learnedWordStore.reinforce(token, signal: .explicitKeep)
-            } else if !engine.isLexiconWord(token) {
-                learnedWordStore.reinforce(token, signal: .commit)
-            }
-            guard engine.commitAutosuggestToken(token) else { return }
-            if let snapshot = engine.exportPersonalAutosuggestSnapshot() {
-                store.saveSnapshot(snapshot)
-            }
+        let sync = personalSync
+        let queue = engineQueue
+        let delay = Self.personalSaveDelay
+        queue.async {
+            receipt.value = engine.learn(committed: committedBefore, word: word, event: event)
+            guard receipt.value != 0, let sync else { return }
+            sync.noteLearned()
+            sync.scheduleSave(on: queue, after: delay)
+        }
+        return receipt
+    }
+
+    /// Takes back what one learn taught (an undone replacement, a swiped word
+    /// deleted or swapped).
+    private func unlearn(_ receipt: LearnReceipt?) {
+        guard let receipt else { return }
+        let engine = self.engine
+        let sync = personalSync
+        let queue = engineQueue
+        let delay = Self.personalSaveDelay
+        queue.async {
+            guard receipt.value != 0 else { return }
+            engine.unlearn(receipt.value)
+            receipt.value = 0
+            guard let sync else { return }
+            sync.noteLearned()
+            sync.scheduleSave(on: queue, after: delay)
         }
     }
 
-    private func observeAutosuggestBoundary(_ text: String) {
-        guard !text.isEmpty else {
-            return
-        }
-        if text.contains(where: \.isNewline) {
-            engine.clearAutosuggestSession()
-        }
-    }
+    /// How long after a learn the store is written, so a burst of typing is
+    /// saved once. The keyboard also saves when it goes away.
+    private static let personalSaveDelay: TimeInterval = 2
 
     private var documentEditor: DocumentProxyEditor {
         DocumentProxyEditor(proxy: textDocumentProxy)
@@ -3481,41 +3523,26 @@ class KeyboardViewController: UIInputViewController {
         shiftEngagedAtTouchDown = false
         // A word half typed by tapping is finished as it stands; the swiped
         // word follows it as the next word.
-        let finishedTappedWord = commitActiveInputIfNeeded()
-        // Look-back: this swipe made another reading of the one before it
-        // clearly more likely. Only a word a swipe wrote, still exactly as the
-        // swipe left it, is ever changed.
-        var revised = false
-        if let word = reading.revisedPrevious, !finishedTappedWord, let previous = swipeCommit,
-           previous.readings.contains(where: { $0.text == word }),
-           previous.lookBack(contextBefore: textDocumentProxy.documentContextBeforeInput) != nil {
-            let replacement = previous.replacing(with: word)
-            performTextUpdate {
-                compositionController.replaceWordBeforeCursor(previous.inserted, with: replacement.inserted, in: documentEditor)
-            }
-            observeCommittedToken(word)
-            revised = true
-        }
-        let commit = SwipeCommit(
+        commitActiveInputIfNeeded()
+        let contextBefore = textDocumentProxy.documentContextBeforeInput
+        var commit = SwipeCommit(
             word: best.text,
             alternatives: candidates.dropFirst().map(\.text),
-            readings: reading.readings,
-            contextBefore: textDocumentProxy.documentContextBeforeInput,
+            contextBefore: contextBefore,
             insertsSpaces: fieldPolicy.allowsSmartSpacing)
         performTextUpdate {
             textDocumentProxy.insertText(commit.inserted)
         }
+        // The decoder chose the word for the user: an automatic substitution,
+        // kept unless the next backspace or a tap on another reading undoes it.
+        commit.receipt = learn(best.text, event: .automaticKept, committedBefore: commit.textBefore)
         swipeCommit = commit
         shifted = capsLocked
         manualShiftOverride = nil
         previousKeyWasSpace = false
-        observeCommittedToken(best.text)
-        observeAutosuggestBoundary(" ")
         #if DEBUG
         // Durations and counts only; never the word.
-        lifecycleLog.notice("OBADH-SWIPE decode_ms=\(self.swipeSession.lastDecodeSeconds * 1000, format: .fixed(precision: 2)) candidates=\(candidates.count) revised=\(revised)")
-        #else
-        _ = revised
+        lifecycleLog.notice("OBADH-SWIPE decode_ms=\(self.swipeSession.lastDecodeSeconds * 1000, format: .fixed(precision: 2)) candidates=\(candidates.count)")
         #endif
         refreshKeyboard()
     }
@@ -3542,16 +3569,16 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// Swaps the swiped word for another reading of the same gesture.
+    /// Swaps the swiped word for another reading of the same gesture: the
+    /// decoder's word is taken back and the chosen one learned as a tap.
     private func replaceSwipedWord(_ commit: SwipeCommit, with alternative: String) {
-        // The user chose this reading, so look-back must leave it alone.
         var replacement = commit.replacing(with: alternative)
-        replacement.readings = []
         performTextUpdate {
             compositionController.replaceWordBeforeCursor(commit.inserted, with: replacement.inserted, in: documentEditor)
         }
+        unlearn(commit.receipt)
+        replacement.receipt = learn(alternative, event: .tapped, committedBefore: commit.textBefore)
         swipeCommit = replacement
-        observeCommittedToken(alternative)
         refreshKeyboard()
     }
 }
@@ -3576,7 +3603,7 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
         guard case let .character(value) = key, fieldPolicy.usesBanglaComposition, keyboardMode == .letters,
               !isPanelSearchActive, let catalog = longPressCatalog,
               let button = keyButtons.first(where: { $0.key == key }) else { return false }
-        let choices = catalog.choices(forKey: value, buffer: composer.romanBuffer, transliterate: engine.transliterate)
+        let choices = catalog.choices(forKey: value, buffer: composer.romanBuffer) { [engine] in engine.literal(forKeys: $0) }
         guard !choices.isEmpty else { return false }
         hideKeyPreview(animated: false)
         variantPopup.present(
@@ -3772,20 +3799,8 @@ extension KeyboardViewController: KeyboardTouchSurfaceViewDelegate {
             if let fallbackKey { handleKeyPress(fallbackKey) }
             return
         }
-        let engine = self.engine
-        let context = textDocumentProxy.documentContextBeforeInput ?? ""
-        // A word still being tapped out is part of the context once committed,
-        // and it stands between this swipe and the one before it.
-        let preceding = composer.hasActiveInput ? context + " " : context
-        let previous = composer.hasActiveInput ? nil : swipeCommit?.lookBack(contextBefore: context)
         swipeSession.decode(
             points, geometry: geometry, limit: suggestionSlotCount + 1,
-            before: preceding, previous: previous,
-            scores: { words, before in
-                SwipeContextScore.parse(
-                    engine.autosuggestCandidateScores(packedCandidates: SwipeContextScore.pack(words), after: before),
-                    count: words.count)
-            },
             completion: { [weak self] reading in
                 self?.commitSwipe(reading, fallbackKey: fallbackKey)
             })
@@ -3880,9 +3895,10 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
     func suggestionBar(_ suggestionBar: SuggestionBarView, didSelect suggestion: KeyboardSuggestion) {
         swipeSession.finishPending()
         guard !synchronizeHostInputTraits(),
-              fieldPolicy.allowsSuggestions || (fieldPolicy.allowsEmoticonReplacement && composer.isEmoticonInput)
+              fieldPolicy.allowsSuggestions || (fieldPolicy.allowsSmileys && composer.isSmileyInput)
         else { refreshKeyboard(); return }
         commitUndo = nil
+        carriedEmojis = []
         feedbackController.suggestionAccepted()
         if let commit = swipeCommit, !composer.hasActiveInput {
             swipeCommit = nil
@@ -3898,7 +3914,11 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
             // tapping a correction replaces it. Either commits the tapped text in place
             // and finalizes the word.
             let keepsLiteral = suggestion.source == .deterministic
-            let shouldLearn = !composer.isEmoticonInput && !composer.isLiteralInput
+            // A smiley's emoji or a literal-mode token teaches nothing, and
+            // neither does a token without letters.
+            let learns = !composer.isSmileyInput && !composer.isLiteralInput
+                && composer.romanBuffer.contains { $0.isASCII && $0.isLetter }
+            let before = wordContextBefore
             commitMarkedSuggestion(suggestion.text)
             // Native-style: accepting a candidate finishes the word, so the
             // separator comes with it (quoted "keep my spelling" included).
@@ -3911,19 +3931,24 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
                 }
             }
             composer.clear()
-            if shouldLearn { observeCommittedToken(suggestion.text, keep: keepsLiteral) }
-            observeAutosuggestBoundary(" ")
+            if learns { learn(suggestion.text, event: keepsLiteral ? .explicitKeep : .tapped, committedBefore: before) }
         } else if let cursorWord = activeCursorWord {
             // A correction for the word the cursor sits in: replace that word in place.
+            let context = textDocumentProxy.documentContextBeforeInput ?? ""
+            let before = String(context.unicodeScalars.dropLast(cursorWord.before.unicodeScalars.count))
             replaceCursorWord(cursorWord, with: suggestion.text)
-            observeCommittedToken(suggestion.text)
+            learn(suggestion.text, event: .tapped, committedBefore: before)
         } else {
             performTextUpdate {
                 compositionController.commitNextWordSuggestion(suggestion.text,
                     insertingSpaces: fieldPolicy.allowsSmartSpacing, in: documentEditor)
             }
-            observeCommittedToken(suggestion.text)
-            observeAutosuggestBoundary(" ")
+            // The text before the word as inserted, the space it may have added included.
+            let context = textDocumentProxy.documentContextBeforeInput ?? ""
+            let inserted = suggestion.text + (fieldPolicy.allowsSmartSpacing ? " " : "")
+            let before = context.hasSuffix(inserted)
+                ? String(context.unicodeScalars.dropLast(inserted.unicodeScalars.count)) : context
+            learn(suggestion.text, event: .tapped, committedBefore: before)
         }
         refreshKeyboard()
     }
@@ -3940,23 +3965,47 @@ extension KeyboardViewController: SuggestionBarViewDelegate {
         }
     }
 
-    /// Tapping the inline emoji REPLACES the word being composed — the typed text
-    /// was the emoji's query (native-style: "bhalobasha" + tap → ❤️, not
-    /// "ভালোবাসা❤️"). The discarded query is not committed to autosuggest. Also
-    /// feeds the emoji panel's recents.
+    /// A word emoji taken from the bar (owner decision, 2026-12-10):
+    /// - for the open word alone, it replaces the word, which was the emoji's
+    ///   query, and nothing is learned;
+    /// - for a phrase of two or three words, the phrase stays as it shows: the
+    ///   open word commits as its literal (a correction never changes the phrase
+    ///   the emoji was offered for), is learned once as typed, and the emoji
+    ///   follows it after a space;
+    /// - after a commit (the carried emoji), it goes in at the cursor.
+    /// Also feeds the emoji panel's recents.
     private func acceptEmojiSuggestion(_ emoji: String) {
+        commitUndo = nil
         if composer.hasActiveInput {
-            performTextUpdate {
-                compositionController.clearComposition(in: documentEditor)
+            let match = composer.emojiMatch
+            if match.words >= 2 {
+                let literal = composer.preview
+                let learns = !composer.isLiteralInput && composer.romanBuffer.contains { $0.isASCII && $0.isLetter }
+                let before = wordContextBefore
+                commitMarkedSuggestion(literal)
+                composer.clear()
+                if learns { learn(literal, event: .typed, committedBefore: before) }
+                let separator = fieldPolicy.allowsSmartSpacing ? " " : ""
+                performTextUpdate {
+                    textDocumentProxy.insertText(separator + emoji)
+                }
+            } else {
+                performTextUpdate {
+                    compositionController.clearComposition(in: documentEditor)
+                }
+                composer.clear()
+                performTextUpdate {
+                    textDocumentProxy.insertText(emoji)
+                }
             }
-            composer.clear()
+        } else {
+            performTextUpdate {
+                textDocumentProxy.insertText(emoji)
+            }
         }
-        performTextUpdate {
-            textDocumentProxy.insertText(emoji)
-            #if DEBUG
-            TypingTiming.shared.record("insert_return")
-            #endif
-        }
+        #if DEBUG
+        TypingTiming.shared.record("insert_return")
+        #endif
         // Taking the offer ends it. Without this the carried slot keeps offering the
         // same emoji after it has been inserted, and a second tap doubles it.
         carriedEmojis = []

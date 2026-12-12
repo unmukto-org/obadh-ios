@@ -29,7 +29,7 @@ final class KeyboardFieldContextTests: XCTestCase {
         controller.handleDebugCommand("tap", argument: text.map(String.init).joined(separator: ","))
     }
 
-    private func typeEmoticon(_ text: String, _ controller: KeyboardViewController) {
+    private func typeSmiley(_ text: String, _ controller: KeyboardViewController) {
         for key in text {
             if key.isLetter { type(String(key), controller) }
             else { controller.handleDebugCommand("sym", argument: String(key)) }
@@ -42,38 +42,56 @@ final class KeyboardFieldContextTests: XCTestCase {
         controller.keyboardTouchSurfaceDidCancel(surface)
     }
 
-    func testEveryCanonicalFaceReplacesAtSpaceInBanglaAndLatinProse() {
+    private func barSuggestions(_ controller: KeyboardViewController) throws -> [KeyboardSuggestion] {
+        let bar: SuggestionBarView = try stored("suggestionBar", controller)
+        return try stored("suggestions", barController: bar)
+    }
+
+    /// Emoji decision B: a recognised smiley stays as typed, at every
+    /// boundary, and its emoji is offered in the bar.
+    func testSmileysStayAsTypedAtSpaceWithTheirEmojiOffered() throws {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)
         for kind: UIKeyboardType in [.default, .asciiCapable] {
             proxy.keyboardType = kind
-            for (alias, emoji) in EmoticonRules.aliases.sorted(by: { $0.key < $1.key }) {
+            for (smiley, emoji) in [(":)", "😃"), (":-)", "😃"), (":D", "😄"), (";)", "😉"), (":(", "😦"),
+                                    ("<3", "❤️"), (":P", "😛"), (":'(", "😢"), ("B)", "😎")] {
                 controller.textWillChange(nil)
                 proxy.text = ""
                 proxy.cursor = 0
                 proxy.documentIdentifier = UUID()
                 controller.textDidChange(nil)
-                typeEmoticon(alias, controller)
-                XCTAssertEqual(proxy.text, alias, "Keep the typed alias until a boundary: \(alias)")
+                typeSmiley(smiley, controller)
+                XCTAssertEqual(proxy.text, smiley)
+                XCTAssertEqual(try barSuggestions(controller).first?.text, emoji, "\(kind): \(smiley)")
                 controller.handleDebugCommand("tap", argument: "space")
-                XCTAssertEqual(proxy.text, emoji + " ", "\(kind): \(alias)")
+                XCTAssertEqual(proxy.text, smiley + " ", "\(kind): \(smiley)")
             }
         }
     }
 
-    func testFaceWaitsForLongestAliasAndBackspaceRestoresLiteralWithoutRepeating() {
+    func testTheEmojiFollowsTheLongestSmileyAndBackspaceOnlyDeletes() throws {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)
-        typeEmoticon(":-", controller)
+        typeSmiley(":-", controller)
         XCTAssertEqual(proxy.text, ":-")
-        typeEmoticon(")", controller)
+        XCTAssertFalse(try barSuggestions(controller).contains { $0.text == "😃" })
+        typeSmiley(")", controller)
         XCTAssertEqual(proxy.text, ":-)")
-        controller.handleDebugCommand("tap", argument: "space")
-        XCTAssertEqual(proxy.text, "😃 ")
-        backspace(controller)
-        XCTAssertEqual(proxy.text, ":-)")
+        XCTAssertEqual(try barSuggestions(controller).map(\.text), ["😃", ":-)"])
         controller.handleDebugCommand("tap", argument: "space")
         XCTAssertEqual(proxy.text, ":-) ")
+        backspace(controller)
+        XCTAssertEqual(proxy.text, ":-)", "Nothing was swapped, so backspace deletes")
+    }
+
+    func testTappingTheOfferedEmojiReplacesTheSmiley() throws {
+        let proxy = FieldDocumentProxy()
+        let controller = make(proxy)
+        typeSmiley(":)", controller)
+        let bar: SuggestionBarView = try stored("suggestionBar", controller)
+        controller.suggestionBar(bar, didSelect: try XCTUnwrap(try barSuggestions(controller).first))
+        XCTAssertEqual(proxy.text, "😃 ")
     }
 
     func testBothSmileSpellingsShowEmojiAndQuotedLiteralBeforeAnyBoundary() throws {
@@ -82,7 +100,7 @@ final class KeyboardFieldContextTests: XCTestCase {
                 let proxy = FieldDocumentProxy()
                 proxy.keyboardType = kind
                 let controller = make(proxy)
-                typeEmoticon(alias, controller)
+                typeSmiley(alias, controller)
                 XCTAssertEqual(proxy.text, alias)
                 let bar: SuggestionBarView = try stored("suggestionBar", controller)
                 let suggestions: [KeyboardSuggestion] = try stored("suggestions", barController: bar)
@@ -160,44 +178,44 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertFalse(controller.keyboardTouchSurface(surface, shouldBeginLongPressOn: .character("t")))
     }
 
-    func testFaceReplacesBeforeReturnAndSentencePunctuation() {
+    func testSmileysStayAsTypedBeforeReturnAndSentencePunctuation() {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)
-        typeEmoticon(":D", controller)
+        typeSmiley(":D", controller)
         controller.handleDebugCommand("tap", argument: "return")
-        XCTAssertEqual(proxy.text, "😄\n")
-        typeEmoticon(":)", controller)
+        XCTAssertEqual(proxy.text, ":D\n")
+        typeSmiley(":)", controller)
         controller.handleDebugCommand("sym", argument: "!")
-        XCTAssertEqual(proxy.text, "😄\n😃!")
-        backspace(controller)
-        XCTAssertEqual(proxy.text, "😄\n:)")
+        XCTAssertEqual(proxy.text, ":D\n:)!")
         controller.handleDebugCommand("tap", argument: "space")
-        typeEmoticon(":-)", controller)
+        typeSmiley(":-)", controller)
         controller.handleDebugCommand("sym", argument: ".")
-        XCTAssertEqual(proxy.text, "😄\n:) 😃.")
+        XCTAssertEqual(proxy.text, ":D\n:)! :-).")
         backspace(controller)
-        XCTAssertEqual(proxy.text, "😄\n:) :-)")
+        XCTAssertEqual(proxy.text, ":D\n:)! :-)")
     }
 
-    func testFaceDoesNotReplaceInAddressCodeOrUncorrectedFields() {
+    func testNoSmileyEmojiInAddressCodeOrUncorrectedFields() throws {
         for kind: UIKeyboardType in [.emailAddress, .URL, .asciiCapable] {
             let proxy = FieldDocumentProxy()
             proxy.keyboardType = kind
             if kind == .asciiCapable { proxy.textContentType = .oneTimeCode }
             let controller = make(proxy)
-            typeEmoticon(":)", controller)
+            typeSmiley(":)", controller)
+            XCTAssertFalse(try barSuggestions(controller).contains { $0.text == "😃" }, "\(kind)")
             controller.handleDebugCommand("tap", argument: "space")
             XCTAssertEqual(proxy.text, ":) ")
         }
         let proxy = FieldDocumentProxy()
         proxy.autocorrectionType = .no
         let controller = make(proxy)
-        typeEmoticon(":)", controller)
+        typeSmiley(":)", controller)
+        XCTAssertFalse(try barSuggestions(controller).contains { $0.text == "😃" })
         controller.handleDebugCommand("tap", argument: "space")
         XCTAssertEqual(proxy.text, ":) ")
     }
 
-    func testFaceNeverMatchesInsideAWordURLOrUnfinishedAlias() {
+    func testSmileysNeverMatchInsideAWordURLOrUnfinishedAlias() {
         let proxy = FieldDocumentProxy()
         proxy.keyboardType = .asciiCapable
         let controller = make(proxy)
@@ -206,13 +224,15 @@ final class KeyboardFieldContextTests: XCTestCase {
             proxy.text = ""
             proxy.cursor = 0
             controller.textDidChange(nil)
-            typeEmoticon(input, controller)
+            typeSmiley(input, controller)
             controller.handleDebugCommand("tap", argument: "space")
             XCTAssertEqual(proxy.text, input + " ", input)
         }
     }
 
-    func testFaceDoesNotDisturbBisargaNumeralsOrSmartOpeningQuote() {
+    /// `<৩` stays `<৩` with ❤️ offered: the field never gets an ASCII digit
+    /// the user did not type.
+    func testSmileysDoNotDisturbBisargaNumeralsOrSmartOpeningQuote() throws {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)
         type("du", controller)
@@ -223,14 +243,16 @@ final class KeyboardFieldContextTests: XCTestCase {
         for symbol in ["০", ":", "৪", "৫"] { controller.handleDebugCommand("sym", argument: symbol) }
         XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫")
         controller.handleDebugCommand("tap", argument: "space")
-        typeEmoticon("<৩", controller)
+        typeSmiley("<৩", controller)
+        XCTAssertEqual(try barSuggestions(controller).map(\.text), ["❤️", "<৩"])
         controller.handleDebugCommand("tap", argument: "space")
-        XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ ❤️ ")
+        XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ <৩ ")
         controller.handleDebugCommand("sym", argument: "'")
-        XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ ❤️ ‘")
+        XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ <৩ ‘")
         type("ami", controller)
         controller.handleDebugCommand("tap", argument: "space")
-        XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ ❤️ ‘আমি ")
+        XCTAssertEqual(proxy.text, "দুঃখ ০:৪৫ <৩ ‘আমি ")
+        XCTAssertFalse(proxy.text.unicodeScalars.contains { ("0"..."9").contains($0) })
     }
 
     /// Auto-insert is on unless the user turned it off. A casual spelling the
@@ -245,13 +267,8 @@ final class KeyboardFieldContextTests: XCTestCase {
         defaults.removeObject(forKey: "keyboard.autoInsertTopCorrection")
         defer { defaults.set(saved, forKey: "keyboard.autoInsertTopCorrection") }
         XCTAssertTrue(preferences.autoInsertTopCorrection, "On by default")
-        // Start from no learned spellings, and put the user's back afterwards: the
-        // undo below protects ভাল, which would block this test's next run.
-        let learned = try stored("learnedWordStore", controller, as: LearnedWordStore.self)
-        let learnedDefaults = try XCTUnwrap(Mirror(reflecting: learned).children.first { $0.label == "defaults" }?.value as? UserDefaults)
-        let savedLearned = learnedDefaults.object(forKey: "keyboard.learnedWords")
-        learnedDefaults.removeObject(forKey: "keyboard.learnedWords")
-        defer { learnedDefaults.set(savedLearned, forKey: "keyboard.learnedWords") }
+        // The controller learns into its own engine and store (FieldKeyboardController).
+        let engine = try stored("engine", controller, as: KeyboardEngine.self)
 
         type("valo", controller)
         let composer = try stored("composer", controller, as: KeyboardComposer.self)
@@ -266,18 +283,19 @@ final class KeyboardFieldContextTests: XCTestCase {
         XCTAssertEqual(proxy.text, "ভাল", "Backspace right after a correction restores the typed word")
         backspace(controller)
         XCTAssertEqual(proxy.text, "ভা", "Only the first backspace undoes")
-        // The keep is recorded off the main thread; wait for it before restoring.
+        // The undo is learned on the engine queue (event 4, and the correction's
+        // receipt unlearned): the restored spelling is protected from then on.
         let keepDeadline = CACurrentMediaTime() + 2
-        while !learned.isProtected("ভাল") && CACurrentMediaTime() < keepDeadline {
+        while !engine.isProtected("ভাল") && CACurrentMediaTime() < keepDeadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertTrue(learned.isProtected("ভাল"), "The restored spelling is kept from then on")
+        XCTAssertTrue(engine.isProtected("ভাল"), "The restored spelling is kept from then on")
     }
 
-    func testPendingFaceAndUndoAreDiscardedAcrossFieldChangesAndHostEdits() {
+    func testAPendingSmileyIsLeftBehindAcrossAFieldChange() {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)
-        typeEmoticon(":)", controller)
+        typeSmiley(":)", controller)
         let email = FieldDocumentProxy()
         email.keyboardType = .emailAddress
         controller.proxy = email
@@ -288,24 +306,24 @@ final class KeyboardFieldContextTests: XCTestCase {
         controller.proxy = proxy
         controller.textDidChange(nil)
         controller.handleDebugCommand("tap", argument: "space")
-        typeEmoticon(":)", controller)
+        typeSmiley(":)", controller)
         controller.handleDebugCommand("tap", argument: "space")
-        XCTAssertEqual(proxy.text, ":) 😃 ")
+        XCTAssertEqual(proxy.text, ":) :) ")
         proxy.text = "host changed this"
         proxy.cursor = proxy.text.unicodeScalars.count
         backspace(controller)
-        XCTAssertEqual(proxy.text, "host changed thi", "Never restore a face into unrelated host text")
+        XCTAssertEqual(proxy.text, "host changed thi")
     }
 
-    func testQuotedFaceCanBeKeptAndRemovedBeforeCommit() throws {
+    func testTheQuotedSmileyCanBeKeptAndRemovedBeforeCommit() throws {
         let proxy = FieldDocumentProxy()
         let controller = make(proxy)
-        typeEmoticon(":)", controller)
+        typeSmiley(":)", controller)
         let composer: KeyboardComposer = try stored("composer", controller)
         let bar: SuggestionBarView = try stored("suggestionBar", controller)
         controller.suggestionBar(bar, didSelect: try XCTUnwrap(composer.activeSuggestions.last))
         XCTAssertEqual(proxy.text, ":) ")
-        typeEmoticon(":D", controller)
+        typeSmiley(":D", controller)
         backspace(controller)
         XCTAssertEqual(proxy.text, ":) :")
         controller.handleDebugCommand("tap", argument: "space")
@@ -773,6 +791,8 @@ private final class FieldKeyboardController: KeyboardViewController {
     init(proxy: FieldDocumentProxy) { self.proxy = proxy; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("Unused") }
     override var textDocumentProxy: any UITextDocumentProxy { proxy }
+    override class func makeEngine() -> KeyboardEngine { IsolatedPersonalData.engine() }
+    override class func makePersonalStore() -> PersonalStore { IsolatedPersonalData.store() }
 }
 
 @MainActor

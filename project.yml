@@ -116,9 +116,9 @@ targets:
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift
       - path: Shared/Sources/Settings/TypingTiming.swift
-      - path: Shared/Sources/Settings/LearnedWordStore.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
-      - path: Shared/Sources/Engine/PersonalAutosuggestStore.swift
+      # Clear Learned Words raises the personal store's clear marker.
+      - path: Shared/Sources/Engine/PersonalStore.swift
       - path: Shared/Sources/Engine/TextCompositionController.swift
       - path: Shared/Sources/Voice
       - path: Shared/Sources/VoiceUI
@@ -166,7 +166,6 @@ targets:
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift
       - path: Shared/Sources/Settings/TypingTiming.swift
-      - path: Shared/Sources/Settings/LearnedWordStore.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       - path: Resources/ObadhModels
         buildPhase: resources
@@ -211,15 +210,16 @@ targets:
     platform: iOS
     sources:
       - path: Tests/ObadhEngineTests
-      # The bridge client + its protocol, compiled against the real cabi so the
-      # Swift↔C boundary is what's under test.
-      - path: Shared/Sources/Engine/ObadhBridgeClient.swift
-      - path: Shared/Sources/Engine/BanglaTypingEngine.swift
+      # The engine client and what it decodes into, compiled against the real
+      # C ABI so the Swift to C boundary is what's under test.
+      - path: Shared/Sources/Engine/ObadhEngineClient.swift
+      - path: Shared/Sources/Engine/KeyboardEngine.swift
+      - path: Shared/Sources/Engine/EngineRecords.swift
+      - path: Shared/Sources/Engine/PersonalStore.swift
+      - path: Shared/Sources/Settings/ObadhIdentity.swift
       - path: Shared/Sources/Engine/AutoInsertGate.swift
-      - path: Shared/Sources/Engine/EmoticonRules.swift
       - path: Shared/Sources/Engine/LongPressOptions.swift
-      # The shipped artifacts, so the tests run against real data (folder ref so
-      # the ObadhModels/... subpaths resolve like they do in the keyboard).
+      # The app's own assets (long press options), as the keyboard bundles them.
       - path: Resources/ObadhModels
         buildPhase: resources
         type: folder
@@ -229,18 +229,13 @@ targets:
         buildPhase: resources
         type: folder
         optional: true
+    # The keyboard target declares the model files as its outputs, and a file
+    # may have only one producer, so the test bundles run the same fetch (a
+    # checksum check when the files are present) on every build.
     preBuildScripts:
       - name: Fetch engine models
         script: '"$SRCROOT/scripts/fetch-models.sh"'
-        inputFiles:
-          - $(SRCROOT)/models.lock
-        outputFiles:
-          - $(SRCROOT)/Resources/ObadhEngine/bn.fst
-          - $(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst
-          - $(SRCROOT)/Resources/ObadhEngine/translit.bin
-          - $(SRCROOT)/Resources/ObadhEngine/ranker.obrank
-          - $(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm
-          - $(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(OBADH_APP_BUNDLE_ID).enginetests
@@ -269,7 +264,6 @@ targets:
       - path: Shared/Sources/Settings/KeyboardSizingLog.swift
       - path: Shared/Sources/Settings/KeystrokeProfile.swift
       - path: Shared/Sources/Settings/TypingTiming.swift
-      - path: Shared/Sources/Settings/LearnedWordStore.swift
       - path: Shared/Sources/Settings/AppBuildInfo.swift
       - path: Resources/ObadhModels
         buildPhase: resources
@@ -280,18 +274,13 @@ targets:
         buildPhase: resources
         type: folder
         optional: true
+    # The keyboard target declares the model files as its outputs, and a file
+    # may have only one producer, so the test bundles run the same fetch (a
+    # checksum check when the files are present) on every build.
     preBuildScripts:
       - name: Fetch engine models
         script: '"$SRCROOT/scripts/fetch-models.sh"'
-        inputFiles:
-          - $(SRCROOT)/models.lock
-        outputFiles:
-          - $(SRCROOT)/Resources/ObadhEngine/bn.fst
-          - $(SRCROOT)/Resources/ObadhEngine/en_bn_loanwords.fst
-          - $(SRCROOT)/Resources/ObadhEngine/translit.bin
-          - $(SRCROOT)/Resources/ObadhEngine/ranker.obrank
-          - $(SRCROOT)/Resources/ObadhEngine/obadh-lm.obnlm
-          - $(SRCROOT)/Resources/ObadhEngine/bn_emoji.bin
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(OBADH_APP_BUNDLE_ID).lifecycletests

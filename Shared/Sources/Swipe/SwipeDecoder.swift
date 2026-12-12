@@ -126,7 +126,7 @@ public struct SwipeDecoder: Sendable {
     }
 
     /// Ranked words for `trace`, best first, at most `limit`. The decoder
-    /// reads the path alone; what the sentence adds is `SwipeContextRescorer`'s.
+    /// reads the path alone, and its first word is what a swipe commits.
     public func decode(
         _ trace: [SwipePoint],
         geometry: SwipeKeyboardGeometry,

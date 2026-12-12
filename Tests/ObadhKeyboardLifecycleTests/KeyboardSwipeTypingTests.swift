@@ -464,24 +464,23 @@ final class KeyboardSwipeTypingTests: XCTestCase {
         XCTAssertEqual(proxy.text, "", "The replacement is still one swiped word")
     }
 
-    // MARK: Sentence context
+    // MARK: The decoder's word is the commit
 
-    func testTheNextSwipeChangesTheWordBeforeItWhenThePairReadsClearlyBetter() throws {
+    func testTheNextSwipeNeverChangesTheWordBeforeIt() throws {
         let proxy = SwipeDocumentProxy()
         let controller = make(proxy)
-        // The path s-a-r-a is সারা (all) and সাড়া (response). Alone, the
-        // commoner সারা is written.
+        // The path s-a-r-a is সারা (all) and সাড়া (response). The decoder
+        // reads the commoner সারা, and that is what stays, whatever follows.
         controller.handleDebugCommand("swipe", argument: "sara")
         try settle(controller)
         XCTAssertEqual(proxy.text, "সারা ")
-        // দিয়েছে follows সাড়া (responded), and almost never সারা.
         controller.handleDebugCommand("swipe", argument: "diyeche")
         try settle(controller)
-        XCTAssertEqual(proxy.text, "সাড়া দিয়েছে ")
+        XCTAssertEqual(proxy.text, "সারা দিয়েছে ")
         backspace(controller)
-        XCTAssertEqual(proxy.text, "সাড়া ", "Backspace takes back the new word only")
+        XCTAssertEqual(proxy.text, "সারা ", "Backspace takes back the new word only")
         backspace(controller)
-        XCTAssertEqual(proxy.text, "সাড়া", "The changed word is ordinary text by now")
+        XCTAssertEqual(proxy.text, "সারা", "The word before is ordinary text by now")
     }
 
     func testAWordThatFitsEitherReadingLeavesThePreviousSwipeAlone() throws {
@@ -538,9 +537,8 @@ final class KeyboardSwipeTypingTests: XCTestCase {
     }
 
     func testASentenceSwipedWordByWordIsWrittenAsSwiped() throws {
-        // The first word, in an empty field, is read by the decoder alone;
-        // the rest are read after the words before them. Clean paths of an
-        // ordinary sentence come out as themselves, with nothing changed back.
+        // Clean paths of an ordinary sentence come out as themselves, with
+        // nothing changed back.
         let proxy = SwipeDocumentProxy()
         let controller = make(proxy)
         controller.handleDebugCommand("swipe", argument: "ami")
@@ -709,6 +707,8 @@ private final class SwipeKeyboardController: KeyboardViewController {
     init(proxy: SwipeDocumentProxy) { self.proxy = proxy; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("Unused") }
     override var textDocumentProxy: any UITextDocumentProxy { proxy }
+    override class func makeEngine() -> KeyboardEngine { IsolatedPersonalData.engine() }
+    override class func makePersonalStore() -> PersonalStore { IsolatedPersonalData.store() }
 }
 
 @MainActor

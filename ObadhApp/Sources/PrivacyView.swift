@@ -1,11 +1,9 @@
+import notify
 import SwiftUI
 
 struct PrivacyView: View {
     @State private var isConfirmingClear = false
     @State private var didClear = false
-
-    private let personalAutosuggestStore = PersonalAutosuggestStore()
-    private let learnedWordStore = LearnedWordStore()
 
     var body: some View {
         Form {
@@ -56,9 +54,14 @@ struct PrivacyView: View {
             titleVisibility: .visible
         ) {
             Button("Clear", role: .destructive) {
-                personalAutosuggestStore.removeSnapshot()
-                learnedWordStore.clear()
-                withAnimation { didClear = true }
+                // The keyboard is the store's one writer: the app raises the
+                // clear marker and deletes the file in one locked step, and a
+                // running keyboard drops what it holds when told.
+                let store = PersonalStore.shared()
+                let cleared = store.requestClear() != nil
+                store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+                if cleared { notify_post(PersonalStore.clearedNotification) }
+                withAnimation { didClear = cleared }
             }
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -78,8 +78,8 @@ struct KeyboardSymbol: Equatable {
         Self(label: value, output: output ?? value, role: .literal)
     }
 
-    /// A sentence-ending symbol: it commits any active composition and marks an
-    /// autosuggest boundary. Used for দাঁড়ি `।`, `?`, and `!`.
+    /// A sentence-ending symbol: it commits any active composition with the
+    /// mark. Used for দাঁড়ি `।`, `?`, and `!`.
     static func terminator(_ value: String, output: String? = nil) -> Self {
         Self(label: value, output: output ?? value, role: .sentenceTerminator)
     }
