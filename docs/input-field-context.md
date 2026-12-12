@@ -63,11 +63,12 @@ for hosts that omit focus callbacks. Fresh fingers refresh hints before the touc
 surface resolves a key, so the new field's first letter is retained while old
 contacts are discarded. A field transition cancels held Delete,
 queued touches, previews, and pending suggestions; invalidates posted results;
-clears composition ownership and session context; closes the emoji panel; and
-resets the starting page and automatic case. Existing text in the old field stays
+clears composition ownership; syncs the engine session to the new field's text
+before the cursor; closes the emoji panel; and resets the starting page and
+automatic case. Existing text in the old field stays
 as written. The transition never commits or rewrites text in the new field.
 
-The serial engine queue orders session clearing after any previous field's
+The serial engine queue orders that sync after any previous field's
 already-enqueued learning. Literal/private fields never enqueue new learning.
 Trait snapshots are cached so ordinary keystrokes do not repeatedly request every
 optional property from the host. UIKit sometimes returns a nil document identifier

@@ -1,20 +1,30 @@
 # Autocorrect, auto-insert, and learning
 
 The [engine](https://github.com/nsssayom/obadh_engine) supplies *signals*;
-this client owns *policy*. That split is deliberate and was negotiated with
-the engine project: an earlier engine-side auto-replace gate failed on the
-real lexicon twice, and a data-dependent policy the engine's CI cannot test
-(it runs without the data artifacts) should not live in the engine. The 0.9.0
-ABI redesign removed the engine gate and shipped provenance instead:
-`suggest_detailed` (per-candidate channel, costs, frequency) and
-`word_frequency` (the baseline signal). The engine README states the result
-plainly: whether to silently apply a correction "is a client decision."
+this client owns *policy*. A data-dependent policy that the engine's CI cannot
+test (it runs without the model files) does not live in the engine. The engine
+ships provenance instead: for every correction the generator's channel, costs,
+frequency and confidence (`obadh_model_detailed`, and the gate section of
+`obadh_session_rank`), and the literal's lexicon frequency
+(`obadh_model_frequency`). The engine README states the result plainly:
+whether to silently apply a correction "is a client decision."
 
 ## The suggestion flow
 
-The inline composition remains the deterministic transliteration. One background
-`detailedCorrections` query supplies both ribbon candidates and their provenance;
-stale generations are discarded.
+The inline composition remains the deterministic transliteration
+(`obadh_transliterate_keys`, which needs no model). One background
+`obadh_session_rank` query, with the text before the word as context, supplies
+both lists the keyboard needs:
+
+- **the bar's order:** every candidate once, best first in the order the
+  engine's ranker learned (the literal always shows first, the rest follow in
+  that order);
+- **the generator's own list,** in the generator's order, which the auto-insert
+  gate and the exact-loanword default read whatever order the bar shows.
+
+Stale generations are discarded. Without a ranker the bar keeps the
+generator's order; without a lexicon there is no ranking and the bar shows the
+literal.
 
 **Exact English loanwords are the exception to literal-first behavior.** The
 engine already matches them case-insensitively (source 9, Roman repair cost 0).
@@ -28,50 +38,121 @@ for this occurrence. Fuzzy loanwords never receive this exception.
 Other input retains literal-first ordering, quoting non-dictionary literals.
 Keeping a spelling still protects it from ordinary auto-insertion.
 
-If a delimiter arrives before the background result, the composer resolves the
-current token once at commit so loanword acceptance does not depend on typing
-speed. Letter previews remain synchronous transliteration only. A resolved token
-reuses its result. This boundary fallback can wait for the active engine query;
-simulator timings are recorded in the changelog, not a device latency guarantee.
+If a delimiter arrives before the background result, the composer asks the
+engine for the generator's list once at commit (`obadh_model_detailed`) so
+loanword acceptance does not depend on typing speed; only an exact loanword
+can replace there. Letter previews remain synchronous transliteration only. A
+resolved token reuses its result.
 
 ## The auto-insert gate
 
-Ordinary typo correction is off by default (Settings → Autocorrect). After the
-exact-loanword policy above, when enabled, space commits the top
-correction instead of the literal only when **every** hurdle passes
+Auto-insert is on unless the user turns it off (Settings → Autocorrect). After
+the exact-loanword policy above, space commits the top correction of the
+generator's list instead of the literal only when **every** hurdle passes
 (`AutoInsertGate` in `Shared/Sources/Engine/`):
 
-1. **Confident channel.** The candidate must come from a typo-shaped channel:
+1. **Typed length and case.** The keys hold at least three characters and no
+   capital letter. One- and two-letter words are complete as typed, and in
+   Obadh a capital names a different letter (`Na` is ণা).
+2. **Not user-protected.** Neither the literal nor the correction is a
+   spelling the engine protects for this user.
+3. **Confident channel.** The candidate must come from a typo-shaped channel:
    edit-distance, diacritic edit, orthographic vowel-length, consonant
    confusion, roman-repair-exact, or loanword-exact. Completion and fuzzy
    channels never fire; *unknown channel codes never fire* (the codes are
    frozen and append-only, so a future engine can add channels without
    changing this client's behavior).
-2. **Per-channel cost ceiling.** The engine's costs are channel-specific
+4. **Per-channel cost ceiling.** The engine's costs are channel-specific
    weighted distances, not grapheme counts: মানুস→মানুষ reports edit cost 3
    through consonant-confusion for a single swap. Ceilings: confusion ≤ 3,
    everything else ≤ 1, roman repair ≤ 1.
-3. **Frequency floor** (40): the correction must be a common-enough real word.
-4. **Baseline rule.** The typed literal must be a non-word, *or* a rare
+5. **Frequency floor** (40): the correction must be a common-enough real word.
+6. **Baseline rule.** The typed literal must be a non-word, *or* a rare
    lexicon word that the correction out-frequencies **50×** (the ratio rule).
    The ratio is what fixes `manus`→মানুষ (baseline frequency 49 vs 95,278)
    and `bondu`→বন্ধু, whose typed forms are themselves lexicon entries and so
    are invisible to any non-word gate.
-5. **Not user-protected** (a previously kept spelling).
 
-Deliberately held: `banhla`→বাংলা carries roman-repair cost 2: real, but
-above the ceiling until the engine's Part 2 cost calibration (ranking +
-key-slip costs against a labeled recall@1 set) lands.
+The learned transliteration channel (source 12) is judged on its calibrated
+confidence instead of steps 3 to 6: at 900 thousandths or more it fires; from
+500 the ratio rule and the frequency floor still apply; below 500 it never
+fires. The integration tests pin `valo`→ভালো, `plz`→প্লিজ, `jonno`→জন্য and
+`banhla`→বাংলা among the words it corrects.
+
+Only the first correction that differs from the literal is judged, and it must
+be one of the entries the bar shows: space never inserts a word the user could
+not see.
 
 Every constant is calibrated by integration tests that run against the real
-bundled artifacts with pinned frequencies and fingerprints; see
-[testing.md](testing.md). If a threshold needs to move, the tests move with
-it or fail loudly.
+model files with a pinned model fingerprint; see [testing.md](testing.md). If a
+threshold needs to move, the tests move with it or fail loudly. The engine's
+shared typing cases state the same rule as data (`gate.json` beside
+`cases.json` in the engine's `tests/typing-cases`), and the keyboard runs every
+case that applies to iOS.
 
-## Next-word suggestions and personal learning
+## Undo
 
-After a word commits, the ribbon offers next-word candidates from the bundled
-n-gram model merged with a personal overlay of learned words. Learning is
-engine-side and bounded; the client persists the exported snapshot in the App
-Group and validates its fingerprint on load, so a snapshot from a different
-artifact generation is dropped rather than imported.
+Backspace right after a commit that changed the typed word (a correction or an
+exact loanword) puts back what was typed. Any other key ends that chance.
+
+## Next-word suggestions
+
+At a word boundary the ribbon offers next words from `obadh_session_suggest`:
+obadh-lm's predictions after the text before the cursor, with what the user
+taught the engine merged in. Wherever the cursor is, the text before it is the
+context. At the start of a field, or in a host that gives no context, there is
+no text to follow and no next word is offered, as on the web. The engine session
+is kept in step with the field: a cursor move, a host edit or a field change
+calls `obadh_session_sync` with the text before the cursor on the engine
+queue, so the next query starts warm.
+
+## Personal learning
+
+Learning is the engine's (`obadh_personal_learn`). Each commit teaches one
+event with the text before the word as context, and returns a receipt:
+
+| Event | When |
+|---|---|
+| typed (0) | A commit trigger committed the literal |
+| automatic kept (1) | A commit trigger committed a gate correction or an exact loanword; a swipe committed the decoder's word |
+| tapped (2) | A tap on a correction, a correction for the word at the cursor, a next word, or another reading of a swipe |
+| explicit keep (3) | A tap on the quoted literal |
+| undo (4) | Backspace put the literal back after an automatic replacement |
+
+An undo also unlearns the replacement's receipt (`obadh_personal_unlearn`), and
+so does backspace right after a swipe or a tap on another reading of it. The
+engine decides what a keep or an undo protects. Nothing is learned from a
+smiley, a word emoji that replaces the open word, literal-mode input (email,
+URL and the like), a field that does not learn, or keys without a Roman
+letter. An emoji for a phrase commits the open word as typed and learns it
+once (see [emoji.md](emoji.md)).
+
+## Saving and clearing
+
+The keyboard is the one writer of the personal store. `PersonalStore` keeps it
+in the App Group (`Library/Application Support/ObadhKeyboard`): the engine's
+exported store, a clear marker holding a generation number, and a lock file
+that serializes the app and the keyboard. `PersonalSync` runs on the engine
+queue:
+
+- It loads the store against the marker when the model opens. A store older
+  than the marker loads empty. A store the engine refuses (damaged, from a
+  newer engine, newer than the marker, too large) is moved aside as
+  `personal.obpersonal.unreadable-<time>`, never overwritten, and typing
+  starts fresh.
+- A store that cannot be read (before the first unlock) is left alone and
+  nothing is saved; the next appearance of the keyboard loads it.
+- It saves two seconds after the first learn of a burst, and when the keyboard
+  goes away. Before every save it reads the marker under the lock: if the app
+  cleared since, the keyboard clears too and writes nothing.
+- Without Full Access the keyboard cannot write the App Group: learning lives
+  in memory for that session, and a clear still applies.
+
+Clear Learned Words in the app raises the marker and deletes the store in one
+locked step, then posts a Darwin notification. A running keyboard clears at
+once on the notification and checks the marker again whenever it appears, so
+cleared words are never offered or saved again.
+
+Learned data in formats the engine does not import (a learned-word list in the
+shared defaults and an autosuggest snapshot beside the store) is deleted once
+by the app and the keyboard.

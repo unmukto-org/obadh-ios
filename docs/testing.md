@@ -8,20 +8,42 @@ complete native parity.
 ## Unit tests (SwiftPM, off-device)
 
 The pure logic (composer, text composition controller, emoji stores,
-resolvers) builds as the `ObadhKeyboardCore` SwiftPM library and is
-unit-tested against the *real generated artifacts* without a simulator.
+resolvers, the engine's record decoders, the personal store) builds as the
+`ObadhKeyboardCore` SwiftPM library and is unit-tested against the *real
+generated artifacts* without a simulator. `KeyboardComposerTests` drive the
+composer against a fixture engine (smileys, the ranked merge, word emoji, the
+gate on the generator's order); `PersonalStoreTests` cover the clear marker,
+unreadable and read-only stores, and removal of data the engine does not
+import.
 
 ## Engine integration tests (`Tests/ObadhEngineTests`)
 
 This target links the actual `ObadhBridge.xcframework` and bundles the real
-`ObadhModels` artifacts, so it exercises the true Swift↔C boundary:
-opaque-handle lifecycle, packed-record decoding, snprintf-style sizing.
-Artifact content hashes and canonical lexicon frequencies are **pinned** so an
-engine or data bump that silently changes behavior fails loudly here. The
-auto-insert gate's thresholds are calibrated by these tests against the real
-lexicon (see [autocorrect.md](autocorrect.md)).
+model files (`Resources/ObadhEngine`, as `models.lock` pins them), so it
+exercises the true Swift↔C boundary: opaque-handle lifecycle, packed-record
+decoding, snprintf-style sizing. The engine version (1.0.0), the C ABI (4) and
+the model set's fingerprint (`obadh_model_fingerprint`) are **pinned** so an
+engine or model bump that silently changes behavior fails loudly here; a
+missing model directory must still give the literal. The auto-insert gate's
+thresholds are calibrated by these tests against the real lexicon (see
+[autocorrect.md](autocorrect.md)). `PersonalLearningTests` run learning,
+protection, undo, saving and loading across two clients, and a clear from the
+app against a running keyboard, on the real engine with a temporary store.
 
 Run: `xcodebuild test -scheme Obadh -destination 'platform=iOS Simulator,...'`
+
+`EngineBudgetTests` measure the engine's share of the per-key budgets (letter
+p99 at most 8 ms, space p99 at most 16 ms, cold open at most 150 ms) with the
+calls the keyboard makes, in its order, on sentences typed key by key. The
+budgets hold on the oldest supported device, so the suite prints
+`OBADH-BUDGET` lines instead of failing, and runs only when asked, in Release
+to measure what ships:
+
+```sh
+TEST_RUNNER_OBADH_BUDGETS=1 xcodebuild test -project Obadh.xcodeproj -scheme Obadh \
+  -configuration Release -destination <device> \
+  -only-testing:ObadhEngineTests/EngineBudgetTests
+```
 
 ## Controller lifecycle and real UI tests
 
@@ -57,8 +79,29 @@ see [klipy.md](klipy.md#testing).
 
 `KeyboardFieldContextTests` supplies the public proxy contract to the production
 controller and engine, including silent focus changes, stale suggestions, held
-Delete, literal syntax, correction opt-outs, case and appearance. Voice delivery
-tests verify destination binding across recreation and late results.
+Delete, literal syntax, correction opt-outs, smileys, case and appearance. Voice
+delivery tests verify destination binding across recreation and late results.
+Controllers under test learn into an engine and a store of their own
+(`IsolatedPersonalData`), so nothing reaches the App Group and no test changes
+another's suggestions.
+
+`KeyboardEngineSessionTests` run the production controller on the real engine
+and models: a word emoji tap and a phrase emoji tap, an emoji picked after a
+commit, next words after a newline, a danda and a full stop (and none at the
+field start or without host context), and the session synced on cursor moves
+and host edits, with the sync's duration measured.
+
+`SharedTypingCasesTests` runs the engine's shared typing cases through the
+production controller. `TypingCases/cases.json` is `tests/typing-cases/cases.json`
+of obadh_engine at tag v1.0.0, unchanged and pinned by SHA-256. Each case
+carries the engine's answers, so the controller types against a stub that
+answers from them, and the cases check what the keyboard does with those
+answers: the field's text and cursor, the open word, the bar and its quoted
+entry, and every learn and unlearn call with its context and receipt. Two of
+the 151 iOS cases are not driven: a held backspace's word unit has no
+single-step entry point, and the six-slot case needs an iPad layout. The word
+emoji cases, which name only the web, run for the record: they print what
+differs and do not fail.
 
 The DEBUG launch argument `--keyboard-field-test` opens actual email, URL,
 numeric/decimal, search, OTP, Latin, uncorrected Bangla and multiline editors.

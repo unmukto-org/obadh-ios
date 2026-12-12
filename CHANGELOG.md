@@ -6,6 +6,42 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-12-11: Engine 1.0.0
+
+- The keyboard runs on obadh_engine 1.0.0 from crates.io, C ABI 4, with no
+  compatibility path for the 0.x ABI. One model handle is opened off the main
+  thread when the keyboard loads; the literal and smileys work before it opens
+  and without it.
+- The engine's six model files (the lexicon, loanwords, the learned
+  transliteration model, the ranker, the obadh-lm word model and the word
+  emoji) are fetched at build time from Hugging Face at the commits
+  `models.lock` pins, checked by SHA-256, and bundled. They are not in git.
+  The n-gram autosuggest file and the inline Bangla emoji index are gone.
+- Suggestions follow the order the engine's ranker learned, with the literal
+  first. Auto-insert keeps its thresholds and reads the generator's own order.
+- Next words come from obadh-lm after the text before the cursor, wherever the
+  cursor is; cursor moves and host edits keep the engine session in step.
+- Word and phrase emoji come from the engine. An emoji for the open word alone
+  replaces it; an emoji for a phrase follows it (শুভ জন্মদিন 🎂), and the open
+  word is learned once, as typed.
+- Smileys stay as typed, at space, Return and punctuation, with their emoji
+  offered in the bar; the automatic swap to the emoji is removed. `<৩` stays
+  `<৩`, with ❤️ offered.
+- Learning uses the engine's events (typed, kept automatically, tapped, kept
+  explicitly, undone) with receipts: undoing an automatic replacement takes
+  back what it taught, and so does backspace right after a swipe. Learned data
+  is one store in the App Group beside a clear marker, so Clear Learned Words
+  applies to a running keyboard at once and cleared words never come back.
+- Words learned by earlier releases (the learned-word list and the
+  autosuggest snapshot) are not carried over: they do not import into the
+  engine's store and are deleted once.
+- Swipe typing commits the decoder's own first reading. The sentence context
+  that re-ranked a swipe, and the look-back that could change the previous
+  swiped word, are removed with the n-gram file they read. The swipe
+  vocabulary was rebuilt from the 1.0 `bn.fst`; its bytes are unchanged.
+- The keyboard runs the engine's shared typing cases (obadh_engine v1.0.0
+  `tests/typing-cases`) through the production controller.
+
 ### 2026-12-08: Emoji key glyph in dark mode
 
 - On a dark keyboard native draws the grinning face solid, with the eyes and
