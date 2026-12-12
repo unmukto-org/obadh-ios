@@ -420,6 +420,54 @@ extension KeyboardComposerTests {
         XCTAssertEqual(engine.detailedQueries, 1)
     }
 
+    /// A held space asks for the next words after the text its release will
+    /// leave, so the composer says what a commit inserts only when nothing is
+    /// left to decide, and never asks the engine to find out.
+    func testASettledCommitIsWhatTheCommitInsertsAndAsksTheEngineNothing() {
+        let engine = FixtureCompositionEngine(
+            literals: ["w": "w", "wo": "wo", "wor": "wor", "word": "শব্দ"],
+            detailed: ["word": [DetailedCorrection(text: "ঋণশব্দ", source: 9, editCost: 0, romanRepairCost: 0, frequency: 100)]])
+        let composer = KeyboardComposer(engine: engine)
+        XCTAssertNil(composer.settledCommit(), "No word is open")
+        type("word", into: composer)
+        XCTAssertNil(composer.settledCommit(), "The commit would first ask for the word's correction")
+        XCTAssertEqual(composer.settledCommit(allowCorrections: false), "শব্দ")
+        XCTAssertEqual(engine.detailedQueries, 0)
+        XCTAssertEqual(composer.commitActiveInput(allowCorrections: false), "শব্দ")
+
+        // Once the ranking has arrived, whatever the gate decided.
+        for gate in [[confidentCorrection("বাংলা")], [], [DetailedCorrection(text: "ঋণশব্দ", source: 9, editCost: 0, romanRepairCost: 0, frequency: 100)]] {
+            for enabled in [false, true] {
+                for allowCorrections in [false, true] {
+                    let composer = composerWithCorrection()
+                    resolve(composer, enabled: enabled, gate: gate)
+                    let settled = composer.settledCommit(allowCorrections: allowCorrections)
+                    XCTAssertNotNil(settled)
+                    XCTAssertEqual(composer.commitActiveInput(allowCorrections: allowCorrections), settled)
+                }
+            }
+        }
+
+        // A smiley, a literal token and a word past the engine's bound commit as typed.
+        let smileys = KeyboardComposer(engine: FixtureCompositionEngine(smileys: FixtureCompositionEngine.smileyTable()))
+        smileys.beginInput(literal: false, allowsSmileys: true)
+        type(":)", into: smileys)
+        XCTAssertEqual(smileys.settledCommit(), ":)")
+        XCTAssertEqual(smileys.commitActiveInput(), ":)")
+        let literal = KeyboardComposer(engine: FixtureCompositionEngine())
+        literal.beginInput(literal: true, allowsSmileys: false)
+        type("abc", into: literal)
+        let literalCommit = literal.settledCommit()
+        XCTAssertEqual(literalCommit, literal.preview)
+        XCTAssertEqual(literal.commitActiveInput(), literalCommit)
+        let long = KeyboardComposer(engine: engine)
+        type(String(repeating: "w", count: PreeditBound.scalars + 1), into: long)
+        let settled = long.settledCommit()
+        XCTAssertNotNil(settled)
+        XCTAssertEqual(long.commitActiveInput(), settled)
+        XCTAssertEqual(engine.detailedQueries, 0)
+    }
+
     func testExactLoanwordBypassesToggleCostsFrequencyAndProtection() {
         for enabled in [false, true] {
             let composer = composerWithCorrection()

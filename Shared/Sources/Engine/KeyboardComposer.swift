@@ -256,8 +256,7 @@ final class KeyboardComposer {
         // A rapid delimiter can beat the asynchronous ranking. Resolve once at
         // that boundary so exact loanwords do not depend on typing speed. This
         // never puts a correction query on each letter's preview path.
-        if allowCorrections && !correctionsResolved && !isSmileyInput && !literalInput
-            && PreeditBound.contains(romanBuffer) {
+        if commitResolvesCorrections(allowCorrections: allowCorrections) {
             resolveAutocorrectTarget(
                 autoInsertEnabled: false,
                 baselineFrequency: 0,
@@ -266,9 +265,27 @@ final class KeyboardComposer {
                 topProtected: false
             )
         }
-        let committed = isSmileyInput || literalInput || !allowCorrections ? preview : commitText
+        let committed = committedText(allowCorrections: allowCorrections)
         reset()
         return committed
+    }
+
+    /// What `commitActiveInput(allowCorrections:)` returns if it runs before
+    /// the next key, when that is settled already: nil when no word is open,
+    /// or when the commit would first ask the engine for the word's
+    /// correction (its ranking has not arrived).
+    func settledCommit(allowCorrections: Bool = true) -> String? {
+        guard hasActiveInput, !commitResolvesCorrections(allowCorrections: allowCorrections) else { return nil }
+        return committedText(allowCorrections: allowCorrections)
+    }
+
+    private func commitResolvesCorrections(allowCorrections: Bool) -> Bool {
+        allowCorrections && !correctionsResolved && !isSmileyInput && !literalInput
+            && PreeditBound.contains(romanBuffer)
+    }
+
+    private func committedText(allowCorrections: Bool) -> String {
+        isSmileyInput || literalInput || !allowCorrections ? preview : commitText
     }
 
     func clear() {
