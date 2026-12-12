@@ -279,7 +279,6 @@ final class KeyboardFeedbackController {
     private func emit(_ tick: Tick) {
         // Gate before Core Haptics or the UIKit fallback.
         guard fullAccessGranted, hapticFeedbackEnabled else { return }
-        var tick = tick
         if supportsHaptics, engine != nil {
             do {
                 try play(intensity: tick.intensity, sharpness: tick.sharpness)
