@@ -147,6 +147,7 @@
 		56B8CB1D5309EDF267753C9C /* KeyboardFieldLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AD67E712C743C6236F263A3 /* KeyboardFieldLayout.swift */; };
 		571095B6C879C68D7A229E95 /* VoiceAudioRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A051D334F966296FB7C3668 /* VoiceAudioRing.swift */; };
 		573100772AB66F391A429FDB /* HostKeyboardGeometryRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A28C39B389FC5F2B9CCA63 /* HostKeyboardGeometryRecorder.swift */; };
+		5812291FEB97D9CA65C2993F /* PersonalLearningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A0E1ACD938FB43A612A5CC /* PersonalLearningTests.swift */; };
 		58DB44D41FA8FEB322E3FA55 /* MediaPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B1ED44BE7C01626142BCDD /* MediaPanelView.swift */; };
 		5AC91FB11C2FBE3D9AA18CC8 /* AcknowledgementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2611A5B315FD85796A93ABF /* AcknowledgementsView.swift */; };
 		5B232B8AFE6B1AE81D521FB5 /* IsolatedPersonalData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95AD8DD4CB9E18234752391E /* IsolatedPersonalData.swift */; };
@@ -583,6 +584,7 @@
 		95AD8DD4CB9E18234752391E /* IsolatedPersonalData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IsolatedPersonalData.swift; sourceTree = "<group>"; };
 		9620FB1AD7F1835EB217F91B /* ThemeThumbnailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeThumbnailTests.swift; sourceTree = "<group>"; };
 		97D481F4E6A82EE36C8B539B /* KeyboardKeyAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardKeyAppearanceTests.swift; sourceTree = "<group>"; };
+		99A0E1ACD938FB43A612A5CC /* PersonalLearningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalLearningTests.swift; sourceTree = "<group>"; };
 		9A00AB9F26D81398A94CCF2F /* MediaModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaModels.swift; sourceTree = "<group>"; };
 		9A52704B5167E0CA0199DD32 /* EngineContentionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineContentionTests.swift; sourceTree = "<group>"; };
 		9BFF57B1CEF3C39D97D6A19D /* ObadhKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ObadhKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1030,6 +1032,7 @@
 				A89772E8E7EF78DA65F08EB0 /* LexiconKeepTests.swift */,
 				C621D3D5A186437B84F4BC26 /* LongPressOptionsIntegrationTests.swift */,
 				A59039DE8C56C0B58461FC9C /* ObadhEngineIntegrationTests.swift */,
+				99A0E1ACD938FB43A612A5CC /* PersonalLearningTests.swift */,
 			);
 			name = ObadhEngineTests;
 			path = Tests/ObadhEngineTests;
@@ -1713,6 +1716,7 @@
 				AC48578FE1C195AE845AEEB8 /* ObadhEngineClient.swift in Sources */,
 				1211B381465DA94D85B78236 /* ObadhEngineIntegrationTests.swift in Sources */,
 				F7F2ADF36FCDEFDF0C4C2B0E /* ObadhIdentity.swift in Sources */,
+				5812291FEB97D9CA65C2993F /* PersonalLearningTests.swift in Sources */,
 				B0941F8E5AE63A52F9516351 /* PersonalStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
