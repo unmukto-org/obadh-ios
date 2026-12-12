@@ -155,10 +155,10 @@ public enum SwipeLookBack {
         }
         var candidates = ranked(after: before)
         var revised: String?
-        if let previous, alternatives > 1, previous.readings.count > 1,
-           previous.contexts.count == previous.readings.count {
+        let others = otherContexts(previous: previous, alternatives: alternatives)
+        if let previous, !others.isEmpty {
             var following = [candidates]
-            for context in previous.contexts.prefix(alternatives).dropFirst() {
+            for context in others {
                 following.append(ranked(after: context))
             }
             if let index = revision(previous: previous.readings, following: following, margin: margin) {
@@ -170,6 +170,41 @@ public enum SwipeLookBack {
             candidates: Array(candidates.prefix(limit)),
             readings: Array(candidates.prefix(alternatives)),
             revisedPrevious: revised)
+    }
+
+    /// The contexts of the previous swipe's other readings that look-back
+    /// weighs, in `read`'s order; empty when there is no look-back.
+    static func otherContexts(previous: SwipeLookBackState?, alternatives: Int) -> [String] {
+        guard let previous, alternatives > 1, previous.readings.count > 1,
+              previous.contexts.count == previous.readings.count else { return [] }
+        return Array(previous.contexts.prefix(alternatives).dropFirst())
+    }
+
+    /// Every text `read` asks `scores` about for a swipe with `before` and
+    /// `previous`, in its order: `before`, then each look-back context. A
+    /// text without context is never asked.
+    public static func askedContexts(
+        before: String, previous: SwipeLookBackState?,
+        alternatives: Int = SwipeContextWeights.lookBackAlternatives
+    ) -> [String] {
+        ([before] + otherContexts(previous: previous, alternatives: alternatives))
+            .filter(SwipeContextRescorer.hasContext)
+    }
+
+    /// `askedContexts` in the order to prepare them while the finger is still
+    /// down: the look-back contexts first and `before` last. The engine keeps
+    /// the context it holds and the last four it left, with each one's model
+    /// step and band normalisers, so after these the finger-up asks find
+    /// `before` held and every look-back context kept. Leaving `before` for
+    /// the first look-back context keeps `before` too, so all of them fit
+    /// only while `lookBackAlternatives` is four or fewer.
+    public static func preparationOrder(
+        before: String, previous: SwipeLookBackState?,
+        alternatives: Int = SwipeContextWeights.lookBackAlternatives
+    ) -> [String] {
+        let others = otherContexts(previous: previous, alternatives: alternatives)
+            .filter(SwipeContextRescorer.hasContext)
+        return SwipeContextRescorer.hasContext(before) ? others + [before] : others
     }
 
     /// - Parameters:

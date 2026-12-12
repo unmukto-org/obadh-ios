@@ -202,4 +202,45 @@ final class SwipeContextTests: XCTestCase {
             scores: scores(strength: 20))
         XCTAssertNil(alone.revisedPrevious)
     }
+
+    // MARK: Preparing contexts
+
+    func testPreparationCoversExactlyTheContextsAReadAsksAboutWithTheSwipesOwnLast() {
+        let pool = (0..<40).map { candidate("শব্দ\($0)", -Float($0)) }
+        let readings = [candidate("কাল", 0), candidate("কাজ", -0.5), candidate("কাচ", -1), candidate("কাক", -2)]
+        func state(_ readings: [SwipeCandidate], _ contexts: [String]) -> SwipeLookBackState {
+            SwipeLookBackState(readings: readings, contexts: contexts)
+        }
+        let cases: [(before: String, previous: SwipeLookBackState?)] = [
+            ("", nil),
+            ("   ", nil),
+            ("আমি ", nil),
+            ("আমি কাল ", state(readings, readings.map { "আমি \($0.text) " })),
+            ("আমি কাল ", state(Array(readings.prefix(1)), ["আমি কাল "])),
+            ("আমি কাল ", state(readings, ["আমি কাল "])),
+            ("আমি কাল ", state(Array(readings.prefix(2)), ["আমি কাল ", " "])),
+            ("", state(Array(readings.prefix(2)), ["কাল ", "কাজ "])),
+        ]
+        for (before, previous) in cases {
+            var asked: [String] = []
+            _ = SwipeLookBack.read(pool, limit: 3, before: before, previous: previous) { words, text in
+                asked.append(text)
+                return words.map { _ in SwipeContextScore(logProbability: -5) }
+            }
+            XCTAssertEqual(SwipeLookBack.askedContexts(before: before, previous: previous), asked, before)
+            let order = SwipeLookBack.preparationOrder(before: before, previous: previous)
+            XCTAssertEqual(order.sorted(), asked.sorted(), before)
+            if SwipeContextRescorer.hasContext(before) {
+                XCTAssertEqual(order.last, before)
+            }
+        }
+    }
+
+    func testEveryContextAFingerUpAsksAboutFitsWhatTheEngineKeeps() {
+        // The engine keeps the context it holds and the last four it left
+        // (obadh_engine 1.0.1, KEPT_CONTEXTS). At finger-up the swipe's own
+        // context is held and joins the kept ones when the first look-back
+        // context is asked, so the look-back contexts and it must fit in four.
+        XCTAssertLessThanOrEqual(SwipeContextWeights.lookBackAlternatives, 4)
+    }
 }
