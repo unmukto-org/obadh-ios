@@ -138,13 +138,14 @@ event with the text before the word as context, and returns a receipt:
 | Event | When |
 |---|---|
 | typed (0) | A commit trigger committed the literal |
-| automatic kept (1) | A commit trigger committed a gate correction or an exact loanword; a swipe committed the decoder's word |
+| automatic kept (1) | A commit trigger committed a gate correction or an exact loanword; a swipe committed its word, or the next swipe changed it to another reading |
 | tapped (2) | A tap on a correction, a correction for the word at the cursor, a next word, or another reading of a swipe |
 | explicit keep (3) | A tap on the quoted literal |
 | undo (4) | Backspace put the literal back after an automatic replacement |
 
 An undo also unlearns the replacement's receipt (`obadh_personal_unlearn`), and
-so does backspace right after a swipe or a tap on another reading of it. The
+so does backspace right after a swipe, a tap on another reading of it, or
+the next swipe changing it. The
 engine decides what a keep or an undo protects. Nothing is learned from a
 smiley, a word emoji that replaces the open word, literal-mode input (email,
 URL and the like), a field that does not learn, or keys without a Roman

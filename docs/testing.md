@@ -37,7 +37,8 @@ Run: `xcodebuild test -scheme Obadh -destination 'platform=iOS Simulator,...'`
 
 `EngineBudgetTests` measure the engine's share of the per-key budgets (letter
 p99 at most 8 ms, space p99 at most 16 ms, cold open at most 150 ms) with the
-calls the keyboard makes, in its order, on sentences typed key by key. The
+calls the keyboard makes, in its order, on sentences typed key by key, and
+time a swipe's decode and its obadh-lm score calls. The
 budgets hold on the oldest supported device, so the suite prints
 `OBADH-BUDGET` lines instead of failing, and runs only when asked, in Release
 to measure what ships:
@@ -139,8 +140,13 @@ Swipe typing has its own three layers, described with their limits in
 `KeyboardSwipeTypingTests` in the lifecycle target (what stays a tap and what
 becomes a swipe, through the production touch surface and controller), and
 `KeyboardSwipeTypingUITests`, which sends a multi-point finger path through the
-system to the extension. Accuracy on recordings of people is measured offline
-with `swipe-eval`, not in a test: the recordings are not in the repository.
+system to the extension. `SwipeContextTests` under `swift test` cover the
+sentence context and look-back. Accuracy on recordings of people and on
+swiped sentences is measured offline with `swipe-eval`, not in a test: the
+recordings and sentences are not in the repository. `SwipeCommitTimingTests`
+in the lifecycle target times a swipe from finger-up to its word, split into
+main-thread and engine-queue time, and runs only with `OBADH_BUDGETS` set, so
+the same test can compare two releases on one simulator.
 
 ## The parity suite (`scripts/parity/`)
 

@@ -15,9 +15,12 @@ and has the word in its top three 96% of the time, which is close to the best
 published open decoder. For Bangla there are no recordings of people yet, so
 the Bangla figure (87% and 94%) is an estimate from generated swipes.
 
-The decoder's own order is the result: its first reading is the word the
-swipe writes, and the bar holds the others. The sentence around a swipe plays
-no part in reading it.
+A swipe is also read in its sentence: obadh-lm, the engine's word model,
+scores the decoder's candidates after the text before the cursor, and the
+previous swiped word may change when the next swipe makes another reading
+clearly more likely. On held-out real sentences, swiped by the generator, that
+raises first-choice accuracy from 82.4% to 88.8%. See
+[Sentence context](#sentence-context).
 
 ## Why it was not possible before
 
@@ -41,7 +44,7 @@ nothing closed in it.
 | A path that spells nothing | The key under the finger, as a slide always typed |
 | Backspace right after a swipe | The whole word and its space are removed |
 | A suggestion right after a swipe | The bar holds the gesture's other readings; tapping one replaces the word |
-| A swipe right after another swipe | Writes its own word; the earlier word is never changed |
+| A swipe right after another swipe | May change the earlier word to another of its readings, when the two swipes read clearly better that way. Never a tapped word, a word chosen from the bar, or a word followed by any key |
 | `।` `.` `,` `?` `!` `;` `)` right after a swipe | Takes the place of the automatic space |
 | Space right after a swipe | Counts as the space already there; a quick second press still ends the sentence with `।` |
 | A second finger landing during a swipe | Ends the swipe there, commits it, then types its own key |
@@ -69,6 +72,7 @@ and the controller.
 | Vocabulary | `SwipeLexicon.swift`, `Resources/ObadhModels/swipe/bn-swipe.bin` | Roman key paths and the Bangla text each commits. Mapped, never copied. |
 | Decoder | `SwipeDecoder.swift`, `SwipeDecoderWeights.swift` | Path in, ranked words out. |
 | Tap or swipe | `SwipeGestureTracker.swift`, `KeyboardTouchSurfaceView.swift` | Decides when a touch stops being a key press. |
+| Context | `SwipeContext.swift`, `SwipeContextWeights.swift` | Re-ranks the decoder's candidates by the sentence so far, and decides look-back. |
 | Session | `SwipeTypingSession.swift` | Decodes off the main thread and delivers results in order. |
 | Trail | `SwipeTrailView.swift` | The stroke under the finger, in the theme's accent. |
 | Commit | `KeyboardViewController.swift` (Swipe typing marks) | Insertion, spacing, backspace, alternatives. |
@@ -144,18 +148,22 @@ candidates puts its mass on the intended word. Each squared distance has its
 square root beside it, which lets the model grow more slowly for large misses;
 without that one wild sample outvotes everything else.
 
-The decoder reads a path alone.
+The decoder reads a path alone. What the sentence adds is a separate step,
+described under [Sentence context](#sentence-context).
 
 The decoder knows nothing about Bangla. It is given 26 key centres and a
 vocabulary file, which is why it could be measured on English.
 
 ### Threads and order
 
-A decode runs on the engine queue and its result comes back on the main
-thread. Nothing may be typed ahead of a swiped word, so any touch that lands
-while a decode is still out waits for it and applies its result first
-(`SwipeTypingSession.finishPending`). With decodes taking about a millisecond
-this wait is not expected to be felt; a device has to confirm it.
+A decode, its sentence context and its look-back run together on the engine
+queue, and the result comes back on the main thread as one commit: the word,
+and the change to the word before it when there is one. Nothing may be typed
+ahead of a swiped word, so any touch that lands while a decode is still out
+waits for it and applies its result first (`SwipeTypingSession.finishPending`).
+The whole read takes about 13 ms on the simulator (see
+[Speed and memory](#speed-and-memory)); a device has to confirm how much of
+that a finger can feel.
 
 ## Accuracy
 
@@ -246,6 +254,156 @@ neighbour until the user picks it from the bar.
 context, because the word shares its key path with a more common one (আদা and
 আড্ডা are both `a`, `d`, `a`).
 
+### Sentence context
+
+#### What it does
+
+The decoder's 32 best candidates are given to obadh-lm with the text before
+the cursor (`obadh_session_score`, see [Where this belongs](#where-this-belongs)).
+For each word the model answers with its log probability after that text, and
+says whether the word is in its vocabulary and whether the engine's safety
+list hides it there. `SwipeContextRescorer` adds a weighted sum of five
+measurements of that answer to the decoder's score: the log probability of a
+word the model knows; for a word it does not know, a constant, the log
+probability the model gives any unknown word after that text, and the word's
+log frequency in the swipe vocabulary; and, for every word, that log frequency
+again, since with context known it deserves a different weight than the
+decoder gave it.
+The weights are fitted, as the decoder's are: `Tools/Swipe/fit_context.py`
+trains them on swiped sentences of BanglaTLit's validation split so that a
+softmax over one swipe's candidates puts its mass on the intended word. The
+decoder's own score keeps a weight of one. Adding the decoder's score, the log
+probability squared, or the known flag times the log frequency did not raise
+first choice on the fifth of swipes held back from the fit (93.2% to 93.5%,
+against 93.5% for the five); dropping the split between known and unknown
+words lowered it to 92.8%.
+
+A word the safety list hides, alone or after the word before it, loses a fixed
+12 in the decoder's log units, which moves it well down the candidates.
+
+**Empty field.** When nothing is before the cursor, the swipe is read by the
+decoder alone. The model could read it as the first word of a sentence, and on
+the first words of real sentences that helps (the test split's first choice
+with look-back rises from 88.8% to 89.3%). But a lone word in an empty field is
+not reliably the start of a sentence: on 37,028 words drawn as often as they
+are used in the test sentences, each swiped into an empty field, reading them
+that way lowers first choice from 81.9% to 79.5%. Isolated-word accuracy is not
+allowed to fall, so the empty field is left to the decoder. A sentence that
+starts after other text does get the model's view of sentence starts.
+
+**Look-back.** A swipe is read with only the words before it. The next word is
+evidence too. When a second swipe follows directly, the three best readings of
+the first are weighed again: each reading's own score plus how likely it makes
+the second swipe (summed over the second swipe's candidates). If another
+reading wins the pair by more than 4.0 in the decoder's log units, the first
+word is changed and the second is read after it. Only a word that a swipe
+wrote and nothing has touched since is ever changed: not a tapped word, not a
+word the user picked from the bar, not a word followed by a space, punctuation
+or any other key, and only while the text before the cursor still ends with the
+word and its space. A changed word is taken back from what the engine
+learned and the word it changed to is taught in its place.
+
+#### How it was measured
+
+`swipe-eval sentences` takes real sentences. Every word that the swipe
+vocabulary holds is swiped by the generator and decoded with the words before
+it as context. Words outside the vocabulary are taken as tapped: they are never
+decoded, and they stand in the context as written. A generated path too short
+to count as a swipe on the keyboard is a tapped word too. Four readers decode
+the same paths: the decoder alone, a fixed bonus, context scoring, and context
+scoring with look-back. The fixed bonus is the rule of swipe typing's first
+release (1.6 for the model's first guess, 0.15 less for each rank after, for
+its eight best guesses), applied to obadh-lm's next words. Each reader's
+context is its own output, mistakes included, as for a person who never
+corrects a word. The first word of every sentence is treated as typed into an
+empty field. The engine is the keyboard's own bridge built as a Mac library,
+with the bundled model files.
+
+The sentences are public and are not copied into this repository
+(`Tools/Swipe/prepare_sentences.py` reads them from their downloads):
+
+- **Dakshina** (Roark et al., 2020), `dev` and `test`: sentences from Bangla
+  Wikipedia.
+- **BanglaTLit** (Fahim et al., 2024), validation and test: comments from
+  social media.
+
+Dakshina `dev` and BanglaTLit validation are the development split, Dakshina
+`test` and BanglaTLit test the test split. The weights are fitted on BanglaTLit
+validation alone: Dakshina is licensed CC BY-SA 4.0 and Obadh uses it only to
+measure, never to train. The look-back margin was chosen on the development
+split, as the smallest margin tried (2, 3, 4, 5, 6, 8) whose changes from
+right to wrong there were no more than those of Obadh 1.1's look-back (5).
+Nothing was chosen on the test split, which was decoded once.
+
+**The sentences are held out from obadh-lm.** By its model card (Hugging Face
+`unmukto/obadh-lm` at the commit `models.lock` pins), every training sentence
+that shares a 5-gram with a Dakshina dev or test sentence or a BanglaTLit
+validation or test comment was removed (13,948 benchmark sentences; the four
+files read here hold 13,955 distinct lines, which agree up to normalisation),
+and its BanglaTLit data is the train split only. The card records one known
+overlap: 265 of the 2,493 BanglaTLit test comments begin a line of its
+conversational training stream. That was not checked here with the training
+data. The Dakshina numbers below have no such overlap.
+
+About a quarter of the running words are outside the 60,000-word swipe
+vocabulary and were not swiped (27% of Dakshina's, which is full of names, 21%
+of BanglaTLit's).
+
+#### Results
+
+Test split, 63,593 swiped words in 8,414 sentences, iPhone-sized keyboard,
+generated swipes. Intervals are 95% bootstrap intervals over sentences (2,000
+samples, `Tools/Swipe/context_report.py`).
+
+| Reader | First | Top 3 |
+|---|---:|---:|
+| Decoder alone | 82.40% (82.09 to 82.71) | 91.98% (91.77 to 92.18) |
+| Fixed bonus | 83.29% (82.99 to 83.59) | 92.24% (92.04 to 92.46) |
+| Context scoring | 88.31% (88.04 to 88.58) | 94.07% (93.88 to 94.27) |
+| Context scoring with look-back | 88.83% (88.57 to 89.11) | 94.08% (93.89 to 94.27) |
+| Intended word among the decoder's 32 best (ceiling) | 95.57% | |
+| Obadh 1.1 (an n-gram next-word model), context with look-back | 85.28% | 92.79% |
+
+| Gain in first choice over the fixed bonus | Points |
+|---|---:|
+| Context scoring | +5.02 (+4.80 to +5.25) |
+| Context scoring with look-back | +5.54 (+5.30 to +5.76) |
+| of which BanglaTLit comments (19,981 words): 78.17% to 86.75% | +8.58 (+8.08 to +9.06) |
+| of which Dakshina sentences (43,612 words): 85.64% to 89.79% | +4.15 (+3.91 to +4.38) |
+
+Top three rises by 1.83 points (1.70 to 1.95): 3.13 (2.86 to 3.39) on
+BanglaTLit and 1.23 (1.11 to 1.37) on Dakshina. Obadh 1.1 measured 83.14% and
+86.25% first with look-back on the same BanglaTLit and Dakshina words, so the
+gain over it holds on the Wikipedia sentences alone.
+
+The fixed bonus missed 10,624 words. For 7,808 of them (73.5%) the intended
+word was among the 32 candidates the model is asked about, so that is the most
+any re-ranking could recover. Context scoring reads 4,097 of them right and
+gets 904 words wrong that the bonus had right. Net, it removes 30% of the
+errors.
+
+Look-back changed 353 words, 0.56% of swipes: 314 from wrong to right, 4 from
+right to wrong (1.1% of its changes, 6 swipes in 100,000), 35 from one wrong
+word to another. On the development split, where the margin was chosen, it was
+272, 4 and 38. It also mends the first words of sentences, which the empty
+field leaves to the decoder: their first choice rises from 78.95% to 80.24%
+once the second swipe is read.
+
+Other conditions, same test sentences (one decimal):
+
+| Condition | Fixed bonus | Context with look-back |
+|---|---:|---:|
+| Context is the true text (a person who corrects every word), no look-back | 83.6% | 89.1% |
+| A careful swiper (0.6 of the fitted scatter) | 90.7% | 94.8% |
+| Empty field read as a sentence start (not shipped) | 83.3% | 89.3% |
+
+Obadh 1.1 measured 85.28%, 92.50% and 85.67% with context in those three
+conditions.
+
+These are generated swipes. What carries over to people is unknown until
+people's Bangla swipes exist; the generator's errors are scatter around the
+right keys, and real mistakes may be more or less helped by context.
+
 ### Speed and memory
 
 Measured on an Apple silicon Mac, release build, one thread: the Bangla
@@ -254,7 +412,28 @@ vocabulary decodes in 0.6 ms on average and 2.0 ms at the 99th percentile; the
 Isolated decodes of 30 to 150 ms appeared in long runs on a busy machine; they
 do not repeat for the same swipe and look like scheduling, not the decoder.
 
-A phone is slower by some factor that has not been measured.
+Context costs more than the decode. obadh-lm answers per context, not per
+word: a context it has not seen costs one step of the model (about 1.5 ms on
+the Mac) and the normaliser of its rarer-word bands for that context (about
+2 ms), 3.75 ms in all for 32 words, while asking about other words after a
+context already scored costs about 0.05 ms. A swipe asks about its own context
+and, for look-back, about one context for each other reading of the swipe
+before it: 2.4 contexts a swipe on average. Over the 63,593 test swipes on the
+same Mac: the decode 0.60 ms on average and 2.1 ms at the 99th percentile;
+context scoring 4.0 ms (9.5 ms); context scoring with look-back 9.8 ms
+(20.9 ms).
+
+On the simulator (iPhone 17, iOS 27.2, on the same Mac; engine in Release,
+Swift optimised), from finger-up to the word in the document through the
+production controller with the real engine (`SwipeCommitTimingTests`, 225
+swipes): 13.1 ms at the median and 15.2 ms at the 99th percentile, of which
+0.57 ms at the 99th percentile is on the main thread. Obadh 1.1, whose n-gram
+model answered in about 0.1 ms, took 3.8 ms and 7.3 ms in the same test. The
+difference is obadh-lm's cost per context, which is the engine's to reduce:
+in `EngineBudgetTests` one score call takes 3.8 ms at the median and 5.3 ms at
+the 99th percentile. A phone is slower by some factor that has not been
+measured. obadh-lm is the model next words already keep open, so the context
+adds no file.
 
 The vocabulary is a 2.46 MB file that is mapped, so it adds address space but
 almost no dirty memory: the process footprint grew 0.05 MB when it was mapped
@@ -283,10 +462,57 @@ $E memory Resources/ObadhModels/swipe/bn-swipe.bin
 # refit the weights
 $E features english.bin futo-dev.jsonl dev.f32 --stride 2
 python3 Tools/Swipe/fit_weights.py dev.f32 --swift Shared/Sources/Swipe/SwipeDecoderWeights.swift
+
+# sentence context. The engine is the keyboard's own bridge, built as a Mac
+# library from the published crate, with the bundled model files.
+cargo rustc --manifest-path rust/ObadhBridge/Cargo.toml --release --locked --crate-type cdylib
+python3 Tools/Swipe/prepare_sentences.py <obadh-romanization-data> sentences.tsv
+C="Resources/ObadhModels/swipe/bn-swipe.bin sentences.tsv \
+   --engine rust/ObadhBridge/target/release/libobadh_ios_bridge.dylib \
+   --models Resources/ObadhEngine"
+$E sentences ${=C} --split test --results test.tsv
+python3 Tools/Swipe/context_report.py test.tsv
+$E sentences ${=C} --split test --context gold
+$E sentences ${=C} --split test --sloppiness 0.6
+$E sentences ${=C} --split test --empty-field context
+
+# isolated words: 50,000 running words of the test sentences, each alone
+python3 -c 'import random, sys
+random.seed(7)
+rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1], encoding="utf-8")]
+words = [(r[1], w) for r in rows if r[0] == "test" for w in r[3].split()]
+for i in range(50000):
+    source, word = random.choice(words)
+    print(f"test\t{source}\t{i}.0\t{word}")' sentences.tsv > isolated.tsv
+I="Resources/ObadhModels/swipe/bn-swipe.bin isolated.tsv \
+   --engine rust/ObadhBridge/target/release/libobadh_ios_bridge.dylib \
+   --models Resources/ObadhEngine --split test"
+$E sentences ${=I}
+$E sentences ${=I} --empty-field context
+
+# refit the context weights (BanglaTLit validation only), then choose the margin
+$E sentences ${=C} --split dev --source banglatlit --features dev-context.f32
+python3 Tools/Swipe/fit_context.py dev-context.f32 --swift Shared/Sources/Swipe/SwipeContextWeights.swift \
+  --margin 4.0 --alternatives 3 --pool 32
+for m in 2 3 4 5 6 8; do $E sentences ${=C} --split dev --set lookBackMargin=$m; done
+
+# the cost of a swipe on a simulator or device: engine queue, and finger-up to commit
+TEST_RUNNER_OBADH_BUDGETS=1 xcodebuild test -project Obadh.xcodeproj -scheme Obadh \
+  -configuration Release -destination <device> -only-testing:ObadhEngineTests/EngineBudgetTests
+TEST_RUNNER_OBADH_BUDGETS=1 xcodebuild test -project Obadh.xcodeproj \
+  -scheme ObadhKeyboardLifecycleTests -destination <simulator> SWIFT_OPTIMIZATION_LEVEL=-O \
+  -only-testing:ObadhKeyboardLifecycleTests/SwipeCommitTimingTests
 ```
+
+`${=C}` is zsh's word splitting; in bash write `$C`.
 
 ## Tests
 
+- `swift test --filter SwipeContextTests`: the fitted weights' direction,
+  re-ranking with obadh-lm's answer and a hidden word put last, the empty field
+  read by the decoder alone, the model asked about the decoder's pool after the
+  whole text before the cursor, the look-back decision and its margin, and
+  which swiped words are offered for look-back at all.
 - `swift test --filter SwipeDecoderTests`: the vocabulary's checksum and engine
   pin, rejection of damaged files, clean paths of common words, the same swipe
   on small and large keyboards, the tap-or-swipe rule, spacing and backspace
@@ -296,9 +522,17 @@ python3 Tools/Swipe/fit_weights.py dev.f32 --swift Shared/Sources/Swipe/SwipeDec
   surface and controller with a scripted finger. What stays a tap, what
   becomes a swipe, coexistence with slides, two thumbs, the space-bar cursor,
   delete and long press, the fields that are never swiped, and that the same
-  taps leave the same text with the feature on and off. The decoder's first
-  reading is what commits (`sara` gives সারা), and a following swipe never
-  changes it (`sara` then `diyeche` gives সারা দিয়েছে).
+  taps leave the same text with the feature on and off. With the real engine
+  and model: a second swipe changes the first word (`sara` then `diyeche`
+  gives সাড়া দিয়েছে where `sara` alone gives সারা), leaves it when the pair
+  reads no better, and never changes a tapped word, a word followed by the
+  space key, a word chosen from the bar, or a word in a document that changed.
+- `ObadhKeyboardLifecycleTests/KeyboardEngineSessionTests`: a look-back change
+  takes back what the first reading taught and teaches its replacement, and
+  the first swipe in a field asks the model nothing.
+- `ObadhKeyboardLifecycleTests/SwipeCommitTimingTests` and the swipe case of
+  `ObadhEngineTests/EngineBudgetTests`: the timings under
+  [Speed and memory](#speed-and-memory). They run only when asked.
 - `ObadhKeyboardUITests/KeyboardSwipeTypingUITests`: real touches. A
   multi-point finger path goes through the system to the extension in a host
   app's field. XCTest's public gestures only draw straight lines, so the test
@@ -328,15 +562,27 @@ swipes a straight path through those keys.
   path with their lower-case forms and are told apart by frequency only.
 - **No English.** Obadh on iOS has no English layout, so there is nothing to
   swipe English on. The decoder itself is language neutral.
-- **No sentence context.** A swipe is read from its path alone, so a word
-  that shares its path with a commoner one (আদা and আড্ডা) loses until the
-  user picks it from the bar. The sentence before a swipe could reorder the
-  alternatives without changing what commits; that is not done, because it has
-  not been measured to help.
+- **Context is measured on generated swipes only,** and on sentences from
+  Wikipedia and social media comments. It removes about 30% of first-choice
+  errors there, more on comments than on Wikipedia text. See
+  [Results](#results).
+- **Context costs about 4 ms a context on the simulator.** With look-back a
+  swipe takes about 13 ms from finger-up to its word (15 ms at the 99th
+  percentile), against about 4 ms (7 ms) in Obadh 1.1 with its n-gram model.
+  It runs on the engine queue, never on the main thread. Making it cheaper is
+  the engine's work.
+- **A look-back change is silent.** The earlier word changes with no cue, and
+  the bar then holds the later swipe's readings, so the changed word can only be
+  put back by retyping it. One change in eighty-eight was wrong on the test split,
+  one in seventy-nine on the development split.
+- **The empty field gets no context,** by decision, not by necessity. Reading
+  it as a sentence start helps the first words of real sentences and costs 2.4
+  points on words drawn as often as they are used.
 - **Swiped words teach the engine** as automatic choices; backspace right
-  after a swipe takes that back, and choosing another reading takes it back
-  and teaches the chosen word as a tap. The decoder itself does not learn a
-  user's swiping.
+  after a swipe takes that back, choosing another reading takes it back and
+  teaches the chosen word as a tap, and a look-back change takes back the
+  first reading and teaches the word it changed to. The decoder itself does
+  not learn a user's swiping.
 - **No haptic or sound on commit,** and the trail's width, colour strength and
   lifetime are first guesses.
 - **VoiceOver** turns the feature off; that path has no automated test.
@@ -347,7 +593,8 @@ swipes a straight path through those keys.
 In the engine, eventually. The decoder is geometry plus a vocabulary, with no
 platform in it: it takes key centres, a path and a word list. The vocabulary is
 the inverse of the engine's own transliteration rules, pinned to the engine's
-word list and filtered by the engine's safety list. Android
+word list and filtered by the engine's safety list, and the context term reads
+obadh-lm's probabilities through the engine already. Android
 would gain the most, since its Bangla glide typing currently rests on a closed
 decoder that its Play build has to leave out.
 
@@ -357,6 +604,21 @@ context and returns packed candidates with scores. Clients keep what is theirs:
 when a touch becomes a swipe, the trail, spacing, backspace and what the bar
 shows. This follows the split already in place for autocorrect, where the
 engine supplies mechanism and the client owns policy.
+
+The context term uses the engine's C ABI as it is:
+
+```c
+size_t obadh_session_score(ObadhSession *session,
+                           const uint8_t *committed, size_t committed_len,
+                           const uint8_t *words, size_t words_len,
+                           uint8_t *out, size_t cap, uint32_t *status);
+```
+
+`words` is a packed list of up to 64 words. The session is brought to the
+committed text, and the answer is one record per word: obadh-lm's log
+probability of the word after the sentence so far, and flags for a word the
+model knows and a word the safety list hides there. How the scores are weighed
+against a path is the client's, fitted on the client's own decoder.
 
 The Swift implementation here is the prototype; its measurements, weights,
 generator and tests are meant to move with it.
