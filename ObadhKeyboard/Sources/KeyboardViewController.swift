@@ -3072,6 +3072,8 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func beginTouch(on key: KeyboardKey) {
+        let handler = TypingSignposts.begin("touch_handler", Self.signpostKind(key))
+        defer { TypingSignposts.end(handler) }
         // A key goes before a swipe's preparation or a held space's prefetch
         // that has not started.
         swipeSession.cancelPreparation()
