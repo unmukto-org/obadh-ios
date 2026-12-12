@@ -138,6 +138,11 @@ final class KeyboardTestViewController: UIViewController {
             .first { $0.hasPrefix(seedPrefix) }
             .map { String($0.dropFirst(seedPrefix.count)) } ?? ""
         textView.accessibilityLabel = "Obadh keyboard test field"
+        // `--name-field` makes the field one for a person's name, so a capture
+        // shows what the keyboard offers there.
+        if ProcessInfo.processInfo.arguments.contains("--name-field") {
+            textView.textContentType = .name
+        }
         if let accessoryHeight {
             let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: accessoryHeight))
             bar.items = [UIBarButtonItem(title: "accessory", style: .plain, target: nil, action: nil)]
