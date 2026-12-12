@@ -78,9 +78,12 @@ struct PrivacyView: View {
         clearState = .clearing
         Task.detached(priority: .userInitiated) {
             let store = PersonalStore.shared()
-            let cleared = store.requestClear() != nil
+            let outcome = store.requestClear()
             store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
-            if cleared { notify_post(PersonalStore.clearedNotification) }
+            // A running keyboard honours a marker that moved, even when
+            // something could not be deleted.
+            if outcome.generation != nil { notify_post(PersonalStore.clearedNotification) }
+            let cleared = if case .cleared = outcome { true } else { false }
             await MainActor.run {
                 withAnimation { clearState = cleared ? .cleared : .failed }
             }

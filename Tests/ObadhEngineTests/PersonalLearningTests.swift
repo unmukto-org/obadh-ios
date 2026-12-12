@@ -86,7 +86,7 @@ struct PersonalLearningTests {
         sync.noteLearned()
         sync.save()
 
-        let marker = try #require(store.requestClear())
+        let marker = try #require(store.requestClear().generation)
         #expect(marker == 1)
         #expect(store.storeURL.map { FileManager.default.fileExists(atPath: $0.path) } == false)
 
@@ -115,7 +115,7 @@ struct PersonalLearningTests {
         _ = teach(keyboard)
         sync.noteLearned()
 
-        let marker = try #require(store.requestClear())
+        let marker = try #require(store.requestClear().generation)
         sync.save()
         #expect(keyboard.generation == marker)
         #expect(!keyboard.isProtected(Self.word))
@@ -133,7 +133,7 @@ struct PersonalLearningTests {
         let writer = client()
         _ = teach(writer)
         let bytes = writer.exportStore()
-        _ = try #require(store.requestClear())
+        _ = try #require(store.requestClear().generation)
         try bytes.write(to: try #require(store.storeURL))
 
         let reader = client()

@@ -179,8 +179,12 @@ step, deletes everything else in the directory: the store, its aside copies,
 the 0.x snapshot and any temporary file an interrupted atomic write left
 (`<name>.sb-…`, a hidden `.dat…` file, a "(A Document Being Saved By …)"
 folder), since each can hold learned words. It then posts a Darwin
-notification. The work runs off the main thread; if the marker cannot be
-written (a full disk) the screen says the clear failed and nothing is deleted.
+notification. The work runs off the main thread. If the marker is there but
+cannot be read (before the first unlock, or not a number), or cannot be
+written (a full disk), the screen says the clear failed and nothing is
+deleted. If something it had to delete is still there afterwards, the screen
+says the clear failed too: the marker has moved, so no keyboard loads or saves
+those words again, and the next clear deletes them.
 A running keyboard clears at once on the notification and checks the marker
 again whenever it appears, so cleared words are never offered or saved again.
 

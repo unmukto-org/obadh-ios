@@ -399,7 +399,7 @@ final class KeyboardEngineSessionTests: XCTestCase {
         try space(controller)
         XCTAssertFalse(engine.learned.isEmpty)
         let store = try XCTUnwrap(SessionKeyboardController.lastStore)
-        XCTAssertEqual(store.requestClear(), 1)
+        XCTAssertEqual(store.requestClear(), .cleared(1))
         notify_post(PersonalStore.clearedNotification)
         let deadline = Date().addingTimeInterval(5)
         while engine.base.generation < 1, Date() < deadline { try settle(controller) }

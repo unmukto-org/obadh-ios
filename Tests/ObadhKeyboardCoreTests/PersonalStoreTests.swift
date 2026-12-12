@@ -76,10 +76,10 @@ final class PersonalStoreTests: XCTestCase {
         handle.words = ["আমি"]
         sync.noteLearned()
         sync.save()
-        XCTAssertEqual(store.requestClear(), 1)
+        XCTAssertEqual(store.requestClear(), .cleared(1))
         XCTAssertEqual(store.readMarker(), 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path))
-        XCTAssertEqual(store.requestClear(), 2)
+        XCTAssertEqual(store.requestClear(), .cleared(2))
         XCTAssertEqual(try String(contentsOf: XCTUnwrap(store.markerURL), encoding: .utf8), "2\n")
     }
 
@@ -87,7 +87,7 @@ final class PersonalStoreTests: XCTestCase {
         let (sync, handle) = loaded()
         handle.words = ["আমি"]
         sync.noteLearned()
-        XCTAssertEqual(store.requestClear(), 1)
+        XCTAssertEqual(store.requestClear(), .cleared(1))
         sync.save()
         XCTAssertEqual(handle.generation, 1)
         XCTAssertEqual(handle.words, [])
@@ -168,7 +168,7 @@ final class PersonalStoreTests: XCTestCase {
 
         // The app can write; the keyboard is told and forgets.
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
-        XCTAssertEqual(store.requestClear(), 1)
+        XCTAssertEqual(store.requestClear(), .cleared(1))
         sync.honourClearMarker()
         XCTAssertEqual(handle.words, [])
     }
@@ -182,7 +182,7 @@ final class PersonalStoreTests: XCTestCase {
         sync.noteLearned()
         sync.save()
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
-        XCTAssertNil(store.requestClear())
+        XCTAssertEqual(store.requestClear(), .refused)
         XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path))
         XCTAssertEqual(store.readMarker(), 0)
     }
@@ -195,6 +195,54 @@ final class PersonalStoreTests: XCTestCase {
         XCTAssertEqual(sync.state, .unloaded)
         XCTAssertEqual(handle.imports, 0)
         XCTAssertEqual(store.save(generation: 0, export: handle.exportStore), .failed)
+    }
+
+    /// A marker that is there but cannot be read gives no generation known to
+    /// be past what a running keyboard holds, so the clear is refused and
+    /// reported, with nothing written or deleted.
+    func testAClearOverAMarkerThatCannotBeReadIsRefused() throws {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        XCTAssertEqual(store.requestClear(), .cleared(1))
+        handle.words = ["আমি"]
+        try handle.exportStore().write(to: XCTUnwrap(store.storeURL))
+        let marker = try XCTUnwrap(store.markerURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: marker.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: marker.path) }
+        XCTAssertNil(store.readMarker())
+        XCTAssertEqual(store.requestClear(), .refused)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: marker.path)
+        XCTAssertEqual(store.readMarker(), 1, "The marker is as it was")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path))
+
+        try Data("not a number".utf8).write(to: marker)
+        XCTAssertEqual(store.requestClear(), .refused)
+        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "not a number")
+    }
+
+    /// The marker moves first, so no keyboard loads or saves the words again,
+    /// but a snapshot that could not be deleted is still on disk: the clear
+    /// says it failed, and the next one deletes it.
+    func testAClearThatCannotDeleteTheStoreReportsIt() throws {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        let refusing = PersonalStore(directory: directory, fileManager: RefusingRemoval())
+        XCTAssertEqual(refusing.requestClear(), .incomplete(1))
+        XCTAssertEqual(store.readMarker(), 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path))
+        XCTAssertEqual(store.requestClear(), .cleared(2))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path))
+    }
+
+    private final class RefusingRemoval: FileManager, @unchecked Sendable {
+        override func removeItem(at url: URL) throws {
+            if url.lastPathComponent == PersonalStore.storeName { throw CocoaError(.fileWriteNoPermission) }
+            try super.removeItem(at: url)
+        }
     }
 
     func testTheZeroXDataIsRemovedOnce() throws {
@@ -246,7 +294,7 @@ final class PersonalStoreTests: XCTestCase {
         sync.noteLearned()
         sync.save()
         _ = try writeLeftovers()
-        XCTAssertEqual(store.requestClear(), 1)
+        XCTAssertEqual(store.requestClear(), .cleared(1))
         XCTAssertEqual(try entries(), [PersonalStore.markerName, PersonalStore.lockName])
         XCTAssertEqual(store.readMarker(), 1)
     }

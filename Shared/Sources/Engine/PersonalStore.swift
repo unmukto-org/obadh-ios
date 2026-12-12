@@ -130,26 +130,48 @@ struct PersonalStore: @unchecked Sendable {
         case failed
     }
 
+    /// What a clear did.
+    enum ClearOutcome: Equatable {
+        /// The marker is at this generation and nothing learned is left beside it.
+        case cleared(UInt64)
+        /// The marker moved to this generation, so no keyboard loads or saves
+        /// what was learned before it, but something could not be deleted: it
+        /// stays on disk until a clear succeeds.
+        case incomplete(UInt64)
+        /// Nothing was written or deleted: a marker that exists but cannot be
+        /// read (before the first unlock, or not a number) gives no generation
+        /// known to be past what a running keyboard holds, or the marker could
+        /// not be written.
+        case refused
+
+        /// The generation the marker moved to, nil when it did not move.
+        var generation: UInt64? {
+            switch self {
+            case let .cleared(generation), let .incomplete(generation): generation
+            case .refused: nil
+            }
+        }
+    }
+
     /// The app's clear: raises the marker past every snapshot written so far
     /// and deletes everything else in the directory (the snapshot, its aside
     /// copies, the 0.x snapshot, temporary files an interrupted write left), in
-    /// one locked transaction. Returns the new generation, or nil when the
-    /// marker could not be written. File I/O: call it off the main thread.
+    /// one locked transaction. File I/O: call it off the main thread.
     @discardableResult
-    func requestClear() -> UInt64? {
-        guard let markerURL, let directory else { return nil }
-        return withLock { () -> UInt64? in
-            let current = readMarker() ?? 0
+    func requestClear() -> ClearOutcome {
+        guard let markerURL, let directory else { return .refused }
+        return withLock { () -> ClearOutcome in
+            guard let current = readMarker() else { return .refused }
             let next = current &+ 1
             do {
                 try Data("\(next)\n".utf8).write(
                     to: markerURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             } catch {
-                return nil
+                return .refused
             }
-            removeEntries(in: directory) { $0 != Self.markerName && $0 != Self.lockName }
-            return next
-        } ?? nil
+            let left = removeEntries(in: directory) { $0 != Self.markerName && $0 != Self.lockName }
+            return left.isEmpty ? .cleared(next) : .incomplete(next)
+        } ?? .refused
     }
 
     /// Keeps an unreadable snapshot as `<name>.unreadable-<timestamp>` so the
@@ -169,7 +191,7 @@ struct PersonalStore: @unchecked Sendable {
     /// I/O: call it off the main thread.
     func removeLegacyData(defaults: UserDefaults?) {
         if let directory {
-            _ = withLock { removeEntries(in: directory, where: Self.isLegacyOrLeftover) }
+            _ = withLock { _ = removeEntries(in: directory, where: Self.isLegacyOrLeftover) }
         }
         if let defaults, defaults.object(forKey: Self.legacyLearnedWordsKey) != nil {
             defaults.removeObject(forKey: Self.legacyLearnedWordsKey)
@@ -186,11 +208,26 @@ struct PersonalStore: @unchecked Sendable {
             || name.hasPrefix("(A Document Being Saved By")
     }
 
-    private func removeEntries(in directory: URL, where shouldRemove: (String) -> Bool) {
-        let names = (try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? []
-        for name in names where shouldRemove(name) {
-            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
+    /// Deletes the entries `shouldRemove` picks and returns the names of those
+    /// still there afterwards. A directory that cannot be listed while it
+    /// exists counts as one entry left.
+    private func removeEntries(in directory: URL, where shouldRemove: (String) -> Bool) -> [String] {
+        let names: [String]
+        do {
+            names = try fileManager.contentsOfDirectory(atPath: directory.path)
+        } catch {
+            return fileManager.fileExists(atPath: directory.path) ? [directory.lastPathComponent] : []
         }
+        var left: [String] = []
+        for name in names where shouldRemove(name) {
+            let url = directory.appendingPathComponent(name)
+            do {
+                try fileManager.removeItem(at: url)
+            } catch {
+                if fileManager.fileExists(atPath: url.path) { left.append(name) }
+            }
+        }
+        return left
     }
 
     /// Runs `body` holding the interprocess lock; nil when the lock cannot be
