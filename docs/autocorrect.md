@@ -166,15 +166,22 @@ queue:
   nothing is saved; the next appearance of the keyboard loads it.
 - It saves two seconds after the first learn of a burst, and when the keyboard
   goes away. Before every save it reads the marker under the lock: if the app
-  cleared since, the keyboard clears too and writes nothing.
+  cleared since, the keyboard clears too and writes nothing. An empty export
+  is a failed one and never replaces the file; the next save tries again.
 - Without Full Access the keyboard cannot write the App Group: learning lives
   in memory for that session, and a clear still applies.
 
-Clear Learned Words in the app raises the marker and deletes the store in one
-locked step, then posts a Darwin notification. A running keyboard clears at
-once on the notification and checks the marker again whenever it appears, so
-cleared words are never offered or saved again.
+Clear Learned Words in the app raises the marker and, in the same locked
+step, deletes everything else in the directory: the store, its aside copies,
+the 0.x snapshot and any temporary file an interrupted atomic write left
+(`<name>.sb-…`, a hidden `.dat…` file, a "(A Document Being Saved By …)"
+folder), since each can hold learned words. It then posts a Darwin
+notification. If the marker cannot be written (a full disk) nothing is
+deleted. A running keyboard clears at once on the notification and checks the
+marker again whenever it appears, so cleared words are never offered or saved
+again.
 
 Learned data in formats the engine does not import (a learned-word list in the
 shared defaults and an autosuggest snapshot beside the store) is deleted once
-by the app and the keyboard.
+by the app and the keyboard, under the lock, with the temporary files of an
+interrupted write.

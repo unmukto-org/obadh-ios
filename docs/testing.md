@@ -14,9 +14,10 @@ generated artifacts* without a simulator. `KeyboardComposerTests` drive the
 composer against a fixture engine (smileys, the ranked merge, word emoji, the
 gate on the generator's order); `PreeditBoundTests` cover the engine's bound
 on one word's keys and the escape the unbounded literal needs;
-`PersonalStoreTests` cover the clear marker,
-unreadable and read-only stores, and removal of data the engine does not
-import.
+`PersonalStoreTests` cover the clear marker, unreadable and read-only stores,
+a clear that cannot write, an empty export that must not replace the store,
+and removal of every leftover copy (aside copies, interrupted-write temporary
+files, data the engine does not import).
 
 ## Engine integration tests (`Tests/ObadhEngineTests`)
 

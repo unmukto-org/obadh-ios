@@ -173,6 +173,20 @@ final class PersonalStoreTests: XCTestCase {
         XCTAssertEqual(handle.words, [])
     }
 
+    /// A clear that cannot write its marker (a full disk, no access) reports
+    /// failure and deletes nothing, so the keyboard's next save cannot bring
+    /// back what the user believes is gone without the app saying so.
+    func testAClearThatCannotWriteReportsItAndDeletesNothing() throws {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        XCTAssertNil(store.requestClear())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path))
+        XCTAssertEqual(store.readMarker(), 0)
+    }
+
     func testAMarkerThatIsNotANumberBlocksLoadingAndSaving() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data("not a number".utf8).write(to: XCTUnwrap(store.markerURL))
@@ -198,5 +212,94 @@ final class PersonalStoreTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: PersonalStore.legacyLearnedWordsKey))
         XCTAssertEqual(defaults.object(forKey: "keyboard.autoInsertCorrections") as? Bool, true, "Settings stay")
         store.removeLegacyData(defaults: defaults)
+    }
+
+    // MARK: Nothing learned outlives a clear, and nothing wipes it by accident
+
+    /// The names an interrupted atomic write, an unreadable snapshot and the
+    /// 0.x release leave beside the store, each holding learned words.
+    private func writeLeftovers() throws -> [String] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let names = [
+            PersonalStore.legacySnapshotName,
+            PersonalStore.legacySnapshotName + ".sb-1a2b3c4d-Qw3rTy",
+            PersonalStore.storeName + ".sb-5e6f7a8b-AsDfGh",
+            PersonalStore.storeName + ".unreadable-1765000000",
+            ".dat.nosync1a2b.XyZ123",
+        ]
+        for name in names {
+            try Data("FAKE 0 আমি".utf8).write(to: directory.appendingPathComponent(name))
+        }
+        let saving = directory.appendingPathComponent("(A Document Being Saved By ObadhKeyboard)", isDirectory: true)
+        try FileManager.default.createDirectory(at: saving, withIntermediateDirectories: true)
+        try Data("FAKE 0 আমি".utf8).write(to: saving.appendingPathComponent(PersonalStore.storeName))
+        return names + [saving.lastPathComponent]
+    }
+
+    private func entries() throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: directory.path))
+    }
+
+    func testAClearRemovesEveryCopyOfWhatWasLearned() throws {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        _ = try writeLeftovers()
+        XCTAssertEqual(store.requestClear(), 1)
+        XCTAssertEqual(try entries(), [PersonalStore.markerName, PersonalStore.lockName])
+        XCTAssertEqual(store.readMarker(), 1)
+    }
+
+    func testTheZeroXRemovalTakesItsLeftoversAndKeepsTheStore() throws {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        let leftovers = try writeLeftovers()
+        let aside = PersonalStore.storeName + ".unreadable-1765000000"
+        store.removeLegacyData(defaults: nil)
+        let remaining = try entries()
+        XCTAssertEqual(remaining, [PersonalStore.storeName, PersonalStore.lockName, aside],
+                       "The store stays, and an aside copy goes only with a clear")
+        XCTAssertEqual(Set(leftovers).subtracting(remaining), Set(leftovers).subtracting([aside]))
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(store.storeURL)), handle.exportStore())
+    }
+
+    /// A failed export is empty. Writing it would wipe the store, so the file
+    /// stays as it was and the next save tries again.
+    func testAnEmptyExportNeverReplacesTheStore() throws {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        let saved = try Data(contentsOf: XCTUnwrap(store.storeURL))
+
+        XCTAssertEqual(store.save(generation: handle.generation, export: { Data() }), .exportFailed)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(store.storeURL)), saved)
+
+        let failing = FailingExport(handle)
+        let failingSync = PersonalSync(store: store, handle: failing, now: { 1_000 })
+        failingSync.load()
+        failingSync.noteLearned()
+        failingSync.save()
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(store.storeURL)), saved)
+        XCTAssertTrue(failingSync.dirty, "Still to be saved")
+        failing.fails = false
+        handle.words = ["আমি", "তুমি"]
+        failingSync.save()
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(store.storeURL)), handle.exportStore())
+    }
+
+    private final class FailingExport: PersonalStoreHandle {
+        let base: FakeHandle
+        var fails = true
+        init(_ base: FakeHandle) { self.base = base }
+        func importStore(_ bytes: Data, marker: UInt64, now: UInt64) -> UInt32 {
+            base.importStore(bytes, marker: marker, now: now)
+        }
+        func exportStore() -> Data { fails ? Data() : base.exportStore() }
+        var generation: UInt64 { base.generation }
+        func clear(generation: UInt64) { base.clear(generation: generation) }
     }
 }

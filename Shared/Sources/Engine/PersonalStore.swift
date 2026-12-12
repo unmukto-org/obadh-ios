@@ -6,7 +6,8 @@ import Foundation
 /// - The keyboard is the one writer. It saves the engine's `OBPERSONAL_V4`
 ///   snapshot with an atomic replace.
 /// - The app clears by raising a durable clear marker (a generation number)
-///   and deleting the snapshot in the same locked transaction. The engine
+///   and deleting the snapshot, with every other copy of what was learned
+///   beside it, in the same locked transaction. The engine
 ///   loads any snapshot of an older generation as an empty store, and a
 ///   running keyboard checks the marker before every save, so cleared data
 ///   never comes back.
@@ -16,6 +17,10 @@ import Foundation
 ///   it: learning then lives in memory only, and a clear still applies.
 /// - Before the first unlock the files cannot be read. That is not a corrupt
 ///   store: nothing is saved until a later load succeeds.
+/// - The directory holds nothing but learning: the snapshot, the marker, the
+///   lock, aside copies of an unreadable snapshot, and what the 0.x releases
+///   wrote. An atomic write that is cut short (the process killed, a full
+///   disk) can leave a temporary sibling holding learned words.
 struct PersonalStore: @unchecked Sendable {
     enum Read: Equatable {
         /// No snapshot on disk.
@@ -96,13 +101,16 @@ struct PersonalStore: @unchecked Sendable {
     // MARK: - Writing
 
     /// Saves a snapshot unless the marker has moved past `generation`, in which
-    /// case the caller clears to the marker and nothing is written.
+    /// case the caller clears to the marker and nothing is written. An empty
+    /// export is a failed one (the engine's snapshot always has a header), and
+    /// it never replaces the file: that would wipe everything learned.
     func save(generation: UInt64, export: () -> Data) -> SaveOutcome {
         guard let storeURL else { return .failed }
         return withLock { () -> SaveOutcome in
             guard let marker = readMarker() else { return .failed }
             if marker > generation { return .cleared(marker) }
             let data = export()
+            guard !data.isEmpty else { return .exportFailed }
             do {
                 try data.write(to: storeURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 return .saved
@@ -116,15 +124,20 @@ struct PersonalStore: @unchecked Sendable {
         case saved
         /// The app cleared to this generation; nothing was written.
         case cleared(UInt64)
+        /// The engine gave no snapshot; the file was left as it was.
+        case exportFailed
+        /// The file could not be written (no write access, a full disk).
         case failed
     }
 
     /// The app's clear: raises the marker past every snapshot written so far
-    /// and deletes the snapshot, in one locked transaction. Returns the new
-    /// generation, or nil when it could not be written.
+    /// and deletes everything else in the directory (the snapshot, its aside
+    /// copies, the 0.x snapshot, temporary files an interrupted write left), in
+    /// one locked transaction. Returns the new generation, or nil when the
+    /// marker could not be written. File I/O: call it off the main thread.
     @discardableResult
     func requestClear() -> UInt64? {
-        guard let markerURL, let storeURL else { return nil }
+        guard let markerURL, let directory else { return nil }
         return withLock { () -> UInt64? in
             let current = readMarker() ?? 0
             let next = current &+ 1
@@ -134,7 +147,7 @@ struct PersonalStore: @unchecked Sendable {
             } catch {
                 return nil
             }
-            try? fileManager.removeItem(at: storeURL)
+            removeEntries(in: directory) { $0 != Self.markerName && $0 != Self.lockName }
             return next
         } ?? nil
     }
@@ -149,14 +162,34 @@ struct PersonalStore: @unchecked Sendable {
         try? fileManager.moveItem(at: storeURL, to: aside)
     }
 
-    /// Deletes what the 0.x releases learned. Their formats do not import into
-    /// the engine's store, so they are dropped once, wherever they can be.
+    /// Deletes what the 0.x releases learned, with any temporary file an
+    /// interrupted write left beside it. Their formats do not import into the
+    /// engine's store, so they are dropped once, wherever they can be. Runs
+    /// under the lock, so no write in progress loses its temporary file. File
+    /// I/O: call it off the main thread.
     func removeLegacyData(defaults: UserDefaults?) {
         if let directory {
-            try? fileManager.removeItem(at: directory.appendingPathComponent(Self.legacySnapshotName))
+            _ = withLock { removeEntries(in: directory, where: Self.isLegacyOrLeftover) }
         }
         if let defaults, defaults.object(forKey: Self.legacyLearnedWordsKey) != nil {
             defaults.removeObject(forKey: Self.legacyLearnedWordsKey)
+        }
+    }
+
+    /// The 0.x snapshot and its temporary siblings, and the temporary files of
+    /// an atomic write that was cut short: Foundation names them after the
+    /// file (`<name>.sb-…` in a sandbox), hides them (`.dat…`), or puts them in
+    /// a "(A Document Being Saved By …)" folder. Never the snapshot, the
+    /// marker, the lock or an aside copy.
+    static func isLegacyOrLeftover(_ name: String) -> Bool {
+        name.hasPrefix(legacySnapshotName) || name.hasPrefix(".") || name.contains(".sb-")
+            || name.hasPrefix("(A Document Being Saved By")
+    }
+
+    private func removeEntries(in directory: URL, where shouldRemove: (String) -> Bool) {
+        let names = (try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where shouldRemove(name) {
+            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
         }
     }
 
@@ -270,6 +303,9 @@ final class PersonalSync: @unchecked Sendable {
         case let .cleared(marker):
             handle.clear(generation: marker)
             dirty = false
+        case .exportFailed:
+            // Still dirty: the next save tries again.
+            break
         case .failed:
             writable = false
         }
