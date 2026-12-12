@@ -45,12 +45,14 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   (sync, next words, a swipe's context) in any field Obadh composes Bangla in,
   ranking where correction is allowed, learning in ordinary text. A secure
   field gives the engine nothing, and the first sync in a field reads that
-  field.
+  field. In an email, URL, password or ASCII field a letter asks the host for
+  nothing; as in 1.1, only a key that may start a smiley reads the text
+  before it.
 - An empty or failed export never replaces the saved store. Clear Learned
   Words runs off the main thread, removes every copy of what was learned
   (aside copies, temporary files of an interrupted write, the 0.x snapshot),
-  and says when it fails: when its marker cannot be read, or something it
-  had to delete is still there.
+  and says when it fails: when its marker cannot be read or written, or
+  something it had to delete is still there.
 - Every keyboard controller in the process shares the engine's one personal
   store and one sync, which loads the saved store once: a second controller
   made while the first has a save waiting keeps what the first learned.
@@ -68,7 +70,8 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
   look-back margin (4.0) chosen on the development split. On 1.1's test split
   (63,593 generated swipes in real sentences) first choice is 88.83% and top
   three 94.08%, against 85.28% and 92.79% in 1.1; look-back makes 314 words
-  right and 4 wrong. A look-back change takes back what the first reading
+  right and 4 wrong. A swiped word is learned after the whole text before it,
+  as a tapped word is. A look-back change takes back what the first reading
   taught and teaches its replacement. A swipe takes about 13 ms from
   finger-up to its word on the simulator (15 ms at the 99th percentile,
   against 7 ms in 1.1), almost all of it obadh-lm's cost per context on the

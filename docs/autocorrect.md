@@ -192,6 +192,11 @@ those words again, and the next clear deletes them.
 A running keyboard clears at once on the notification and checks the marker
 again whenever it appears, so cleared words are never offered or saved again.
 
+Learned data in formats the engine does not import (a learned-word list in the
+shared defaults and an autosuggest snapshot beside the store) is deleted once
+by the app and the keyboard, off the main thread and under the lock, with the
+temporary files of an interrupted write.
+
 ### Where the keyboard stands with the App Group
 
 When the model opens the keyboard probes the group and logs one line,
@@ -219,8 +224,3 @@ time it opens. It is off.
 Learning an earlier build kept in the process's own
 `Application Support/ObadhKeyboard` is out of the app's reach, so it is
 deleted with the data in formats the engine does not import.
-
-Learned data in formats the engine does not import (a learned-word list in the
-shared defaults and an autosuggest snapshot beside the store) is deleted once
-by the app and the keyboard, off the main thread and under the lock, with the
-temporary files of an interrupted write.

@@ -542,8 +542,10 @@ TEST_RUNNER_OBADH_BUDGETS=1 xcodebuild test -project Obadh.xcodeproj \
 - `swift test --filter SwipeDecoderTests`: the vocabulary's checksum and engine
   pin, rejection of damaged files, clean paths of common words, the same swipe
   on small and large keyboards, the tap-or-swipe rule, spacing and backspace
-  bookkeeping, ordered delivery of decodes, and a regression gate of 600
-  generated swipes (first choice at least 80%, top three at least 89%).
+  bookkeeping, the whole text before a swiped word as it is learned (a
+  conjunct formed across the join included), ordered delivery of decodes, and
+  a regression gate of 600 generated swipes (first choice at least 80%, top
+  three at least 89%).
 - `ObadhKeyboardLifecycleTests/KeyboardSwipeTypingTests`: the production touch
   surface and controller with a scripted finger. What stays a tap, what
   becomes a swipe, coexistence with slides, two thumbs, the space-bar cursor,
@@ -553,9 +555,13 @@ TEST_RUNNER_OBADH_BUDGETS=1 xcodebuild test -project Obadh.xcodeproj \
   gives সাড়া দিয়েছে where `sara` alone gives সারা), leaves it when the pair
   reads no better, and never changes a tapped word, a word followed by the
   space key, a word chosen from the bar, or a word in a document that changed.
+  A letter or space landing before the decode finishes waits at its release,
+  not its touch-down, and still follows the swiped word; a delete waits at
+  touch-down and takes the whole word back.
 - `ObadhKeyboardLifecycleTests/KeyboardEngineSessionTests`: a look-back change
-  takes back what the first reading taught and teaches its replacement, and
-  the first swipe in a field asks the model nothing.
+  takes back what the first reading taught and teaches its replacement, the
+  first swipe in a field asks the model nothing, and a swipe whose finger-up
+  comes before the one before it is decoded is read after it.
 - `ObadhKeyboardLifecycleTests/SwipeCommitTimingTests` (finger-up to the
   word, and a space at once after a swipe) and the swipe case of
   `ObadhEngineTests/EngineBudgetTests`: the timings under
