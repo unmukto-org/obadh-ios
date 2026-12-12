@@ -49,7 +49,18 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 - An empty or failed export never replaces the saved store. Clear Learned
   Words runs off the main thread, removes every copy of what was learned
   (aside copies, temporary files of an interrupted write, the 0.x snapshot),
-  and says when it fails.
+  and says when it fails: when its marker cannot be read, or something it
+  had to delete is still there.
+- Every keyboard controller in the process shares the engine's one personal
+  store and one sync, which loads the saved store once: a second controller
+  made while the first has a save waiting keeps what the first learned.
+- A keyboard that cannot reach the App Group (no container, or one it cannot
+  read) keeps what it learns in memory only, and the app's clear notification
+  clears it; 1.1 kept it in the keyboard's own directory, where Clear could not
+  reach. Learning kept there by an earlier build is deleted. A keyboard that
+  can read the group but not write it learns in memory over the group's store,
+  and the group's marker clears it. Each keyboard logs which case it is in
+  (`OBADH-PERSONAL`).
 - A swipe is read in its sentence with obadh-lm (`obadh_session_score`): the
   decoder's 32 best readings are re-ranked by how well each follows the text
   before the cursor, and the next swipe may change the swiped word before it,

@@ -262,6 +262,210 @@ final class PersonalStoreTests: XCTestCase {
         store.removeLegacyData(defaults: defaults)
     }
 
+    // MARK: One sync per engine
+
+    func testEachEngineHasOneSyncThatDoesNotKeepItAlive() {
+        let handle = FakeHandle()
+        var made = 0
+        let first = PersonalSync.shared(for: handle) { made += 1; return store }
+        let again = PersonalSync.shared(for: handle) { made += 1; return store }
+        XCTAssertTrue(first === again)
+        XCTAssertEqual(made, 1, "The store is made once, with the sync")
+        let otherHandle = FakeHandle()
+        XCTAssertFalse(PersonalSync.shared(for: otherHandle) { store } === first)
+
+        weak var released: FakeHandle?
+        do {
+            let passing = FakeHandle()
+            released = passing
+            PersonalSync.shared(for: passing) { store }.load()
+        }
+        XCTAssertNil(released, "An engine that goes away takes its sync's hold with it")
+    }
+
+    /// Loading again does nothing: what the engine learned since the first
+    /// load is never replaced by the older snapshot on disk.
+    func testASecondLoadNeverReplacesWhatWasLearnedSince() throws {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        handle.words = ["আমি", "ভাত"]
+        sync.noteLearned()
+        sync.load()
+        sync.retryIfUnloaded()
+        XCTAssertEqual(handle.words, ["আমি", "ভাত"])
+        XCTAssertEqual(handle.imports, 0, "Nothing was on disk at the first load")
+        sync.save()
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(store.storeURL)), handle.exportStore())
+    }
+
+    // MARK: Where the store lives
+
+    private final class Container: FileManager, @unchecked Sendable {
+        let group: URL?
+        let own: URL
+        init(group: URL?, own: URL) { self.group = group; self.own = own }
+        override func containerURL(forSecurityApplicationGroupIdentifier groupIdentifier: String) -> URL? { group }
+        override func urls(for directory: FileManager.SearchPathDirectory,
+                           in domainMask: FileManager.SearchPathDomainMask) -> [URL] { [own] }
+    }
+
+    func testTheStoreIsInTheGroupOrInMemoryNeverWhereTheAppCannotClear() {
+        let group = directory.appendingPathComponent("group", isDirectory: true)
+        let own = directory.appendingPathComponent("own", isDirectory: true)
+        let shared = PersonalStore.shared(fileManager: Container(group: group, own: own))
+        XCTAssertEqual(shared.placement, .appGroup)
+        XCTAssertEqual(shared.directory, group.appendingPathComponent("Library/Application Support/ObadhKeyboard", isDirectory: true))
+        XCTAssertEqual(shared.strayDirectory, own.appendingPathComponent("ObadhKeyboard", isDirectory: true))
+
+        XCTAssertFalse(PersonalStore.keepsLearningWhereTheAppCannotClear)
+        let none = PersonalStore.shared(fileManager: Container(group: nil, own: own))
+        XCTAssertEqual(none.placement, .memory)
+        XCTAssertNil(none.directory)
+        XCTAssertEqual(none.strayDirectory, own.appendingPathComponent("ObadhKeyboard", isDirectory: true))
+    }
+
+    /// What an earlier build learned in the process's own directory is out of
+    /// the app's reach, so it goes with the 0.x data.
+    func testLearningInTheProcesssOwnDirectoryIsRemoved() throws {
+        let own = directory.appendingPathComponent("own/ObadhKeyboard", isDirectory: true)
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        for name in [PersonalStore.storeName, PersonalStore.legacySnapshotName, PersonalStore.markerName] {
+            try Data("FAKE 0 আমি".utf8).write(to: own.appendingPathComponent(name))
+        }
+        let group = directory.appendingPathComponent("group", isDirectory: true)
+        PersonalStore(directory: group, strayDirectory: own).removeLegacyData(defaults: nil)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: own.path), [])
+    }
+
+    func testTheProbeTellsWritableReadOnlyAndUnreachableApart() throws {
+        XCTAssertEqual(store.access(), .writable)
+
+        let readOnly = directory.appendingPathComponent("read-only", isDirectory: true)
+        let inside = readOnly.appendingPathComponent("ObadhKeyboard", isDirectory: true)
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: inside.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: inside.path) }
+        XCTAssertEqual(PersonalStore(directory: inside, reachabilityProbe: readOnly).access(), .readOnly)
+
+        let closed = directory.appendingPathComponent("closed", isDirectory: true)
+        try FileManager.default.createDirectory(at: closed, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: closed.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed.path) }
+        let unreachable = PersonalStore(
+            directory: closed.appendingPathComponent("ObadhKeyboard", isDirectory: true), reachabilityProbe: closed)
+        XCTAssertEqual(unreachable.access(), .unreachable)
+        XCTAssertEqual(PersonalStore(directory: nil, placement: .memory).access(), .unreachable)
+    }
+
+    // MARK: A clear reaches the keyboard wherever the store is
+
+    /// Container writable: the marker carries the clear.
+    func testInAWritableGroupTheClearComesThroughTheMarker() {
+        let (sync, handle) = loaded()
+        handle.words = ["আমি"]
+        XCTAssertEqual(sync.access, .writable)
+        XCTAssertTrue(sync.summary.contains("clear=marker"), sync.summary)
+        sync.applyClear()
+        XCTAssertEqual(handle.words, ["আমি"], "No clear was requested: the marker did not move")
+        store.requestClear()
+        sync.applyClear()
+        XCTAssertEqual(handle.words, [])
+        XCTAssertEqual(handle.generation, 1)
+    }
+
+    /// Container readable only (no Full Access): learning lives in memory over
+    /// the group's snapshot, and the group's marker carries the clear.
+    func testInAReadOnlyGroupLearningStaysInMemoryAndTheMarkerClearsIt() throws {
+        let writer = FakeHandle()
+        writer.words = ["আমি"]
+        let writing = PersonalSync(store: store, handle: writer, now: { 1_000 })
+        writing.load()
+        writing.noteLearned()
+        writing.save()
+        let lock = directory.appendingPathComponent(PersonalStore.lockName)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: lock.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        let saved = try Data(contentsOf: XCTUnwrap(store.storeURL))
+
+        let (sync, handle) = loaded()
+        XCTAssertEqual(sync.access, .readOnly)
+        XCTAssertEqual(handle.words, ["আমি"], "The group's snapshot loads")
+        handle.words = ["আমি", "ভাত"]
+        sync.noteLearned()
+        sync.save()
+        XCTAssertTrue(sync.dirty, "Nothing could be written")
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(store.storeURL)), saved)
+
+        // The app can write the group; the keyboard reads its marker.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: lock.path)
+        XCTAssertEqual(store.requestClear(), .cleared(1))
+        sync.applyClear()
+        XCTAssertEqual(handle.words, [])
+        XCTAssertEqual(handle.generation, 1)
+    }
+
+    /// No container: nothing on disk, and the notification itself clears.
+    func testWithoutAContainerTheNotificationClearsWhatIsInMemory() {
+        let memory = PersonalStore(directory: nil, placement: .memory)
+        let handle = FakeHandle()
+        let sync = PersonalSync(store: memory, handle: handle, now: { 1_000 })
+        sync.load()
+        XCTAssertEqual(sync.state, .ready)
+        XCTAssertEqual(sync.access, .unreachable)
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        XCTAssertEqual(memory.requestClear(), .refused, "There is nothing on disk to clear")
+        sync.honourClearMarker()
+        XCTAssertEqual(handle.words, ["আমি"], "No marker reaches memory")
+        sync.applyClear()
+        XCTAssertEqual(handle.words, [])
+        XCTAssertEqual(handle.generation, 1)
+        XCTAssertTrue(sync.summary.contains("container=absent store=memory"), sync.summary)
+    }
+
+    /// A container the keyboard cannot read at all looks empty: no marker,
+    /// no snapshot. The notification clears what it holds all the same.
+    func testWhenTheContainerCannotBeReadTheNotificationClears() throws {
+        let closed = directory.appendingPathComponent("closed", isDirectory: true)
+        try FileManager.default.createDirectory(at: closed, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: closed.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed.path) }
+        let unreachable = PersonalStore(
+            directory: closed.appendingPathComponent("ObadhKeyboard", isDirectory: true), reachabilityProbe: closed)
+        let handle = FakeHandle()
+        let sync = PersonalSync(store: unreachable, handle: handle, now: { 1_000 })
+        sync.load()
+        XCTAssertEqual(sync.access, .unreachable)
+        handle.words = ["আমি"]
+        sync.honourClearMarker()
+        XCTAssertEqual(handle.words, ["আমি"])
+        sync.applyClear()
+        XCTAssertEqual(handle.words, [])
+        XCTAssertTrue(sync.summary.contains("clear=notification-memory"), sync.summary)
+    }
+
+    /// The private directory (off by default): the keyboard clears its own
+    /// files on the notification, since the app cannot reach them.
+    func testAPrivateStoreIsClearedByTheKeyboardOnTheNotification() throws {
+        let own = PersonalStore(directory: directory, placement: .privateDirectory)
+        let handle = FakeHandle()
+        let sync = PersonalSync(store: own, handle: handle, now: { 1_000 })
+        sync.load()
+        handle.words = ["আমি"]
+        sync.noteLearned()
+        sync.save()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(own.storeURL).path))
+        sync.applyClear()
+        XCTAssertEqual(handle.words, [])
+        XCTAssertEqual(handle.generation, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(own.storeURL).path))
+        XCTAssertTrue(sync.summary.contains("clear=notification-private"), sync.summary)
+    }
+
     // MARK: Nothing learned outlives a clear, and nothing wipes it by accident
 
     /// The names an interrupted atomic write, an unreadable snapshot and the

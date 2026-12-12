@@ -15,9 +15,12 @@ composer against a fixture engine (smileys, the ranked merge, word emoji, the
 gate on the generator's order); `PreeditBoundTests` cover the engine's bound
 on one word's keys and the escape the unbounded literal needs;
 `PersonalStoreTests` cover the clear marker, unreadable and read-only stores,
-a clear that cannot write, an empty export that must not replace the store,
-and removal of every leftover copy (aside copies, interrupted-write temporary
-files, data the engine does not import).
+a clear that cannot write, cannot read its marker or cannot delete the store,
+an empty export that must not replace the store, removal of every leftover
+copy (aside copies, interrupted-write temporary files, data the engine does
+not import, learning in the process's own directory), one sync per engine
+that loads once, and how a clear reaches the keyboard with the container
+writable, readable only, unreachable or absent.
 
 ## Engine integration tests (`Tests/ObadhEngineTests`)
 
@@ -98,8 +101,11 @@ host edits, with the sync's duration measured, and the first sync in the next
 field reading that field. They also type words of 65, 100 and 300 letters past
 the engine's bound and back under it, check that a password field hands the
 engine none of its text and that a name field is read but neither ranked nor
-learned from, and post the app's clear to a running keyboard, whose handler
-runs on the engine queue.
+learned from, and post the app's clear to a running keyboard. Two
+controllers on one engine share its sync: the second one's load keeps what
+the first learned and has not saved, the app's clear reaches both once, by
+notification and by the marker on appearance, and without a container the
+notification clears memory once.
 
 `SharedTypingCasesTests` runs the engine's shared typing cases through the
 production controller. `TypingCases/cases.json` is `tests/typing-cases/cases.json`

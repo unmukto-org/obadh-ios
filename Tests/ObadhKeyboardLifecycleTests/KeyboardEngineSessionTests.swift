@@ -405,12 +405,144 @@ final class KeyboardEngineSessionTests: XCTestCase {
         while engine.base.generation < 1, Date() < deadline { try settle(controller) }
         XCTAssertEqual(engine.base.generation, 1, "The keyboard honoured the clear")
     }
+
+    // MARK: Two controllers, one engine
+
+    private func second(sharing engine: RecordingEngine) throws -> SessionKeyboardController {
+        SessionKeyboardController.nextEngine = engine
+        // In the keyboard every controller's store is the App Group's one.
+        SessionKeyboardController.nextStore = SessionKeyboardController.lastStore
+        defer { SessionKeyboardController.nextStore = nil }
+        let controller = SessionKeyboardController(proxy: SessionDocumentProxy())
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 414, height: 253)
+        controller.view.layoutIfNeeded()
+        addTeardownBlock { @MainActor in controller.textWillChange(nil) }
+        try settle(controller)
+        return controller
+    }
+
+    private func show(_ controller: KeyboardViewController, _ visible: Bool) throws {
+        controller.beginAppearanceTransition(visible, animated: false)
+        controller.endAppearanceTransition()
+        try settle(controller)
+    }
+
+    /// iOS can make a second controller while the first holds learning it
+    /// has not saved yet (saves wait two seconds). Both use the process's one
+    /// engine and its one sync: the second controller's load imports nothing,
+    /// so the first one's save writes everything it learned.
+    func testASecondControllerKeepsWhatTheFirstLearnedAndHasNotSaved() throws {
+        let (first, engine) = try make()
+        let store = try XCTUnwrap(SessionKeyboardController.lastStore)
+        let url = try XCTUnwrap(store.storeURL)
+        try show(first, true)
+        try type("ami", first)
+        try space(first)
+        try show(first, false)
+        let saved = try Data(contentsOf: url)
+        XCTAssertEqual(saved, engine.base.exportStore(), "আমি is saved")
+
+        try show(first, true)
+        try type("vat", first)
+        try space(first)
+        let learned = engine.base.exportStore()
+        XCTAssertNotEqual(learned, saved, "ভাত is learned and not saved yet")
+
+        let second = try second(sharing: engine)
+        XCTAssertEqual(engine.imports, 0, "The store was loaded once, when it was empty")
+        XCTAssertEqual(engine.base.exportStore(), learned, "The second controller replaced nothing")
+        let firstSync: PersonalSync = try stored("personalSync", first)
+        let secondSync: PersonalSync = try stored("personalSync", second)
+        XCTAssertTrue(firstSync === secondSync, "One sync for the engine")
+
+        try show(first, false)
+        XCTAssertEqual(try Data(contentsOf: url), learned, "The save holds আমি and ভাত")
+    }
+
+    /// The app's clear reaches both controllers through their one sync, and
+    /// neither saves anything it cleared.
+    func testAClearReachesBothControllersAndNothingClearedIsSaved() throws {
+        let (first, engine) = try make()
+        let store = try XCTUnwrap(SessionKeyboardController.lastStore)
+        try show(first, true)
+        try type("ami", first)
+        try space(first)
+        let second = try second(sharing: engine)
+        try show(second, true)
+        try type("vat", second)
+        try space(second)
+        XCTAssertEqual(engine.learned.count, 2)
+
+        XCTAssertEqual(store.requestClear(), .cleared(1))
+        notify_post(PersonalStore.clearedNotification)
+        let deadline = Date().addingTimeInterval(5)
+        while engine.base.generation < 1, Date() < deadline { try settle(first) }
+        XCTAssertEqual(engine.base.generation, 1)
+        try show(first, false)
+        try show(second, false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path),
+                       "Nothing learned before the clear is written again")
+    }
+
+    /// A clear whose notification never came applies from the marker when
+    /// the other controller appears, and nothing older is written again.
+    func testAMarkerRaisedWhileAwayAppliesToWhicheverControllerAppears() throws {
+        let (first, engine) = try make()
+        let store = try XCTUnwrap(SessionKeyboardController.lastStore)
+        try show(first, true)
+        try type("ami", first)
+        try space(first)
+        try show(first, false)
+        let second = try second(sharing: engine)
+        XCTAssertEqual(store.requestClear(), .cleared(1))
+        try show(second, true)
+        XCTAssertEqual(engine.base.generation, 1, "The marker applied on appearance")
+        try show(second, false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.storeURL).path))
+    }
+
+    /// Without an App Group container nothing of the app's reaches the
+    /// keyboard but the notification. The sync observes it once however many
+    /// controllers ask, and clears what it holds in memory.
+    func testWithoutAContainerTheNotificationClearsMemoryOnce() throws {
+        SessionKeyboardController.nextStore = PersonalStore(directory: nil, placement: .memory)
+        defer { SessionKeyboardController.nextStore = nil }
+        let (first, engine) = try make()
+        let second = try second(sharing: engine)
+        try show(second, true)
+        try type("ami", second)
+        try space(second)
+        let sync: PersonalSync = try stored("personalSync", first)
+        XCTAssertEqual(sync.state, .ready)
+        XCTAssertEqual(sync.store.placement, .memory)
+        XCTAssertTrue(sync.summary.contains("clear=notification-memory"), sync.summary)
+        XCTAssertGreaterThan(engine.base.exportStore().count, emptyStore(at: 0).count, "আমি is learned")
+
+        notify_post(PersonalStore.clearedNotification)
+        let deadline = Date().addingTimeInterval(5)
+        while engine.base.generation < 1, Date() < deadline { try settle(first) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(engine.base.generation, 1, "Cleared once, not once per controller")
+        XCTAssertEqual(engine.base.exportStore().count, emptyStore(at: 1).count, "Nothing learned is left")
+    }
+
+    /// What a store holds with nothing learned, at `generation`. Two such
+    /// exports differ in their bytes, so tests compare sizes.
+    private func emptyStore(at generation: UInt64) -> Data {
+        let client = ObadhEngineClient()
+        client.openModel(in: Bundle(for: KeyboardViewController.self))
+        client.clear(generation: generation)
+        return client.exportStore()
+    }
 }
 
 /// The production controller with a recording engine.
 @MainActor
 private final class SessionKeyboardController: KeyboardViewController {
     static var nextEngine: RecordingEngine?
+    /// The store the next sync is made over; an isolated directory when nil.
+    static var nextStore: PersonalStore?
     /// The store the last controller made, so a test can clear it as the app does.
     static var lastStore: PersonalStore?
     var proxy: SessionDocumentProxy
@@ -419,7 +551,7 @@ private final class SessionKeyboardController: KeyboardViewController {
     override var textDocumentProxy: any UITextDocumentProxy { proxy }
     override class func makeEngine() -> KeyboardEngine { nextEngine ?? RecordingEngine() }
     override class func makePersonalStore() -> PersonalStore {
-        let store = IsolatedPersonalData.store()
+        let store = nextStore ?? IsolatedPersonalData.store()
         lastStore = store
         return store
     }
@@ -438,6 +570,7 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     private var nextWordStorage: [String] = []
     private var scoredStorage: [String] = []
     private var unlearnedStorage = 0
+    private var importStorage = 0
     private var textStorage: [String] = []
 
     var synced: [String] {
@@ -455,6 +588,9 @@ private final class RecordingEngine: KeyboardEngine, @unchecked Sendable {
     var unlearned: Int { lock.withLock { unlearnedStorage } }
     /// Every text handed to any call, in order.
     var texts: [String] { lock.withLock { textStorage } }
+    /// How many snapshots were imported into the personal store.
+    var imports: Int { lock.withLock { importStorage } }
+    func noteImport() { lock.withLock { importStorage += 1 } }
 
     func forget() {
         lock.withLock {
@@ -569,7 +705,8 @@ private final class SessionDocumentProxy: NSObject, UITextDocumentProxy {
 /// The personal store goes to the real engine, as in the keyboard.
 extension RecordingEngine: PersonalStoreHandle {
     func importStore(_ bytes: Data, marker: UInt64, now: UInt64) -> UInt32 {
-        base.importStore(bytes, marker: marker, now: now)
+        noteImport()
+        return base.importStore(bytes, marker: marker, now: now)
     }
     func exportStore() -> Data { base.exportStore() }
     var generation: UInt64 { base.generation }

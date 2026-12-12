@@ -51,12 +51,13 @@ class KeyboardViewController: UIInputViewController {
     /// Where the personal store lives: the App Group. A test subclass overrides
     /// it with a directory of its own.
     class func makePersonalStore() -> PersonalStore { .shared() }
-    /// The engine's personal store kept in step with the App Group file; nil
-    /// for an engine that keeps none (controller tests). Used on `engineQueue`.
-    private lazy var personalSync: PersonalSync? = (engine as? PersonalStoreHandle).map {
-        PersonalSync(store: type(of: self).makePersonalStore(), handle: $0)
+    /// The engine's personal store kept in step with the App Group file, the
+    /// one sync of the process's engine that every controller shares; nil for
+    /// an engine that keeps none (controller tests).
+    private lazy var personalSync: PersonalSync? = (engine as? PersonalStoreHandle).map { handle in
+        let store = type(of: self).makePersonalStore()
+        return PersonalSync.shared(for: handle) { store }
     }
-    private var personalClearToken: Int32?
     /// The text before the open word, read when it began: what the engine
     /// ranks and learns the word after.
     private var wordContextBefore = ""
@@ -432,7 +433,6 @@ class KeyboardViewController: UIInputViewController {
     deinit {
         themePhotoTask?.cancel()
         if let token = themeNotificationToken { notify_cancel(token) }
-        if let token = personalClearToken { notify_cancel(token) }
     }
 
     /// Opens the model files and loads the personal store on the engine queue,
@@ -442,21 +442,18 @@ class KeyboardViewController: UIInputViewController {
         let engine = self.engine
         let sync = personalSync
         let bundle = Bundle(for: KeyboardViewController.self)
+        let log = lifecycleLog
         engineQueue.async {
             engine.openModel(in: bundle)
-            sync?.load()
-            sync?.store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+            guard let sync else { return }
+            sync.load()
+            sync.store.removeLegacyData(defaults: KeyboardPreferences.sharedDefaults)
+            log.notice("OBADH-PERSONAL \(sync.summary, privacy: .public)")
         }
-        guard personalClearToken == nil, let sync else { return }
-        // The app posts this after a clear; a running keyboard drops what it
-        // holds at once, so nothing cleared is ever offered or saved again.
-        // The handler runs on the engine queue: @Sendable keeps it from
-        // inheriting the main actor, whose isolation check would trap there.
-        var token: Int32 = 0
-        let status = notify_register_dispatch(PersonalStore.clearedNotification, &token, engineQueue) { @Sendable _ in
-            sync.honourClearMarker()
-        }
-        if status == NOTIFY_STATUS_OK { personalClearToken = token }
+        // The app posts a notification after a clear; a running keyboard
+        // drops what it holds at once, so nothing cleared is ever offered or
+        // saved again.
+        sync?.observeClears()
     }
 
     private func startThemeObserver() {

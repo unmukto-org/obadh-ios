@@ -85,7 +85,8 @@ are plain `UserDefaults` in the shared App Group, the right tool for small
 state; no SQLite or Core Data. What the engine learns persists as its exported
 personal store in the App Group (`PersonalStore`), beside a clear marker: the
 app's Clear Learned Words raises the marker, and a keyboard never loads or
-saves a store older than it (see [autocorrect.md](autocorrect.md)). The
+saves a store older than it. A keyboard that cannot reach the App Group keeps
+what it learns in memory only (see [autocorrect.md](autocorrect.md)). The
 extension makes no network requests. The app makes exactly one
 kind: the on-demand voice model download described in
 [voice-typing.md](voice-typing.md). (The experimental GIF and sticker picker

@@ -157,22 +157,26 @@ once (see [emoji.md](emoji.md)).
 The keyboard is the one writer of the personal store. `PersonalStore` keeps it
 in the App Group (`Library/Application Support/ObadhKeyboard`): the engine's
 exported store, a clear marker holding a generation number, and a lock file
-that serializes the app and the keyboard. `PersonalSync` runs on the engine
-queue:
+that serializes the app and the keyboard. The engine's personal store is one
+per process, and so is `PersonalSync`: every keyboard controller in the
+process gets the same one, and it serializes calls from their engine queues on
+its own lock.
 
-- It loads the store against the marker when the model opens. A store older
-  than the marker loads empty. A store the engine refuses (damaged, from a
-  newer engine, newer than the marker, too large) is moved aside as
-  `personal.obpersonal.unreadable-<time>`, never overwritten, and typing
-  starts fresh.
+- It loads the store against the marker once per process, when the model
+  first opens. A controller made later (iOS can make a second one while the
+  first still has a save waiting) loads nothing, so an older snapshot never
+  replaces what was learned since. A snapshot is never newer than the marker,
+  so the marker is the one thing on disk that can be ahead of the engine. A
+  store older than the marker loads empty. A store the engine refuses
+  (damaged, from a newer engine, newer than the marker, too large) is moved
+  aside as `personal.obpersonal.unreadable-<time>`, never overwritten, and
+  typing starts fresh.
 - A store that cannot be read (before the first unlock) is left alone and
   nothing is saved; the next appearance of the keyboard loads it.
 - It saves two seconds after the first learn of a burst, and when the keyboard
   goes away. Before every save it reads the marker under the lock: if the app
   cleared since, the keyboard clears too and writes nothing. An empty export
   is a failed one and never replaces the file; the next save tries again.
-- Without Full Access the keyboard cannot write the App Group: learning lives
-  in memory for that session, and a clear still applies.
 
 Clear Learned Words in the app raises the marker and, in the same locked
 step, deletes everything else in the directory: the store, its aside copies,
@@ -187,6 +191,34 @@ says the clear failed too: the marker has moved, so no keyboard loads or saves
 those words again, and the next clear deletes them.
 A running keyboard clears at once on the notification and checks the marker
 again whenever it appears, so cleared words are never offered or saved again.
+
+### Where the keyboard stands with the App Group
+
+When the model opens the keyboard probes the group and logs one line,
+`OBADH-PERSONAL container=… store=… access=… state=… clear=…`, so a device
+log shows which case it is in. Without Full Access a keyboard is in the second
+or the third; the line shows which.
+
+| Case | Store | How the app's clear reaches it |
+|---|---|---|
+| Container writable (`access=writable`) | The group snapshot, saved as above | The marker (`clear=marker`) |
+| Container readable only (`access=readOnly`) | In memory, loaded from the group snapshot; saves fail and are retried at the next appearance | The marker (`clear=marker`) |
+| No container, or one the keyboard cannot list (`container=absent` or `access=unreachable`) | In memory only, starting empty | The notification alone (`clear=notification-memory`) |
+
+In the last case nothing the app writes reaches the keyboard: the marker and
+the snapshot look absent. The keyboard keeps nothing on disk, so what Clear
+cannot reach does not exist. A running keyboard drops what it holds on the
+notification; one that is not running holds nothing. Learning lasts only as
+long as the keyboard's process. `PersonalStore.keepsLearningWhereTheAppCannotClear`
+is the one switch for this: on, learning is kept in the keyboard's own
+Application Support instead (`clear=notification-private`). Clear then
+reaches only a running keyboard, which deletes those files on the
+notification; a keyboard that was not running loads the words again the next
+time it opens. It is off.
+
+Learning an earlier build kept in the process's own
+`Application Support/ObadhKeyboard` is out of the app's reach, so it is
+deleted with the data in formats the engine does not import.
 
 Learned data in formats the engine does not import (a learned-word list in the
 shared defaults and an autosuggest snapshot beside the store) is deleted once
