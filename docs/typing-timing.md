@@ -105,6 +105,53 @@ These are simulator XCTest touches, not human/device acceptance. Enable Obadh on
 the dedicated simulator first. Run that one test through the ObadhKeyboardUITests
 scheme; do not substitute debug `tap`, which bypasses touch delivery.
 
+`TypingTimingUITests/testRealSpacesForTiming` types ten sentences the same way
+for the signposts, with the space held as long as `OBADH_SPACE_HOLD_MS` asks
+(see [Space to the next-word bar](#space-to-the-next-word-bar)):
+
+```sh
+xcrun simctl spawn <udid> log stream --signpost --style ndjson \
+  --predicate 'category == "typing-path"' > capture.ndjson &
+TEST_RUNNER_OBADH_SPACE_HOLD_MS=80 xcodebuild test -project Obadh.xcodeproj \
+  -scheme ObadhKeyboardUITests -destination 'id=<udid>' SWIFT_OPTIMIZATION_LEVEL=-O \
+  -only-testing:ObadhKeyboardUITests/TypingTimingUITests/testRealSpacesForTiming
+```
+
+## Signposts on the typing path
+
+DEBUG builds also emit os_signpost intervals in the category `typing-path`
+(`TypingSignposts`), always on, for Instruments or the log:
+
+```sh
+xcrun simctl spawn <udid> log stream --signpost --style ndjson \
+  --predicate 'category == "typing-path"' > capture.ndjson
+```
+
+- `touch_down` and `touch_up`: events as the touch surface receives them.
+- `touch_handler` and `key_handler`: a key's touch-down and release handlers on
+  the main thread, with the kind of key (`letter`, `space`, `delete`,
+  `return`, `other`), never its text.
+- Work for the engine queue: an `engine_wait` interval from the moment it is
+  queued until it starts, whose message names the work, then an interval with
+  that name while it runs, under the same signpost ID. A wait that never ends
+  was cancelled before it started. The names are `rank`, `next_words`,
+  `next_words_prefetch`, `alternatives`, `learn`, `unlearn`, `sync`,
+  `personal_save`, `personal_reload`, `open`, and for a swipe `swipe_map`,
+  `swipe_prepare` and `swipe_decode`.
+- Each engine call by its C name without the `obadh_` prefix
+  (`session_suggest`, `session_rank`, `personal_learn` and so on), and
+  `engine_lock` while a call waits for the session's lock.
+- `main_hop` from a result's hand-off on the engine queue until the main
+  thread runs it, `bar_update` while the bar takes it, and a `bar_frame`
+  event at the next display-link callback after that, with the frame's
+  target time.
+- `next_words_prefetch` as an event at a space's own next-words query: `same
+  text` when the held space's prefetch asked after the text the release
+  left.
+
+Release builds run the bare work: every `TypingSignposts` function passes its
+work through.
+
 ## Measured on the simulator: engine 1.0.1 and Obadh 1.1
 
 December 12, iPhone 17 simulator (iOS 27.2) on an M3 Max, Debug builds with
@@ -125,10 +172,97 @@ linked. One run each, milliseconds, p50 / p99:
 | Obadh 1.1 | 1.4 / 3.2 | 6.0 / 19.2 | 0.4 / 0.9 | 2.5 / 5.4 |
 
 A letter's bar waits for `obadh_session_rank`, a space's for the next words
-(`obadh_session_suggest`). A sample of the keyboard's threads while typing
-puts about 2 ms of engine work behind each space with 1.0.1; the rest of a
-space's time to the bar is spent outside the engine call and is not
-attributed.
+(`obadh_session_suggest`). Debug channel taps never touch down, so a space
+here asks no next words while held; the next section shows where its time
+goes and what the held space's prefetch does with real touches.
+
+## Space to the next-word bar
+
+### Where a tapped space's time goes
+
+The same sentences through the debug channel, with the signposts above
+captured: two interleaved runs of each build, 74 spaces each, from the
+space's `key_handler` start, milliseconds, p50 / p95 / p99:
+
+| Step | Engine 1.0.1 | Obadh 1.1 |
+|---|---:|---:|
+| Handler on the main thread | 0.64 / 0.99 / 1.41 | 0.71 / 1.07 / 1.53 |
+| Query queued | 0.56 / 0.94 / 1.28 | 0.62 / 1.01 / 1.17 |
+| Wait in the engine queue | 0.06 / 0.66 / 3.34 | 1.89 / 4.99 / 6.04 |
+| Of which work queued ahead | 0.00 / 0.51 / 2.08 | 1.87 / 3.72 / 6.02 |
+| Query run | 11.04 / 13.08 / 14.39 | 0.24 / 1.28 / 4.25 |
+| Of which the engine call | 10.76 / 12.85 / 14.25 | 0.11 / 0.24 / 0.71 |
+| Hop back to the main thread | 0.05 / 0.08 / 0.24 | 0.05 / 0.13 / 0.37 |
+| Bar update | 0.86 / 1.08 / 1.10 | 1.27 / 1.94 / 2.35 |
+| Handler start to bar updated | 12.78 / 15.64 / 17.72 | 4.21 / 7.94 / 9.59 |
+
+With 1.0.1 nothing app-side stands in the way: the only work ever queued
+ahead of the query is the word's `learn` (0.36 ms at the median, in 15 of 74
+spaces), there is one hop each way and no debounce. The time is
+`obadh_session_suggest` itself: at a word boundary the session steps the
+model over the committed word, computes its output head and makes the
+400-word list both rarer-word bands contribute to, which the next word's
+ranking reads in turn. The same calls on the Mac library built from the
+crate take 3.3 ms back to back (the step 1.0 ms, the head and list 2.25 ms,
+a repeat 0.01 ms), and 5.95 ms at the median and 15.1 ms at the 95th
+percentile with a 0.45 s pause before each, as typing leaves the session.
+Obadh 1.1's n-gram answer took 0.1 ms; its space waited
+instead behind its own `learn`, which exported and saved its store on every
+space (1.9 ms at the median).
+
+### A held space asks early
+
+While a space is held, the keyboard queues the same next-words query for the
+text its release will leave (`prefetchNextWords`): the text the word began
+after, what the commit inserts, and a space. It asks only when that text is
+settled: a word is open and its commit needs nothing more from the engine
+(`KeyboardComposer.settledCommit`; a space touched before the word's ranking
+arrives asks when it lands, if still held). Nothing is asked while a swipe is
+being read, in a field the engine may not read, or without obadh-lm. A slide
+off the bar, the bar's cursor drag, another key's touch, a change in the
+field, a cancelled touch and the release itself drop a prefetch the engine
+queue has not started. The release's own query still runs and alone updates
+the bar; the prefetch only leaves the session synced and the list made, and
+the engine gives the same bytes either way (`ObadhEngineIntegrationTests`,
+`KeyboardEngineSessionTests`).
+
+Measured with real touches (`TypingTimingUITests/testRealSpacesForTiming`,
+letters held 60 ms, 250 ms from one touch-down to the next), Debug builds
+with Swift optimised, Obadh 1.1 built from its tag with the same helper and
+signposts, the two builds' runs interleaved. XCTest delivers a press in steps
+of about one frame, so the space's time down is given as delivered (from the
+`touch_down` and `touch_up` events) with what was asked in brackets. From the
+space's `key_handler` start to the bar updated, milliseconds, p50 / p95 / p99:
+
+| Space held | Spaces | Engine 1.0.1 | Obadh 1.1 |
+|---|---:|---:|---:|
+| 83 ms (80) | 74 | 4.35 / 7.58 / 9.83 | 6.47 / 9.26 / 11.55 |
+| 66 ms (50) | 37 | 3.84 / 8.04 / 8.17 | 6.62 / 9.44 / 10.19 |
+| 33 ms (20, 30) | 74 | 2.60 / 4.14 / 4.52 | 5.38 / 8.18 / 9.77 |
+| 0.5 ms (10, 15) | 111 | 8.39 / 9.70 / 10.68 | 3.33 / 4.31 / 5.35 |
+
+Every prefetch asked after the text its release left (`same text` at every
+space). Held 15 ms or longer, every prefetch had finished by the release: the
+release's query waited 0.5 ms at the median (held 83 ms) and ran in 0.7 ms,
+the engine call 0.35 ms, and the rest is the handler and the bar. The tail
+there is a `personal_save` that happened to run just before the query (11 of
+74 spaces, 3.4 ms at the median, a coalesced save every two seconds while
+typing); 1.1 saved on every space, which is its wait in every row. The rows
+come from different rounds of one session, so compare the builds within a
+row.
+
+A press asked to last 10 or 15 ms arrives as a touch-down and a release about
+0.5 ms apart, which no finger makes. There the release finds the prefetch
+still running (101 of 111 spaces): its query waits for the rest of it,
+6.76 ms at the median, then takes 0.25 ms. That remaining time is the
+engine's cost at a word boundary (`obadh_session_suggest` ran 6.66 ms at the
+median as a prefetch), started half a millisecond early. At 8 of the 111 the
+queue had not started the prefetch when the release dropped it, and the
+release's own query made the list (10.25 ms at the median).
+
+The space's touch-down handler, which decides and queues the prefetch, took
+0.16 ms at the median and 0.24 ms at most on the main thread (`touch_handler`,
+148 spaces), against 0.22 ms for a letter's.
 
 ## Release verification
 

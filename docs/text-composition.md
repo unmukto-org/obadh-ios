@@ -43,7 +43,11 @@ midpoint boundaries. The keys themselves are non-interactive.
   teaches the engine the choice (see [autocorrect.md](autocorrect.md)).
 - After a word commits, the ribbon shows next words from the engine's obadh-lm
   model after the text before the cursor, with personally learned words merged
-  in.
+  in. While the space that commits the word is held, the keyboard asks
+  the engine for the next words after the text the release will leave, when
+  what the commit inserts is settled; the release's own query then finds them
+  made, and it alone decides what the ribbon shows (see
+  [typing-timing.md](typing-timing.md)).
 - The ribbon follows the cursor. Sitting inside an already-committed word
   offers corrections for that word (tap to swap in place, no trailing space);
   sitting at a boundary offers next-word suggestions. The rule is the
