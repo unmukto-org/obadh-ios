@@ -18,6 +18,8 @@ Obadh clears learned words saved by earlier versions.
 - With Obadh 1.1 and engine 1.0.1 on an iPad Pro M4, space-to-bar median is
   2.93 and 2.03 ms respectively. The 99th percentiles are 3.60 and 3.62 ms.
   This is one matched run per build with 37 spaces each. [Timing details](docs/typing-timing.md#ipad-pro-m4)
+- With Full Access off on that iPad, the keyboard reads the shared store and
+  learns in memory. Clear Learned Words succeeds from the app.
 
 ### 2026-12-12: Work done while the finger is down
 

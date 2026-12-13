@@ -210,6 +210,12 @@ or the third; the line shows which.
 | Container readable only (`access=readOnly`) | In memory, loaded from the group snapshot; saves fail and are retried at the next appearance | The marker (`clear=marker`) |
 | No container, or one the keyboard cannot list (`container=absent` or `access=unreachable`) | In memory only, starting empty | The notification alone (`clear=notification-memory`) |
 
+On December 13, 2026, the iPad Pro M4 on iPadOS 27.2.1 reported
+`container=present store=appGroup access=readOnly state=ready clear=marker`
+with Full Access off. The keyboard typed in the prose field and the app's
+Clear Learned Words check reported success. With Full Access on, the same
+device reported `access=writable`.
+
 In the last case nothing the app writes reaches the keyboard: the marker and
 the snapshot look absent. The keyboard keeps nothing on disk, so what Clear
 cannot reach does not exist. A running keyboard drops what it holds on the
