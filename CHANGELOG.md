@@ -6,6 +6,13 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### Release notes
+
+The suggestion bar uses the sentence so far to order corrections and suggest the
+next word. Swipe typing uses that context to choose a word. Bangla emoji
+suggestions match phrases such as শুভ জন্মদিন. When you first use this version,
+Obadh clears learned words saved by earlier versions.
+
 ### 2026-12-12: Work done while the finger is down
 
 - A held space asks for its next words before the release. When the open

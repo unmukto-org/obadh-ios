@@ -48,7 +48,7 @@ struct PrivacyView: View {
                 case .cleared:
                     Text("Learned words cleared. Obadh starts fresh the next time you type.")
                 case .failed:
-                    Text("Learned words could not be cleared. Please try again.")
+                    Text("Couldn't clear learned words. Try again.")
                 case .idle, .clearing:
                     Text("Removes the words Obadh has learned from your typing. Suggestions from the built-in dictionary are unaffected.")
                 }

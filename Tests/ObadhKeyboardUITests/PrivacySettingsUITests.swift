@@ -27,7 +27,7 @@ final class PrivacySettingsUITests: XCTestCase {
 
         let cleared = app.staticTexts["Learned words cleared. Obadh starts fresh the next time you type."]
         XCTAssertTrue(cleared.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["Learned words could not be cleared. Please try again."].exists)
+        XCTAssertFalse(app.staticTexts["Couldn't clear learned words. Try again."].exists)
         XCTAssertTrue(clear.isEnabled, "The button comes back once the clear has finished")
     }
 }
