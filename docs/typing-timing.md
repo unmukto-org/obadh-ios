@@ -277,6 +277,13 @@ These are one matched pair of runs. With 37 samples per build, p99 is the
 slowest observed space. Swipe support is specific to iPhone, so this run
 measures hardware typing only.
 
+The three hosted `EngineBudgetTests` also pass on this iPad. Letter work from
+the test's engine path is 2.54 ms at p99, learning and giving next words after
+space is 2.95 ms at p99, and the first model open takes 68.28 ms. Preparing
+the swipe contexts brings the engine's synthetic swipe batch from 10.22 to
+1.53 ms at p99. The synthetic batch does not include an iPhone gesture or
+the keyboard's presentation and commit work.
+
 The space's touch-down handler, which decides and queues the prefetch, took
 0.16 ms at the median and 0.24 ms at most on the main thread (`touch_handler`,
 148 spaces), against 0.22 ms for a letter's.
