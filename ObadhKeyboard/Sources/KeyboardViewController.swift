@@ -1605,7 +1605,7 @@ class KeyboardViewController: UIInputViewController {
                     TypingSignposts.end(update)
                     TypingSignposts.nextFrame("bar_frame")
                     // A space touched before this ranking arrived can tell
-                    // what its release leaves now.
+                    // from here what its release leaves.
                     self.prefetchNextWords()
                     #if DEBUG
                     timingApplied = true
@@ -1788,7 +1788,8 @@ class KeyboardViewController: UIInputViewController {
         // A swiped word still being decoded goes in first (see beginTouch).
         swipeSession.cancelPreparation()
         swipeSession.finishPending()
-        // The key's own query follows; a prefetch not started yet is dropped.
+        // The key's own query follows; a prefetch the queue has not started
+        // is dropped.
         cancelNextWordsPrefetch()
         if synchronizeHostInputTraits() {
             refreshKeyboard()
@@ -2606,9 +2607,9 @@ class KeyboardViewController: UIInputViewController {
     /// While a space is held, asks the engine queue for the next words after
     /// the text its release will leave. The release's own query still runs
     /// and alone updates the bar; it finds the engine's list for that text
-    /// already made instead of making it after the finger lifts (KI-014). The
-    /// prefetch only ever warms the session the release reads, so the bar
-    /// shows what it shows without it.
+    /// already made instead of making it after the finger lifts
+    /// (docs/typing-timing.md). The prefetch only ever warms the session the
+    /// release reads, so the bar shows what it shows without it.
     ///
     /// Asked only when that text is settled (`textAfterHeldSpace`), at most
     /// once a press. Anything else the finger or the field does first cancels
@@ -2635,7 +2636,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     /// The text before the cursor once the held space is released, if that
-    /// is settled now; nil whenever the release could leave anything else or
+    /// is already settled; nil whenever the release could leave anything else or
     /// ask for no next words. A word is open and its commit needs nothing more
     /// (`KeyboardComposer.settledCommit`), so the release commits it and adds
     /// a space (`handleSpaceKey`): the double-space full stop is for a space
@@ -3102,7 +3103,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func moveTouch(to key: KeyboardKey) {
         guard key != activeTouchKey else { return }
-        // A slide off the space bar: its release no longer types a space.
+        // A slide off the space bar: the release types another key.
         cancelNextWordsPrefetch()
         if let activeTouchKey {
             handleKeyRelease(activeTouchKey)

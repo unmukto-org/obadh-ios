@@ -277,7 +277,7 @@ struct ObadhEngineIntegrationTests {
         let answers = asked.map { warm.score(committed: $0, words: words) }
         #expect(answers.map(bits) == expected.map(bits))
         #expect(answers.map { $0.map { $0.known } } == expected.map { $0.map { $0.known } })
-        // And again, now that every context is one the session kept.
+        // And again, with every context one the session kept.
         #expect(asked.map { bits(warm.score(committed: $0, words: words)) } == expected.map(bits))
     }
 

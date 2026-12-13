@@ -100,7 +100,7 @@ private struct SynthesizedTouch {
         recordClass = try XCTUnwrap(NSClassFromString("XCSynthesizedEventRecord"))
         func implementation<T>(_ type: AnyClass, _ name: String, as: T.Type) throws -> (Selector, T) {
             let selector = NSSelectorFromString(name)
-            XCTAssertTrue(type.instancesRespond(to: selector), "XCTest no longer has \(name)")
+            XCTAssertTrue(type.instancesRespond(to: selector), "XCTest lacks \(name)")
             let method = try XCTUnwrap(class_getMethodImplementation(type, selector))
             return (selector, unsafeBitCast(method, to: T.self))
         }

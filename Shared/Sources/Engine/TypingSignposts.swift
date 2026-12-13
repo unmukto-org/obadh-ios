@@ -19,7 +19,7 @@ enum TypingSignposts {
     static let signposter = OSSignposter(subsystem: "org.unmukto.obadh.keyboard", category: "typing-path")
     #endif
 
-    /// An interval begun and not yet ended.
+    /// An interval begun and not ended.
     struct Interval: @unchecked Sendable {
         #if DEBUG
         let name: StaticString
@@ -61,8 +61,9 @@ enum TypingSignposts {
     }
 
     /// Work about to be queued for the engine queue: an `engine_wait`
-    /// interval from now until it starts (one never ended was cancelled),
-    /// then an interval named `name` while it runs, with the same signpost ID.
+    /// interval from the moment it is queued until it starts (one never
+    /// ended was cancelled), then an interval named `name` while it runs,
+    /// with the same signpost ID.
     static func queued(_ name: StaticString, _ body: @escaping @Sendable () -> Void) -> @Sendable () -> Void {
         #if DEBUG
         let id = signposter.makeSignpostID()
@@ -80,7 +81,7 @@ enum TypingSignposts {
     }
 
     /// An event at the next frame the main thread's display link sees after
-    /// now, with that frame's target time.
+    /// the call, with that frame's target time.
     @MainActor static func nextFrame(_ name: StaticString) {
         #if DEBUG && canImport(UIKit)
         FrameProbe.fire(name)
