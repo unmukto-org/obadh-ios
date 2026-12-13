@@ -41,7 +41,8 @@ Run: `xcodebuild test -scheme Obadh -destination 'platform=iOS Simulator,...'`
 `EngineBudgetTests` measure the engine's share of the per-key budgets (letter
 p99 at most 8 ms, space p99 at most 16 ms, cold open at most 150 ms) with the
 calls the keyboard makes, in its order, on sentences typed key by key, and
-time a swipe's decode and its obadh-lm score calls. The
+time a swipe's decode and its obadh-lm score calls, as they come and with
+each context prepared first, as the keyboard does while the finger is down. The
 budgets hold on the oldest supported device, so the suite prints
 `OBADH-BUDGET` lines instead of failing, and runs only when asked, in Release
 to measure what ships:
@@ -105,7 +106,14 @@ learned from, and post the app's clear to a running keyboard. Two
 controllers on one engine share its sync: the second one's load keeps what
 the first learned and has not saved, the app's clear reaches both once, by
 notification and by the marker on appearance, and without a container the
-notification clears memory once.
+notification clears memory once. A held space asks its next words at
+touch-down when its commit is settled: two controllers on engines pinned to
+one clock, one tapping each space and one holding it, show the same bar after
+every key and give the same rankings byte for byte; a prefetch the finger
+cancels changes no ranking typed after it; each way a held space can end
+(slide off, cursor drag, another key, a field change, a cancelled touch)
+drops a prefetch not started; a space touched before its word's ranking waits
+for it, and one touched while a swipe is read asks nothing.
 
 `SharedTypingCasesTests` runs the engine's shared typing cases through the
 production controller. `TypingCases/cases.json` is `tests/typing-cases/cases.json`
@@ -152,8 +160,12 @@ sentence context and look-back. Accuracy on recordings of people and on
 swiped sentences is measured offline with `swipe-eval`, not in a test: the
 recordings and sentences are not in the repository. `SwipeCommitTimingTests`
 in the lifecycle target times a swipe from finger-up to its word, split into
-main-thread and engine-queue time, and runs only with `OBADH_BUDGETS` set, so
-the same test can compare two releases on one simulator.
+main-thread and engine-queue time, with the points sent as a finger draws
+them so the contexts are prepared while it is down, and runs only with
+`OBADH_BUDGETS` set, so the same test can compare two releases on one
+simulator. `TypingTimingUITests/testRealSpacesForTiming` types sentences with
+real touches and a space held as long as `OBADH_SPACE_HOLD_MS` asks, for the
+DEBUG signposts (docs/typing-timing.md).
 
 ## The parity suite (`scripts/parity/`)
 
