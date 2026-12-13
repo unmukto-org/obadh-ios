@@ -31,7 +31,7 @@ and regenerate.
 
 ## The engine boundary
 
-The engine is `obadh_engine` 1.0.1 from crates.io, C ABI version 4. Rust owns
+The keyboard links `obadh_engine` from crates.io through C ABI version 4. Rust owns
 transliteration, correction generation and ranking, next words, smileys, word
 emoji, personal learning and model parsing. Swift owns UIKit, touch routing,
 bundle resource discovery, and text-proxy mutation. The C ABI between them

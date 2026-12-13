@@ -15,7 +15,7 @@ final class EngineTestBundle {
 }
 
 /// The Swift to C boundary against the real models (C ABI 4, obadh_engine
-/// 1.0.1): record decoding, buffer sizing, and the answers the keyboard's
+/// 1.1.0): record decoding, buffer sizing, and the answers the keyboard's
 /// behaviour rests on. An engine or model bump that changes any of them fails
 /// here first.
 @Suite(.serialized)
@@ -26,7 +26,7 @@ struct ObadhEngineIntegrationTests {
 
     @Test func linkedEngineVersionAndABI() {
         #expect(obadh_abi_version() == 4)
-        #expect(ObadhEngineClient.engineVersion == "1.0.1")
+        #expect(ObadhEngineClient.engineVersion == "1.1.0")
     }
 
     @Test func everyBundledPartLoadsAndTheRankerIsBound() {
@@ -43,7 +43,7 @@ struct ObadhEngineIntegrationTests {
         #expect(engine.modelFingerprint == Self.pinnedModelFingerprint, "\(engine.modelFingerprint)")
     }
 
-    static let pinnedModelFingerprint: UInt64 = 10_318_768_318_468_009_203
+    static let pinnedModelFingerprint: UInt64 = 3_159_333_560_812_903_601
 
     @Test func aMissingDirectoryOpensNoModelAndTheLiteralStillWorks() {
         let client = ObadhEngineClient()

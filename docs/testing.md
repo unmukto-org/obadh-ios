@@ -27,7 +27,7 @@ writable, readable only, unreachable or absent.
 This target links the actual `ObadhBridge.xcframework` and bundles the real
 model files (`Resources/ObadhEngine`, as `models.lock` pins them), so it
 exercises the true Swift↔C boundary: opaque-handle lifecycle, packed-record
-decoding, snprintf-style sizing. The engine version (1.0.1), the C ABI (4) and
+decoding, snprintf-style sizing. The engine version, the C ABI and
 the model set's fingerprint (`obadh_model_fingerprint`) are **pinned** so an
 engine or model bump that silently changes behavior fails loudly here; a
 missing model directory must still give the literal. The auto-insert gate's

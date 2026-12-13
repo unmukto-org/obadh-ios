@@ -25,13 +25,10 @@ files.
 ./scripts/build-rust-xcframework.sh   # device + simulator slices
 ```
 
-Rerun after any change under `rust/`. The engine is `obadh_engine` from
-crates.io at an exact version (`=1.0.1` in `rust/ObadhBridge/Cargo.toml`, and
-`Cargo.lock` names the crates.io registry as its source); never a path or git
-dependency on a local checkout. This script vendors two files from the
-resolved crate so they cannot drift from the linked engine: its C header into
-`rust/ObadhBridge/include/obadh.h`, and its `models.lock` into the repository
-root.
+Rerun after any change under `rust/`. The bridge pins the crates.io version of
+`obadh_engine` in `rust/ObadhBridge/Cargo.toml`. The build script copies the C
+header to `rust/ObadhBridge/include/obadh.h` and `models.lock` to the repository
+root from the resolved crate.
 
 **Engine version bumps** follow a fixed recipe: branch → bump the
 `obadh_engine` dependency → rebuild the xcframework → `scripts/fetch-models.sh`

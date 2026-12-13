@@ -13,6 +13,11 @@ next word. Swipe typing uses that context to choose a word. Bangla emoji
 suggestions match phrases such as শুভ জন্মদিন. When you first use this version,
 Obadh clears learned words saved by earlier versions.
 
+### Engine
+
+- The keyboard uses obadh_engine 1.1.0 and its pinned model set. The language model
+  scores rare words in groups of eight, preserving suggestion order and scores.
+
 ### 2026-12-13: iPad typing measurement
 
 - With Obadh 1.1 and engine 1.0.1 on an iPad Pro M4, space-to-bar median is
