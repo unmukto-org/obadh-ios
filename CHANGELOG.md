@@ -6,6 +6,42 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### 2026-12-12: Work done while the finger is down
+
+- A held space asks for its next words before the release. When the open
+  word's commit is settled (its ranking has arrived), the space's touch-down
+  queues the next-words query for the text the release will leave; the
+  release's own query still runs and alone updates the bar, and finds the list
+  made. With real touches on the iPhone 17 simulator, from the space's handler
+  to the bar updated, held 83 ms: 4.35 ms at the median, 7.58 ms at the 95th
+  percentile and 9.83 ms at the 99th, against 6.47, 9.26 and 11.55 ms in
+  Obadh 1.1 in the same interleaved session; held 33 ms: 2.60, 4.14 and
+  4.52 ms against 5.38, 8.18 and 9.77 ms. A release 0.5 ms after the
+  touch-down, which no finger makes, finds the prefetch running and waits for
+  it: 8.39, 9.70 and 10.68 ms against 3.33, 4.31 and 5.35 ms. A slide off the
+  bar, its cursor drag, another key's touch, a change in the field and the
+  release drop a prefetch the engine queue has not started; the bar shows the
+  same words with and without it (docs/typing-timing.md).
+- Signposts attribute a tapped space's 12.8 ms to the bar with engine 1.0.1:
+  10.8 ms is `obadh_session_suggest` making the next-word list at the word
+  boundary; nothing app-side waits ahead of it. This corrects
+  docs/typing-timing.md, which put about 2 ms of engine work behind each
+  space from a thread sample. DEBUG builds emit `typing-path` signposts for
+  every hop from a key to the bar (docs/typing-timing.md).
+- A swipe's context work happens while the finger draws. For each context
+  the finger-up will read (its own, and the look-back ones after the other
+  readings of the swipe before it), the engine queue scores one word of each
+  of obadh-lm's rarer-word bands, which makes the session step the model and
+  compute the band normalisers it keeps for the last four contexts. The
+  finger-up finds them kept. On the iPhone 17 simulator, finger-up to the
+  word: 4.0 to 4.2 ms at the median and 8.5 to 10.0 ms at the 99th percentile
+  over three runs, against 4.5 to 4.8 ms and 9.5 to 11.1 ms for Obadh 1.1 in
+  the same session, and 11.8 to 12.2 ms and 17.5 to 19.1 ms asked at the
+  finger-up. The swipe's start costs the main thread about 0.1 ms more. A key
+  touched meanwhile drops what has not started. Over the 63,593 test swipes
+  every reading is the same (`swipe-eval sentences --prepare contexts`;
+  KNOWN-ISSUES KI-014, docs/swipe-typing.md).
+
 ### 2026-12-12: Engine 1.0.1
 
 - The keyboard builds on obadh_engine 1.0.1 from crates.io: the same C ABI 4
