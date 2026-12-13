@@ -167,9 +167,20 @@ and the main thread is free meanwhile. Every other key (delete and Shift act
 at touch-down, and page and panel keys) waits at touch-down; the next swipe's
 finger-up, a held space, a long press and a tap on the bar wait where they
 begin.
-The whole read takes about 12 ms on the simulator (see
-[Speed and memory](#speed-and-memory)); a device has to confirm how much of
-that a finger can feel.
+While the finger draws, the engine queue is idle, and the part of the
+context scoring that depends only on the text is done then
+(`SwipeTypingSession.prepare`, `SwipeLookBack.preparationOrder`): for each
+context the finger-up will ask about, the look-back ones first and the
+swipe's own last, one score of a word from each of obadh-lm's rarer-word
+bands (read from the model file, `LanguageModelBands`), which makes the
+session step the model over that text and compute the bands' normalisers.
+The engine keeps the last four contexts and a finger-up asks about at most
+four, so at the finger-up every one is held or kept and its 32 words cost
+the projection alone. A key touched meanwhile drops what has not started,
+and the answers are the bits they would be without it.
+From finger-up to the word the read takes about 4 ms at the median on the
+simulator, as 1.1 did (see [Speed and memory](#speed-and-memory)); a device
+has to confirm it.
 
 ## Accuracy
 
@@ -428,41 +439,52 @@ look-back, about one context for each other reading of the swipe before it:
 on an M3 Max with engine 1.0.1 (two runs side by side, the other on 1.0.0):
 the decode 0.60 ms on average and 2.1 ms at the 99th percentile; context
 scoring 3.2 ms (7.6 ms), 3.9 ms (8.6 ms) with 1.0.0; context scoring with
-look-back 8.0 ms (15.7 ms), 9.6 ms (18.2 ms) with 1.0.0.
+look-back 8.0 ms (15.7 ms), 9.6 ms (18.2 ms) with 1.0.0. With each context
+prepared first, untimed, as the keyboard does while the finger is down
+(`--prepare contexts`), context scoring takes 0.08 ms (0.17 ms) and with
+look-back 0.13 ms (0.29 ms), and every row of the results file but its three
+timing columns is the same byte for byte.
 
 On the simulator (iPhone 17, iOS 27.2, on the same Mac; engine in Release,
 Swift optimised), from finger-up to the word in the document through the
-production controller with the real engine (`SwipeCommitTimingTests`, 225
-swipes a run, three runs): 11.8 to 12.2 ms at the median and 17.5 to 19.1 ms
-at the 99th percentile, of which 1.1 to 1.3 ms at the 99th percentile is on
-the main thread. Engine 1.0.0 took 14.4 ms and 20.1 to 20.4 ms, and Obadh 1.1,
-whose n-gram model answered in about 0.1 ms, 3.4 to 4.4 ms and 7.8 to 11.3 ms,
-with the runs of the three builds interleaved. The difference is obadh-lm's
-cost per context, which is the engine's to reduce (KNOWN-ISSUES KI-014): in
-`EngineBudgetTests` one score call takes 3.0 ms at the median and 4.5 to
-5.3 ms at the 99th percentile, against 3.8 ms and 5.3 ms with 1.0.0. A phone
-is slower by some factor that has not been measured. obadh-lm is the model
-next words already keep open, so the context adds no file.
+production controller with the real engine, the points sent as a finger draws
+them so the contexts are prepared while it is down (`SwipeCommitTimingTests`,
+225 swipes a run, the runs of the two builds interleaved): 4.0 to 4.2 ms at
+the median and 8.5 to 10.0 ms at the 99th percentile over three runs, 3.6 to
+3.8 ms and 7.3 to 8.5 ms in two runs without the DEBUG signposts, as Release
+has none; Obadh 1.1, whose n-gram model answered in about 0.1 ms, 4.5 to 4.8
+ms and 9.5 to 11.1 ms over four runs. At the median a swipe spends about 2.1
+ms on the engine queue (the decode, then the 32 words' scores in kept
+contexts) and 1.8 ms on the main thread, against 1.7 ms and 2.5 ms in 1.1.
+Asked at the finger-up, the same swipes took 11.8 to 12.2 ms and 17.5 to 19.1
+ms, nearly all of it obadh-lm's cost per context: in `EngineBudgetTests` one
+score call in a context not kept takes 3.0 ms at the median and 4.5 to 5.3 ms
+at the 99th percentile. KNOWN-ISSUES KI-014 attributes the tail; a phone has
+not been measured. Preparing adds about 0.1 ms to the main thread at the
+swipe's start.
+obadh-lm is the model next words already keep open, so the context adds no
+file.
 
 A space tapped at once after a swipe that followed fast typing finds the
 engine queue still holding the typed word's ranking and the swipe's decode
 (`SwipeCommitTimingTests.testASpaceRightAfterASwipe`, 155 spaces for each
-time the finger stays down, 99th percentile in ms, the higher of two runs):
+time the finger stays down, 99th percentile in ms, one run each, interleaved):
 
 | Finger down | Space touch-down | Space release | Longest while down |
 |---|---:|---:|---:|
-| 30 ms, Obadh 1.1 | 22.8 | 1.7 | 3.3 |
-| 30 ms | 0.1 | 1.2 | 3.9 |
-| 60 ms, Obadh 1.1 | 24.0 | 2.5 | 4.4 |
-| 60 ms | 0.1 | 1.1 | 3.5 |
-| 0 ms, Obadh 1.1 | 17.5 | 3.8 | 0 |
-| 0 ms | 0.07 | 14.9 | 0 |
+| 30 ms, Obadh 1.1 | 22.2 | 2.5 | 3.2 |
+| 30 ms | 0.07 | 0.4 | 2.5 |
+| 60 ms, Obadh 1.1 | 23.2 | 2.3 | 4.4 |
+| 60 ms | 0.08 | 1.5 | 2.7 |
+| 0 ms, Obadh 1.1 | 18.0 | 3.6 | 0 |
+| 0 ms | 0.06 | 15.4 | 0 |
 
 1.1 waited at touch-down for both. With the wait at the release, the decode
 finishes while the finger is down and the longest the main thread is held is
-the swipe's own commit, about 4 ms. A tap with no time down at all, which no
-finger makes, waits at its release for whatever is left: 14.9 ms (25.9 ms with
-engine 1.0.0), the engine's cost per context that KI-014 records.
+the swipe's own commit, under 3 ms. The swipe in this test arrives whole, so
+its context is prepared only just before its decode runs. A
+tap with no time down at all, which no finger makes, waits at its release for
+whatever is left: 15.4 ms.
 
 The vocabulary is a 2.46 MB file that is mapped, so it adds address space but
 almost no dirty memory: the process footprint grew 0.05 MB when it was mapped
@@ -501,6 +523,8 @@ C="Resources/ObadhModels/swipe/bn-swipe.bin sentences.tsv \
    --models Resources/ObadhEngine"
 $E sentences ${=C} --split test --results test.tsv
 python3 Tools/Swipe/context_report.py test.tsv
+$E sentences ${=C} --split test --prepare contexts --results prepared.tsv
+cmp <(cut -f1-12 test.tsv) <(cut -f1-12 prepared.tsv)   # timings aside, the same
 $E sentences ${=C} --split test --context gold
 $E sentences ${=C} --split test --sloppiness 0.6
 $E sentences ${=C} --split test --empty-field context
@@ -564,7 +588,19 @@ TEST_RUNNER_OBADH_BUDGETS=1 xcodebuild test -project Obadh.xcodeproj \
 - `ObadhKeyboardLifecycleTests/KeyboardEngineSessionTests`: a look-back change
   takes back what the first reading taught and teaches its replacement, the
   first swipe in a field asks the model nothing, and a swipe whose finger-up
-  comes before the one before it is decoded is read after it.
+  comes before the one before it is decoded is read after it. While the
+  finger is down the engine queue prepares exactly the contexts the finger-up
+  reads, the swipe's own last; a key touched meanwhile drops the preparation
+  not started; a space touched while a swipe is read asks nothing ahead of it.
+- `swift test --filter SwipeContextTests` also checks that the preparation
+  order covers exactly the contexts a finger-up asks about, the swipe's own
+  last, and that they fit the four contexts the engine keeps;
+  `SwipeDecoderTests`, that a preparation is taken over by its own swipe and
+  dropped for anything else; `LanguageModelBandsTests`, the reading of
+  obadh-lm's band edges and one word of each rarer band from its file.
+- `ObadhEngineTests/ObadhEngineIntegrationTests`: the bands read from the
+  bundled obadh-lm, and preparing a swipe's contexts changes no bit of the
+  scores asked after it.
 - `ObadhKeyboardLifecycleTests/SwipeCommitTimingTests` (finger-up to the
   word, and a space at once after a swipe) and the swipe case of
   `ObadhEngineTests/EngineBudgetTests`: the timings under
@@ -602,11 +638,10 @@ swipes a straight path through those keys.
   Wikipedia and social media comments. It removes about 30% of first-choice
   errors there, more on comments than on Wikipedia text. See
   [Results](#results).
-- **Context costs about 3 ms a context on the simulator.** With look-back a
-  swipe takes about 12 ms from finger-up to its word (17.5 to 19 ms at the
-  99th percentile), against about 4 ms (8 to 11 ms) in Obadh 1.1 with its
-  n-gram model.
-  It runs on the engine queue, never on the main thread. Making it cheaper is
+- **Context costs about 3 ms a context on the simulator,** paid while the
+  finger draws. A swipe drawn faster than its contexts are prepared leaves the
+  rest for its finger-up (KNOWN-ISSUES KI-014); a swipe that arrives whole, as
+  in `testASpaceRightAfterASwipe`, pays all of it there. Making it cheaper is
   the engine's work.
 - **A look-back change is silent.** The earlier word changes with no cue, and
   the bar then holds the later swipe's readings, so the changed word can only be
