@@ -426,6 +426,11 @@ swipes a run), milliseconds:
 | Obadh 1.1 (four runs) | 4.5 to 4.8 | 9.5 to 11.1 | 1.7 to 1.8 / 5.1 to 5.4 | 2.5 to 2.6 / 6.4 to 8.1 |
 | Engine 1.0.1, asked at the finger-up (three runs, earlier the same day) | 11.8 to 12.2 | 17.5 to 19.1 | | |
 
+On December 13, a matched typing comparison on the iPad Pro M4 put
+space-to-bar p99 at 3.62 ms with engine 1.0.1 and 3.60 ms with 1.1.
+Hardware swipe timing remains open because swipe is available on iPhone.
+[iPad timing results](docs/typing-timing.md#ipad-pro-m4)
+
 The median is under 1.1's in every run; the 99th percentile is under it in
 two of three and 0.6 ms over in the third. What remains on the engine queue
 is the decode, the scores of the decoder's 32 words in kept contexts (about

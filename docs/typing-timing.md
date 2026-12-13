@@ -260,6 +260,23 @@ median as a prefetch), started half a millisecond early. At 8 of the 111 the
 queue had not started the prefetch when the release dropped it, and the
 release's own query made the list (10.25 ms at the median).
 
+#### iPad Pro M4
+
+On December 13, 2026, the same ten Bangla sentences and 80 ms space presses
+ran through XCTest on an 11-inch iPad Pro (M4, iPadOS 27.2.1) with Full Access
+on. Both builds used the optimized Rust engine and Swift `-O`. Temporary
+Debug instrumentation recorded elapsed time from the space handler to the
+next-word bar update, and footprint just after that update.
+
+| Build | Spaces | Space-to-bar p50 / p95 / p99 (ms) | Peak footprint sampled at the bar (MiB) |
+| --- | ---: | --- | ---: |
+| Obadh 1.1, build 329 | 37 | 2.93 / 3.57 / 3.60 | 48.92 |
+| Engine 1.0.1 | 37 | 2.03 / 3.45 / 3.62 | 49.97 |
+
+These are one matched pair of runs. With 37 samples per build, p99 is the
+slowest observed space. Swipe support is specific to iPhone, so this run
+measures hardware typing only.
+
 The space's touch-down handler, which decides and queues the prefetch, took
 0.16 ms at the median and 0.24 ms at most on the main thread (`touch_handler`,
 148 spaces), against 0.22 ms for a letter's.

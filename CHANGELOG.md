@@ -13,6 +13,12 @@ next word. Swipe typing uses that context to choose a word. Bangla emoji
 suggestions match phrases such as শুভ জন্মদিন. When you first use this version,
 Obadh clears learned words saved by earlier versions.
 
+### 2026-12-13: iPad typing measurement
+
+- With Obadh 1.1 and engine 1.0.1 on an iPad Pro M4, space-to-bar median is
+  2.93 and 2.03 ms respectively. The 99th percentiles are 3.60 and 3.62 ms.
+  This is one matched run per build with 37 spaces each. [Timing details](docs/typing-timing.md#ipad-pro-m4)
+
 ### 2026-12-12: Work done while the finger is down
 
 - A held space asks for its next words before the release. When the open
