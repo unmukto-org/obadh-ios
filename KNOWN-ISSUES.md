@@ -1,12 +1,13 @@
 # Known issues
 
-Updated: **2026-10-09**. Only open issues and their relevant research belong here.
+Updated: **2026-12-12**. Only open issues and their relevant research belong here.
 Resolved work belongs in [CHANGELOG.md](CHANGELOG.md). Do not create separate
 research reports. Add dated evidence to the relevant issue; remove the entry when
 its acceptance checks pass and record the resolution in the changelog.
 
 **Scope:** v1.0.1 release evidence below remains unchanged except for the dated
-October 9 field-context work on `feature/voice-typing` in KI-005. Current device
+October 9 field-context work on `feature/voice-typing` in KI-005 and the
+December 12 engine 1.0.1 measurements on `feature/engine-1.0` in KI-014. Current device
 install: Release **1.0.1 (200)**, engine **0.9.5** (`cac090ca`), installed and launched October 9 on
 iPhone 16 Pro Max / iOS 27.0.1 (24A446). This is not a hardware acceptance pass
 for the issues below or an iPhone 11/A13 qualification. Device readback confirms
@@ -29,6 +30,7 @@ is explicitly dated. Local evidence under `build/` is git-ignored.
 | [KI-007](#ki-007) | Native appearance coverage | Incomplete verification |
 | [KI-012](#ki-012) | Human typing accuracy | No demonstrated improvement yet |
 | [KI-013](#ki-013) | Native typing feel (branch `feature/typing-feel`) | Simulator-verified; hardware acceptance pending |
+| [KI-014](#ki-014) | Swipe context scoring latency | Contexts prepared while the finger is down; at 1.1's time on the simulator, device check pending |
 
 <!-- feedback-draft:start -->
 <a id="ki-001"></a>
@@ -396,3 +398,68 @@ delete, Shift chords and double taps, space-bar cursor sweeps, long press,
 suggestion slides, and a comparison of each haptic class against the native
 keyboard in the same app.
 
+<a id="ki-014"></a>
+
+## KI-014: Swipe context scoring latency
+
+**Known:** obadh_engine 1.0.1's `obadh_session_score` costs about 3 ms on the
+simulator for a context the session has not kept (its model step and the
+normalisers of the rarer-word bands) and a small fraction of that for one it
+kept. A swipe asks about 2.4 contexts on average: its own, then one for each
+other reading of the swipe before it, for look-back. Asked at the finger-up,
+that tripled 1.1's time from finger-up to word. Every one of those contexts
+is known when the swipe begins, so the keyboard prepares them on the engine
+queue while the finger draws (`SwipeTypingSession.prepare`,
+docs/swipe-typing.md), on the session the finger-up reads, which keeps the
+last four. The finger-up then finds each context kept and pays the decode,
+the projection of its 32 words and the commit.
+
+Measured December 12 on the iPhone 17 simulator (iOS 27.2), engine in
+Release, Swift optimised, points sent as a finger draws them, the runs of the
+builds interleaved (`SwipeCommitTimingTests.testFingerUpToCommittedWord`, 225
+swipes a run), milliseconds:
+
+| Build | Finger-up to the word, p50 | p99 | Engine queue, p50 / p99 | Main thread, p50 / p99 |
+| --- | --- | --- | --- | --- |
+| Engine 1.0.1, prepared (three runs) | 4.0 to 4.2 | 8.5 to 10.0 | 2.1 / 6.0 to 6.5 | 1.8 to 1.9 / 3.3 to 7.1 |
+| The same without the DEBUG signposts, as Release (two runs) | 3.6 to 3.8 | 7.3 to 8.5 | 1.8 to 1.9 / 5.3 to 5.4 | 1.7 to 1.8 / 3.7 to 4.0 |
+| Obadh 1.1 (four runs) | 4.5 to 4.8 | 9.5 to 11.1 | 1.7 to 1.8 / 5.1 to 5.4 | 2.5 to 2.6 / 6.4 to 8.1 |
+| Engine 1.0.1, asked at the finger-up (three runs, earlier the same day) | 11.8 to 12.2 | 17.5 to 19.1 | | |
+
+On December 13, a matched typing comparison on the iPad Pro M4 put
+space-to-bar p99 at 3.62 ms with engine 1.0.1 and 3.60 ms with 1.1.
+Hardware swipe timing remains open because swipe is available on iPhone.
+[iPad timing results](docs/typing-timing.md#ipad-pro-m4)
+
+The median is under 1.1's in every run; the 99th percentile is under it in
+two of three and 0.6 ms over in the third. What remains on the engine queue
+is the decode, the scores of the decoder's 32 words in kept contexts (about
+0.5 ms, against about 0.1 ms for 1.1's n-gram model) and, in a captured run,
+two things queued ahead: a preparation still running because the swipe was
+drawn faster than its contexts were prepared (12 of 304 finger-ups, 5.8 ms
+left at the median), and the coalesced save of the personal store (4 of 304,
+2.2 ms). The capture's signposts slow every step, so its times are upper
+bounds. The main thread's share is lower than 1.1's.
+
+Preparing costs the main thread about 0.1 ms more at the swipe's start, once
+per swipe, when the touch becomes a swipe (0.14 to 0.17 ms at the median, 0.5
+to 1.0 ms at the 99th percentile, against 0.05 ms and 0.1 to 0.3 ms in 1.1):
+reading the text before the cursor, listing the contexts and queueing one
+item for each. A key touched while it is queued drops what has not started,
+so no keystroke waits behind it. A letter, symbol, space or Return that lands
+while a swipe is still being decoded waits at its release: with the finger
+down 30 ms a space tapped at once after a swipe holds the main thread 0.07 ms
+at touch-down and 0.4 ms at release (99th percentile), against 22.2 ms at
+touch-down in 1.1. A tap with no time down, which no finger makes, waits 15.4
+ms at its release (`testASpaceRightAfterASwipe`).
+
+**Decision:** The keyboard does a swipe's context work while the finger is
+down: for each context its finger-up will read, one score of a word from each
+of obadh-lm's rarer-word bands, on the session the finger-up uses. Nothing is
+skipped or debounced, and the answers are the same (`swipe-eval sentences
+--prepare contexts` gives the same rows over the 63,593 test swipes, and
+`ObadhEngineIntegrationTests` checks the scores bit for bit). Swipe keeps
+1.1's order, one commit carrying the word and its look-back change.
+
+**Acceptance:** finger-up to word at or under 1.1's on the oldest supported
+device, measured against 1.1 in the same session.

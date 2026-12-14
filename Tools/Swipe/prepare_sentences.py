@@ -8,15 +8,15 @@ Two public sets, neither copied into this repository:
 - BanglaTLit (Fahim et al., 2024), `BanglaTLiT_val.csv` and `BanglaTLiT_test.csv`,
   column `text_bengali`: comments from social media.
 
-The engine's next-word model is built without these sentences: its builder
-drops every corpus sentence that shares a 5-gram with them
-(`data/autosuggest/corpus/benchmark-exclusions.txt` in obadh_engine). Its
-BanglaTLit data is the train split only.
+obadh-lm is trained without these sentences: its data step drops every
+training sentence that shares a 5-gram with one of its benchmark sentences
+(13,948, the distinct lines of these four files up to normalization; see the
+obadh-lm model card). Its BanglaTLit data is the train split only.
 
 Output, one sentence per line: `split<TAB>source<TAB>id<TAB>words`, where
 split is `dev` (Dakshina dev, BanglaTLit validation) or `test`. A sentence
-ends at `।`, `?`, `!`, a full stop outside a number, or a line break, the
-boundaries of the engine's corpus builder. A test sentence that also occurs in dev is left out.
+ends at `।`, `?`, `!`, a full stop outside a number, or a line break. A test
+sentence that also occurs in dev is left out.
 
 Usage: prepare_sentences.py <obadh-romanization-data> <out.tsv>
 """
@@ -26,10 +26,10 @@ import sys
 import unicodedata
 from pathlib import Path
 
-# The same boundaries the engine's corpus builder splits on, so every sentence
-# here is one its exclusion list was built from.
+# The boundaries the engine's n-gram corpus builder split on, kept so the
+# benchmark is the one the 1.1 results were measured on.
 BOUNDARY = re.compile(r"[।!?]+|(?<!\d)[.](?!\d)|[\r\n]+")
-# What the engine strips from the ends of a context token.
+# What is stripped from the ends of a word, as in the 1.1 benchmark.
 EDGE = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~।॥…“”‘’—–"
 
 

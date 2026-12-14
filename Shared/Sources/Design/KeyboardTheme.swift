@@ -11,11 +11,7 @@ enum KeyboardGlassStyle: String {
     case solid        // opaque fill (pre-iOS 26 fallback look)
 
     static let shipped: KeyboardGlassStyle = .translucent
-    #if DEBUG
-    @MainActor static var current: KeyboardGlassStyle = shipped
-    #else
     static var current: KeyboardGlassStyle { shipped }
-    #endif
 }
 
 struct KeyboardMetrics {
@@ -372,14 +368,6 @@ enum KeyboardTheme {
     /// @0.30 over panel, light = opaque white — both measured).
     @MainActor static var legacyPresentation = false
 
-    #if DEBUG
-    /// Diagnosis-only override making the strip carry the whole native zone, as if
-    /// no system band were coming. Set solely by the debug panel's pinned-presentation
-    /// control so the two layouts can be A/B'd on device; the shipping path never
-    /// reads a runtime-detected value here. See KeyboardSizingLog.
-    @MainActor static var debugFullZoneStrip = false
-    #endif
-
     private static let referencePhoneWidth: CGFloat = 440
     /// The suggestion strip WE draw. In the modern presentation the system paints an
     /// unpaintable band above the extension inside its container, so the VISIBLE zone
@@ -407,12 +395,6 @@ enum KeyboardTheme {
         if legacyPresentation {
             return 53
         }
-        #if DEBUG
-        if debugFullZoneStrip {
-            if #available(iOS 27.0, *) { return 54 }
-            return 51
-        }
-        #endif
         // zone − band, per OS: iOS 27 native zone 54 − band ~17; iOS 26 zone
         // 50.84 − band 15.84. The iOS 26 strip was 34 until a same-frame capture
         // against native (402 and 440pt) put Obadh's zone 1pt short in both classes.

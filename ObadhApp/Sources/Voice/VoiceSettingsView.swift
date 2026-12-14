@@ -29,7 +29,7 @@ struct VoiceSettingsView: View {
                         if !value { session.cancelDictation() }
                     }
             } footer: {
-                Text("Tap the microphone on the Obadh keyboard and speak in Bangla.")
+                Text("Tap the microphone on the keyboard to dictate in Bangla. Requires Full Access.")
             }
 
             if micButtonEnabled {
@@ -41,7 +41,7 @@ struct VoiceSettingsView: View {
 
             Section {
             } footer: {
-                Text("The microphone is used only while you dictate with the Obadh keyboard. Voice typing works entirely on this iPhone; what you say never leaves it.")
+                Text("Obadh uses the microphone only while you dictate. Speech is recognized on this device.")
             }
         }
         .navigationTitle("Voice Typing")
@@ -51,7 +51,7 @@ struct VoiceSettingsView: View {
         .confirmationDialog("Remove Bangla voice?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { models.removeDefaultSet() }
         } message: {
-            Text("Voice typing will need to download it again.")
+            Text("Download Bangla Voice again to use voice typing.")
         }
     }
 

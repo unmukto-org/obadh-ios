@@ -11,104 +11,102 @@ struct KeyboardSuggestion: Equatable {
     }
 }
 
+/// The word being typed: its keys, the literal the field shows, the bar's
+/// entries, and what a commit inserts. The engine answers; the composition
+/// policy (smileys, literal mode, the single-quote preview, exact loanwords,
+/// the auto-insert gate, deletion units) is the app's.
 final class KeyboardComposer {
-    private let engine: BanglaTypingEngine
-    private let emojiSuggester: BanglaEmojiSuggesting?
+    private let engine: CompositionEngine
     /// How many candidates to keep for the strip. Settable because it is a property
     /// of the layout, not of the engine: an iPad shows more of them than an iPhone,
     /// and rotating between layout families changes it.
     var compositionSuggestionLimit: Int
     private(set) var romanBuffer = ""
     private var compositionSuggestions: [KeyboardSuggestion] = []
-    /// Up to 3 high-confidence emoji for the currently-composed word, shown in the
-    /// bar's trailing region (which replaces the 3rd text candidate, native-style)
-    /// — kept separate from the text candidates so the top two always survive.
-    private var emojiSuggestions: [String] = []
-    /// Bumped on every buffer change so stale async autocorrect results (fetched
-    /// off the main thread) can be discarded when they arrive out of order.
+    /// The word emoji for the open word, kept apart from the text candidates so
+    /// the top two always survive.
+    private(set) var emojiMatch = WordEmojiMatch.none
+    /// Bumped on every buffer change so stale async answers (fetched off the
+    /// main thread) can be discarded when they arrive out of order.
     private(set) var generation = 0
     /// Ordinary opt-in correction; exact loanwords have a separate default below.
     private(set) var autocorrectTarget: String?
     private(set) var exactLoanwordTarget: String?
     private var correctionsResolved = false
     private var literalInput = false
-    private var allowsEmoticons = false
+    private var allowsSmileys = false
     private var singleQuotePreview: String?
+    /// The text on either side of the open word, read when it began. Nil when
+    /// the field does not offer word emoji.
+    private var wordContext: (before: String, after: String)?
+    /// The smiley answer for the current keys, cached per buffer.
+    private var smileyCache: (keys: String, match: SmileyMatch)?
 
-    /// The controller grants eligibility only at a visible token boundary in a
-    /// prose field. Keep this separate from statistical spelling correction.
-    func beginInput(literal: Bool, allowsEmoticons: Bool, singleQuotePreview: String? = nil) {
+    /// What ends a recognised smiley as typed and joins it as trailing text.
+    static let smileyEnders: Set<String> = [".", ",", "!", "?", "\u{0964}", " ", "\n", "\t"]
+
+    init(engine: CompositionEngine, compositionSuggestionLimit: Int = 3) {
+        self.engine = engine
+        self.compositionSuggestionLimit = compositionSuggestionLimit
+    }
+
+    /// The controller grants smileys only at a visible token boundary in a field
+    /// that takes them. Keep this separate from statistical spelling correction.
+    /// `wordContext` is the text before and after the word as it begins, for
+    /// word emoji; nil turns them off for this word.
+    func beginInput(
+        literal: Bool,
+        allowsSmileys: Bool,
+        singleQuotePreview: String? = nil,
+        wordContext: (before: String, after: String)? = nil
+    ) {
         guard !hasActiveInput else { return }
         literalInput = literal
-        self.allowsEmoticons = allowsEmoticons
+        self.allowsSmileys = allowsSmileys
         self.singleQuotePreview = singleQuotePreview
+        self.wordContext = wordContext
     }
 
-    func canAppendEmoticon(_ keys: String) -> Bool {
-        let canonical = EmoticonRules.canonicalKeys(keys)
-        // A Bangla numeral starting a token is numeric input, not an ASCII face.
-        // Numerals may still finish an already-started face, such as <৩ or :৩.
-        guard hasActiveInput || keys == canonical else { return false }
-        return allowsEmoticons && EmoticonRules.isPrefix(romanBuffer + canonical)
+    // MARK: - Smileys
+
+    private func smileyMatch(_ keys: String) -> SmileyMatch {
+        if let smileyCache, smileyCache.keys == keys { return smileyCache.match }
+        let match = engine.smiley(keys)
+        smileyCache = (keys, match)
+        return match
     }
 
-    /// A lone x/o/T/B remains normal phonetic input until the face's syntax is
+    /// Whether `keys` continues (or starts) a smiley. A Bangla digit never
+    /// starts one: on its own it is a numeral. It may finish one (`<৩`).
+    func canAppendSmiley(_ keys: String) -> Bool {
+        guard allowsSmileys else { return false }
+        if !hasActiveInput, keys.unicodeScalars.contains(where: Self.isBanglaDigit) { return false }
+        return engine.smiley(romanBuffer + keys).isPrefix
+    }
+
+    /// A lone x/o/T/B remains normal phonetic input until the smiley's syntax is
     /// established. This preserves words and colon-based bisarga spelling.
-    var isEmoticonInput: Bool {
-        allowsEmoticons && EmoticonRules.isPrefix(romanBuffer)
-            && (romanBuffer.contains { !$0.isLetter && !$0.isNumber } || EmoticonRules.aliases[romanBuffer] != nil)
+    var isSmileyInput: Bool {
+        guard allowsSmileys, hasActiveInput else { return false }
+        let match = smileyMatch(romanBuffer)
+        guard match.isPrefix else { return false }
+        return romanBuffer.contains { !$0.isLetter && !$0.isNumber } || match.emoji != nil
     }
 
-    var emoticonEmoji: String? {
-        allowsEmoticons ? EmoticonRules.aliases[romanBuffer] : nil
+    /// The emoji of a recognised smiley, offered in the bar; the text stays as typed.
+    var smileyEmoji: String? {
+        guard allowsSmileys, hasActiveInput else { return nil }
+        return smileyMatch(romanBuffer).emoji
     }
 
     var isLiteralInput: Bool { literalInput }
-
-    init(
-        engine: BanglaTypingEngine,
-        emojiSuggester: BanglaEmojiSuggesting? = nil,
-        compositionSuggestionLimit: Int = 3
-    ) {
-        self.engine = engine
-        self.emojiSuggester = emojiSuggester
-        self.compositionSuggestionLimit = compositionSuggestionLimit
-    }
 
     var hasActiveInput: Bool {
         !romanBuffer.isEmpty
     }
 
-    /// Canonical input shared by preview and asynchronous correction queries.
-    /// Keep romanBuffer unchanged so qq precedence and deletion are reversible.
-    var engineInput: String {
-        Self.engineInput(for: romanBuffer)
-    }
-
-    static func engineInput(for input: String) -> String {
-        let keys = Array(input)
-        var result = ""
-        var index = 0
-        while index < keys.count {
-            // Only t/T + a single lowercase q is the iOS khanda-ta shortcut.
-            // A following qq belongs to the engine's chandrabindu rule instead:
-            // tq → t``, but tqq stays tqq. Other Q spellings remain unchanged.
-            if (keys[index] == "t" || keys[index] == "T"),
-               index + 1 < keys.count, keys[index + 1] == "q",
-               index + 2 == keys.count || keys[index + 2] != "q" {
-                result.append(keys[index])
-                result.append("``")
-                index += 2
-            } else {
-                result.append(keys[index])
-                index += 1
-            }
-        }
-        return result
-    }
-
-    /// Number of candidates the caller should request for the async autocorrect
-    /// fetch (one extra so the deterministic entry never crowds out corrections).
+    /// How many generator records the caller asks for (one more than the
+    /// strip, so the literal never crowds out a correction).
     var autocorrectFetchLimit: Int {
         compositionSuggestionLimit + 1
     }
@@ -118,7 +116,7 @@ final class KeyboardComposer {
     }
 
     var activeSuggestions: [KeyboardSuggestion] {
-        if let emoji = emoticonEmoji {
+        if let emoji = smileyEmoji {
             return [KeyboardSuggestion(text: emoji, source: .autocorrect),
                     KeyboardSuggestion(text: preview, source: .deterministic)]
         }
@@ -131,60 +129,79 @@ final class KeyboardComposer {
         )
     }
 
-    /// Exact loanwords always offer the literal as a quoted second choice, even
-    /// when that literal also happens to be a dictionary word.
+    /// A smiley and an exact loanword always offer the literal in quotes, and so
+    /// does a literal that is not a lexicon word.
     func quotedLiteral(isOutOfVocabulary: Bool) -> String? {
-        emoticonEmoji != nil || exactLoanwordTarget != nil || isOutOfVocabulary ? preview : nil
+        smileyEmoji != nil || exactLoanwordTarget != nil || isOutOfVocabulary ? preview : nil
     }
 
-    /// What committing right now (space, return, punctuation) should insert: the
-    /// auto-insert correction when one is active, otherwise the shown deterministic word.
+    /// What committing right now (space, return, punctuation) inserts: the
+    /// auto-insert correction when one is active, otherwise the literal.
     var commitText: String {
-        emoticonEmoji ?? exactLoanwordTarget ?? autocorrectTarget ?? preview
+        exactLoanwordTarget ?? autocorrectTarget ?? preview
     }
 
     /// Exact English loanwords are default transliterations regardless of the
     /// correction toggle, learned-word protection, edit cost or frequency ratio.
     /// The engine owns case folding and ranking; fuzzy matches are excluded.
-    /// All other corrections retain the opt-in AutoInsertGate policy.
+    /// All other corrections keep the opt-in AutoInsertGate policy, read from
+    /// the generator's own order (`gate`), whatever order the bar shows.
+    ///
+    /// What a commit may insert follows two rules (docs/autocorrect.md):
+    /// - Once the bar shows the engine's answer for the open word, a target
+    ///   the bar does not show is never applied: not the exact loanword, not
+    ///   the gate's correction, not a correction the open word's emoji push
+    ///   out of the last slot.
+    /// - A commit that arrives before any answer (`commitActiveInput`) finds
+    ///   nothing shown for the word. It applies an exact loanword only, so the
+    ///   word does not depend on typing speed (shared typing case
+    ///   loanword-before-answer).
     func resolveAutocorrectTarget(
         autoInsertEnabled: Bool,
         baselineFrequency: UInt64,
-        detailedCorrections: [DetailedCorrection],
-        isProtectedWord: (String) -> Bool
+        gate: [DetailedCorrection],
+        literalProtected: Bool,
+        topProtected: Bool
     ) {
         autocorrectTarget = nil
         exactLoanwordTarget = nil
         correctionsResolved = true
-        guard hasActiveInput else { return }
-        guard !isEmoticonInput, !literalInput else { return }
+        guard hasActiveInput, !isSmileyInput, !literalInput else { return }
         guard let shown = compositionSuggestions.first, shown.source == .deterministic else { return }
-        if let loanword = detailedCorrections.first(where: {
+        if let loanword = gate.first(where: {
             $0.source == DetailedCorrection.Source.englishLoanwordExact
                 && $0.romanRepairCost == 0 && !$0.text.isEmpty
         }) {
-            if loanword.text != shown.text { exactLoanwordTarget = loanword.text }
+            if loanword.text != shown.text {
+                exactLoanwordTarget = loanword.text
+                if !isShown(loanword.text) { exactLoanwordTarget = nil }
+            }
             return
         }
         guard autoInsertEnabled else { return }
         guard AutoInsertGate.allowsCorrection(ofTyped: romanBuffer) else { return }
-        guard !isProtectedWord(shown.text) else { return }
-        guard let top = detailedCorrections.first(where: { $0.text != shown.text }) else { return }
+        guard !literalProtected else { return }
+        guard let top = gate.first(where: { $0.text != shown.text }) else { return }
         guard AutoInsertGate.shouldAutoInsert(
             baselineFrequency: baselineFrequency,
             correction: top,
-            isProtected: isProtectedWord(top.text)
+            isProtected: topProtected
         ) else { return }
-        // The bar must show what space will insert; only fire when the gated
-        // correction is actually offered.
-        guard compositionSuggestions.contains(where: { $0.text == top.text }) else { return }
+        guard isShown(top.text) else { return }
         autocorrectTarget = top.text
     }
 
-    /// Up to 3 emoji for the current word (best first), rendered by the bar in its
-    /// trailing region. Empty when there's no confident match.
+    /// Whether the bar shows `text` among its text candidates: its slots, less
+    /// the last when the open word's emoji take it (SuggestionBarView's rule).
+    private func isShown(_ text: String) -> Bool {
+        let textSlots = max(1, compositionSuggestionLimit - (activeEmojis.isEmpty ? 0 : 1))
+        return activeSuggestions.prefix(textSlots).contains { $0.text == text }
+    }
+
+    /// Up to 3 emoji for the open word (best first), rendered by the bar in its
+    /// trailing region.
     var activeEmojis: [String] {
-        emojiSuggestions
+        Array(emojiMatch.emoji.prefix(3))
     }
 
     static func mergeSuggestions(
@@ -211,10 +228,9 @@ final class KeyboardComposer {
         return merged
     }
 
-    func append(_ scalar: String) {
-        // Preserve the actual keys. Platform shortcuts are normalized only at
-        // the engine boundary; editing units are handled in deleteBackward.
-        romanBuffer.append(scalar)
+    func append(_ keys: String) {
+        // The keys as typed: the engine prepares them (the khanda-ta escape).
+        romanBuffer.append(keys)
         refreshDeterministic()
     }
 
@@ -233,49 +249,63 @@ final class KeyboardComposer {
         return true
     }
 
-    func commitActiveInput(allowCorrections: Bool = true, replaceEmoticon: Bool = true) -> String? {
+    /// Ends the open word and returns what it commits. A smiley and a
+    /// literal-mode token commit as typed.
+    func commitActiveInput(allowCorrections: Bool = true) -> String? {
         guard hasActiveInput else { return nil }
-        // A rapid delimiter can beat the asynchronous ribbon query. Resolve once
-        // at that boundary so exact loanwords do not depend on typing speed. This
-        // never puts a full correction query on each letter's preview path.
-        if allowCorrections && !correctionsResolved && !isEmoticonInput && !literalInput {
+        // A rapid delimiter can beat the asynchronous ranking. Resolve once at
+        // that boundary so exact loanwords do not depend on typing speed. This
+        // never puts a correction query on each letter's preview path.
+        if commitResolvesCorrections(allowCorrections: allowCorrections) {
             resolveAutocorrectTarget(
                 autoInsertEnabled: false,
                 baselineFrequency: 0,
-                detailedCorrections: engine.detailedCorrections(for: engineInput, limit: autocorrectFetchLimit),
-                isProtectedWord: { _ in false }
+                gate: engine.detailed(keys: romanBuffer, limit: autocorrectFetchLimit),
+                literalProtected: false,
+                topProtected: false
             )
         }
-        let committed: String
-        if isEmoticonInput || literalInput {
-            committed = replaceEmoticon ? (emoticonEmoji ?? preview) : preview
-        } else {
-            committed = allowCorrections ? commitText : preview
-        }
-        romanBuffer.removeAll(keepingCapacity: true)
-        compositionSuggestions.removeAll(keepingCapacity: true)
-        emojiSuggestions.removeAll(keepingCapacity: true)
-        autocorrectTarget = nil
-        exactLoanwordTarget = nil
-        correctionsResolved = false
-        generation &+= 1
+        let committed = committedText(allowCorrections: allowCorrections)
+        reset()
         return committed
     }
 
+    /// What `commitActiveInput(allowCorrections:)` returns if it runs before
+    /// the next key, when that is settled already: nil when no word is open,
+    /// or when the commit would first ask the engine for the word's
+    /// correction (its ranking has not arrived).
+    func settledCommit(allowCorrections: Bool = true) -> String? {
+        guard hasActiveInput, !commitResolvesCorrections(allowCorrections: allowCorrections) else { return nil }
+        return committedText(allowCorrections: allowCorrections)
+    }
+
+    private func commitResolvesCorrections(allowCorrections: Bool) -> Bool {
+        allowCorrections && !correctionsResolved && !isSmileyInput && !literalInput
+            && PreeditBound.contains(romanBuffer)
+    }
+
+    private func committedText(allowCorrections: Bool) -> String {
+        isSmileyInput || literalInput || !allowCorrections ? preview : commitText
+    }
+
     func clear() {
+        reset()
+    }
+
+    private func reset() {
         romanBuffer.removeAll(keepingCapacity: true)
         compositionSuggestions.removeAll(keepingCapacity: true)
-        emojiSuggestions.removeAll(keepingCapacity: true)
+        emojiMatch = .none
         autocorrectTarget = nil
         exactLoanwordTarget = nil
         correctionsResolved = false
+        smileyCache = nil
         generation &+= 1
     }
 
-    /// Fast, synchronous: computes only the deterministic transliteration for the
-    /// inline marked-text preview. Autocorrect candidates (the expensive FST
-    /// traversal) are merged in later via `mergeAutocorrectCandidates`, keeping
-    /// them off the per-keystroke critical path.
+    /// Fast, synchronous: the literal for the field, and the open word's emoji.
+    /// Ranked candidates are merged in later (`mergeRankedCandidates`), keeping
+    /// them off the keystroke path.
     private func refreshDeterministic() {
         generation &+= 1
         // The buffer changed; any correction was for the old text. It's re-resolved
@@ -285,41 +315,48 @@ final class KeyboardComposer {
         correctionsResolved = false
         guard hasActiveInput else {
             compositionSuggestions.removeAll(keepingCapacity: true)
-            emojiSuggestions.removeAll(keepingCapacity: true)
+            emojiMatch = .none
             return
         }
 
-        let deterministic: String
-        if allowsEmoticons, romanBuffer == "'", let singleQuotePreview {
-            deterministic = singleQuotePreview
+        let smiley = isSmileyInput
+        let literal: String
+        if allowsSmileys, romanBuffer == "'", let singleQuotePreview {
+            literal = singleQuotePreview
         } else {
-            deterministic = literalInput || isEmoticonInput ? romanBuffer : engine.transliterate(engineInput)
+            literal = literalInput || smiley ? romanBuffer : engine.literal(forKeys: romanBuffer)
         }
-        if deterministic.isEmpty {
+        if literal.isEmpty {
             compositionSuggestions.removeAll(keepingCapacity: true)
-            emojiSuggestions.removeAll(keepingCapacity: true)
+            emojiMatch = .none
         } else {
-            compositionSuggestions = [KeyboardSuggestion(text: deterministic, source: .deterministic)]
-            // Exact-match emoji for the composed word — high confidence only, so
-            // they appear just as a full known word is completed. Cheap binary
-            // search, safe on the keystroke path.
-            emojiSuggestions = isEmoticonInput || literalInput ? [] : (emojiSuggester?.emojis(for: deterministic) ?? [])
+            compositionSuggestions = [KeyboardSuggestion(text: literal, source: .deterministic)]
+            emojiMatch = smiley || literalInput ? .none : wordEmoji(for: literal)
         }
     }
 
-    /// Merges asynchronously-fetched autocorrect candidates behind the
-    /// deterministic preview. Ignored if the buffer changed since the fetch was
-    /// requested (generation mismatch).
-    func mergeAutocorrectCandidates(_ candidates: [String], generation: Int) {
-        guard generation == self.generation, hasActiveInput, !isEmoticonInput, !literalInput else { return }
+    /// Word emoji only for a whole word: nothing word-like is attached to it
+    /// on either side.
+    private func wordEmoji(for literal: String) -> WordEmojiMatch {
+        guard let wordContext else { return .none }
+        if let last = wordContext.before.unicodeScalars.last, Self.isWordScalar(last) { return .none }
+        if let next = wordContext.after.unicodeScalars.first, Self.isWordScalar(next) { return .none }
+        return engine.wordEmoji(endingWith: wordContext.before + literal)
+    }
+
+    /// Merges the asynchronously ranked candidates behind the literal, in the
+    /// order given (the learned order). Ignored if the buffer changed since the
+    /// query was made (generation mismatch).
+    func mergeRankedCandidates(_ candidates: [String], generation: Int) {
+        guard generation == self.generation, hasActiveInput, !isSmileyInput, !literalInput else { return }
 
         var merged: [KeyboardSuggestion] = []
         merged.reserveCapacity(compositionSuggestionLimit)
         var seen = Set<String>()
 
-        if let deterministic = compositionSuggestions.first, deterministic.source == .deterministic {
-            merged.append(deterministic)
-            seen.insert(deterministic.text)
+        if let literal = compositionSuggestions.first, literal.source == .deterministic {
+            merged.append(literal)
+            seen.insert(literal.text)
         }
         for text in candidates {
             guard !text.isEmpty, seen.insert(text).inserted else { continue }
@@ -331,6 +368,28 @@ final class KeyboardComposer {
 
         if !merged.isEmpty {
             compositionSuggestions = merged
+        }
+    }
+
+    // MARK: - Characters
+
+    static func isBanglaDigit(_ scalar: Unicode.Scalar) -> Bool {
+        ("\u{09E6}"..."\u{09EF}").contains(scalar)
+    }
+
+    /// A letter, digit or mark, or a joiner: part of a word. Variation
+    /// selectors and the keycap mark belong to emoji, not words.
+    static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0xFE00...0xFE0F, 0x20E3, 0xE0100...0xE01EF: return false
+        case 0x200C, 0x200D: return true
+        default: break
+        }
+        let properties = scalar.properties
+        if properties.isAlphabetic || properties.numericType != nil { return true }
+        switch properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark: return true
+        default: return false
         }
     }
 }

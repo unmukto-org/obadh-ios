@@ -35,21 +35,28 @@ midpoint boundaries. The keys themselves are non-interactive.
 
 ## The suggestion ribbon
 
-- The deterministic output renders first, then autocorrect candidates. When
-  the typed literal is not a lexicon word it renders quoted (the native
-  "keep my spelling" affordance), and every shown slot is tappable.
-- Accepting a candidate commits it with a trailing space and advances the
-  autosuggest session, like native.
-- After a word commits, the ribbon can show next-word suggestions from the
-  bundled n-gram model, merged with personally learned words.
+- The deterministic output renders first, then the engine's candidates in the
+  order its ranker learned. When the typed literal is not a lexicon word it
+  renders quoted (the native "keep my spelling" affordance), and every shown
+  slot is tappable.
+- Accepting a candidate commits it with a trailing space, like native, and
+  teaches the engine the choice (see [autocorrect.md](autocorrect.md)).
+- After a word commits, the ribbon shows next words from the engine's obadh-lm
+  model after the text before the cursor, with personally learned words merged
+  in. While the space that commits the word is held, the keyboard asks
+  the engine for the next words after the text the release will leave, when
+  what the commit inserts is settled; the release's own query then finds them
+  made, and it alone decides what the ribbon shows (see
+  [typing-timing.md](typing-timing.md)).
 - The ribbon follows the cursor. Sitting inside an already-committed word
   offers corrections for that word (tap to swap in place, no trailing space);
   sitting at a boundary offers next-word suggestions. The rule is the
   character just before the cursor: a letter means "editing this word", a
-  space means "at a boundary".
-- Up to three emoji can take over the third slot for the current word.
-  Tapping one **replaces** the word: the typed text was the emoji's query.
-  See [emoji.md](emoji.md).
+  space means "at a boundary". Every cursor move and host edit brings the
+  engine session up to the text before the cursor.
+- Up to three emoji can take over the last slot for the current word or
+  phrase. Tapping one replaces the word, or follows a phrase; a recognised
+  smiley stays as typed with its emoji offered. See [emoji.md](emoji.md).
 
 ## Space, dari, punctuation
 
@@ -65,13 +72,13 @@ midpoint boundaries. The keys themselves are non-interactive.
 - The engine interprets `qq` as চন্দ্রবিন্দু, like its `^` marker. iOS preserves
   the original Roman keys, but backspace removes a completed `qq` as one input
   unit: `baqq` → `ba`. An unpaired final `q` is removed separately (`qqq` → `qq`).
-- iOS maps `tq` / `Tq` to the engine's existing double-backtick খণ্ড ত signal:
+- The engine reads `tq` / `Tq` as its double-backtick খণ্ড ত signal:
   `sotq` → সৎ, `utqsob` → উৎসব, `bidyutq` → বিদ্যুৎ. A following `qq` takes
   precedence: `tqq` → তঁ. Backspace removes the whole modifier: both `tqq` and
   `tq` return directly to `t` (তঁ → ত, or ৎ → ত).
-  Other Q spellings keep their engine meaning. The composer retains raw keys
-  separately from `engineInput`; preview, correction suggestions and detailed
-  auto-insert queries all use the same canonical input. The core engine is unchanged.
+  Other Q spellings keep their engine meaning. The composer sends the keys
+  exactly as typed to every engine call (literal, ranking, the gate's list);
+  the escape is the engine's.
 
 ## Backspace
 

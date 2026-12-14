@@ -45,15 +45,8 @@ struct ThemePhotoEditor: View {
     NavigationStack {
       VStack(spacing: 0) {
         VStack(alignment: .leading, spacing: 14) {
-          VStack(alignment: .leading, spacing: 5) {
-            Text(showKeyboardPreview ? "Shape your keyboard"
-              : draft.existing == nil ? "Frame your photo" : "Refine your photo")
-              .font(.title2.bold())
-            Text(showKeyboardPreview
-              ? "Tune the keys over your photo before saving."
-              : "Frame and name your photo, then customize the keyboard.")
-              .font(.subheadline).foregroundStyle(.secondary)
-          }
+          Text(showKeyboardPreview ? "Keyboard Preview" : "Crop Photo")
+            .font(.title2.bold())
           if !nameFocused {
             VStack(alignment: .leading, spacing: 12) {
               Picker("Preview", selection: $showKeyboardPreview) {
@@ -84,7 +77,7 @@ struct ThemePhotoEditor: View {
                   } else if decodeFailed {
                     ContentUnavailableView("Photo unavailable",
                       systemImage: "photo.badge.exclamationmark",
-                      description: Text("Choose another photo to create a theme."))
+                      description: Text("Choose another photo."))
                   } else {
                     ProgressView("Preparing Photo…")
                   }
@@ -99,18 +92,18 @@ struct ThemePhotoEditor: View {
               .clipShape(RoundedRectangle(cornerRadius: 18))
               .overlay(RoundedRectangle(cornerRadius: 18)
                 .strokeBorder(Color(.separator).opacity(0.18)))
-              HStack(spacing: 12) {
-                Text(showKeyboardPreview
-                  ? "Live preview · Photo stays on device"
-                  : "Drag to move · Pinch to zoom")
-                  .font(.footnote).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if !showKeyboardPreview, let original {
-                  frameOptions(for: original)
-                  if crop != .init() {
-                    Button("Reset") { crop = .init() }
-                      .font(.footnote)
-                      .accessibilityIdentifier("reset-photo-crop")
+              if !showKeyboardPreview {
+                HStack(spacing: 12) {
+                  Text("Drag to move. Pinch to zoom.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                  Spacer(minLength: 0)
+                  if let original {
+                    frameOptions(for: original)
+                    if crop != .init() {
+                      Button("Reset") { crop = .init() }
+                        .font(.footnote)
+                        .accessibilityIdentifier("reset-photo-crop")
+                    }
                   }
                 }
               }
@@ -150,7 +143,7 @@ struct ThemePhotoEditor: View {
                     if value.count > 80 { name = String(value.prefix(80)) }
                   }
                 if isNaming {
-                  Label("Finding a name on this iPhone…", systemImage: "sparkles")
+                  Label("Suggesting a Name…", systemImage: "sparkles")
                     .font(.footnote).foregroundStyle(.secondary)
                 }
               }
@@ -158,8 +151,6 @@ struct ThemePhotoEditor: View {
                 Text("Readability").font(.headline)
                 VStack(alignment: .leading, spacing: 12) {
                   control("Photo Brightness", value: $brightness, range: 0.2...1)
-                  Text("A subtle tint keeps the keys and suggestions easy to read.")
-                    .font(.footnote).foregroundStyle(.secondary)
                 }.padding(16).background(.regularMaterial,
                   in: RoundedRectangle(cornerRadius: 18))
               }
@@ -200,8 +191,6 @@ struct ThemePhotoEditor: View {
                         .accessibilityLabel("Border Definition")
                     }
                   }
-                  Text("Watch the glass respond over your photo as you adjust it.")
-                    .font(.footnote).foregroundStyle(.secondary)
                 }.padding(16).background(.regularMaterial,
                   in: RoundedRectangle(cornerRadius: 18))
               }
@@ -313,7 +302,7 @@ struct ThemePhotoEditor: View {
     keyTransparency = suggestion.transparency
     keyOutlines = suggestion.outlines
     keyBorderStrength = suggestion.borderStrength
-    styleMessage = "Suggested from your photo. Fine-tune anything you like."
+    styleMessage = "Suggested key settings applied."
   }
   private func control(_ title: String, value: Binding<Double>, range: ClosedRange<Double>)
     -> some View

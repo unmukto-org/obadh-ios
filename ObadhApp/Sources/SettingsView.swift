@@ -54,9 +54,6 @@ struct SettingsView: View {
                     mediaSection
                 }
                 aboutSection
-                #if DEBUG
-                debugSection
-                #endif
             }
             .frame(maxWidth: widthClass == .regular ? Self.readableFormWidth : .infinity)
             .frame(maxWidth: .infinity)
@@ -79,9 +76,9 @@ struct SettingsView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Obadh isn't in your keyboards")
+                        Text("Add Obadh to Your Keyboards")
                             .foregroundStyle(.primary)
-                        Text("Open Settings › Keyboards to add it")
+                        Text("Open Settings")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -111,14 +108,14 @@ struct SettingsView: View {
         } header: {
             Text("Keyboard")
         } footer: {
-            Text("Typing sounds follow Silent Mode and Settings › Sounds & Haptics › Keyboard Feedback › Sound.")
+            Text("Typing sounds follow Silent Mode and the system Keyboard Feedback setting.")
             // Shown only while unconfirmed. The stamp is written by the extension, which
             // runs only when the user actually types — so granting Full Access and coming
             // straight back here leaves it unconfirmed, and saying "Obadh doesn't have it"
             // would be a claim we cannot make. Say what is true instead: it clears itself.
             if !install.isFullAccessConfirmed {
                 Button(action: openSystemSettings) {
-                    Text("Sounds and haptics need Full Access, granted in Settings › Keyboards. This clears once you've typed with Obadh.")
+                    Text("For sounds and haptics, allow Full Access in Settings › Keyboards, then type with Obadh.")
                         .font(.footnote)
                         .multilineTextAlignment(.leading)
                 }
@@ -135,8 +132,6 @@ struct SettingsView: View {
             } label: {
                 Label("Voice Typing", systemImage: "mic")
             }
-        } footer: {
-            Text("Dictate in Bangla from the keyboard. Recognition runs on this iPhone.")
         }
     }
 
@@ -149,7 +144,7 @@ struct SettingsView: View {
         } header: {
             Text("Autocorrect")
         } footer: {
-            Text("Space inserts the word you most likely meant. Backspace right after it puts back what you typed, and Obadh keeps that spelling from then on. Exact English loanwords always use their Bangla spelling, even when this is off.")
+            Text("Space can apply a correction. Tap Delete right away to keep your spelling. Recognized English loanwords use Bangla spelling even when this is off.")
         }
     }
 
@@ -163,7 +158,7 @@ struct SettingsView: View {
         } header: {
             Text("Experimental")
         } footer: {
-            Text("Slide your finger across the letters of a Bangla word's spelling, then lift. Obadh writes the word it most likely was and shows other readings above the keys. Backspace right after it removes the whole word. Tapping works as before. iPhone only for now.")
+            Text("Slide across the letters, then lift. Tap Delete right away to remove the word. iPhone only.")
         }
     }
 
@@ -185,8 +180,6 @@ struct SettingsView: View {
             NavigationLink { MediaSettingsView() } label: {
                 Label("GIFs & Stickers", systemImage: "photo.on.rectangle.angled")
             }.accessibilityIdentifier("media-settings")
-        } footer: {
-            Text("Optional and off until you turn it on. Search online GIFs and stickers from the emoji panel.")
         }
     }
 
@@ -204,16 +197,4 @@ struct SettingsView: View {
             }
         }
     }
-
-    #if DEBUG
-    private var debugSection: some View {
-        Section("Debug") {
-            NavigationLink("Keyboard Test Field") {
-                KeyboardTestScreen()
-                    .navigationBarTitleDisplayMode(.inline)
-                    .ignoresSafeArea(.keyboard)
-            }
-        }
-    }
-    #endif
 }

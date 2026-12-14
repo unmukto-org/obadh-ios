@@ -12,7 +12,7 @@ because iOS gives a keyboard no way to insert media.
 
 ## What the user sees
 
-- The emoji panel gets a **GIF** button beside its search field. It is there
+- The emoji panel gets a **GIFs & Stickers** button beside its search field. It is there
   only in builds made with a KLIPY key, and never in a secure field.
 - The first time, the panel asks: "Search GIFs and stickers online?" with what
   is sent. **Turn On** enables it; **Not Now** returns to the keyboard. The same
@@ -20,14 +20,14 @@ because iOS gives a keyboard no way to insert media.
   explains where to grant it, and requests nothing.
 - The panel is laid out like the emoji panel and has the same height, so moving
   between them does not resize the keyboard: a **Search KLIPY** field carrying
-  the official *Powered by KLIPY* mark, a two-row grid that scrolls sideways, and
+  the official *Powered by KLIPY* mark, an **Emoji** button, a two-row grid that scrolls sideways, and
   a bar with **ABC**, recents, **GIFs**, **Stickers** and delete.
 - Tapping the field brings up the letter keys under one row of results. Typing
   goes to the search field, not the document. The EN/বাং button searches in
-  Bangla through the engine's transliteration. Return puts the keys away and
-  shows the results in the full grid.
-- Tapping a tile copies the animation and shows "Copied. Tap the message box,
-  then Paste." VoiceOver hears the same sentence as an announcement.
+  Bangla through the engine's transliteration. **Search** puts the keys away and
+  shows the results in the full grid. **Back to typing** returns to the draft.
+- Tapping a tile copies the animation, then returns to the typing keyboard with
+  "Copied. Paste in your message." VoiceOver hears the same announcement.
 - Loading shows placeholder tiles, then KLIPY's blurred preview, then the
   animation. Empty results, no connection, the rate limit and a refused key each
   have their own message; all but the last offer **Try Again**.
@@ -200,7 +200,7 @@ xcodegen generate
 
 `Config/Signing.xcconfig` defines `OBADH_KLIPY_APP_KEY` as empty and includes
 the local file if it exists. The value reaches both targets as the
-`OBADHKlipyAppKey` Info.plist entry. With it empty, the GIF button, the settings
+`OBADHKlipyAppKey` Info.plist entry. With it empty, the GIFs & Stickers button, the settings
 row and the privacy paragraph do not appear, no panel is created and no network
 code runs. `scripts/configure-klipy.sh --clear` removes the key again.
 
@@ -357,7 +357,7 @@ emoji search field does.
    the animation on paste. This decides how good the feature feels more than
    anything in Obadh's code, and only a device test can answer it.
 4. **KLIPY's answer** on pasteboard delivery, share-on-copy, and retention.
-5. **Entry point.** The GIF button sits in the emoji panel, as in Gboard. A
+5. **Entry point.** The GIFs & Stickers button sits in the emoji panel. A
    suggestion-bar control, as on Android, would be more visible and is a design
    choice for the owner.
 6. **Bangla search spelling.** The search field transliterates like the

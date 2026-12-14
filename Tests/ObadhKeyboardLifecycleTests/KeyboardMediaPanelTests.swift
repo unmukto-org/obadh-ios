@@ -54,7 +54,6 @@ final class KeyboardMediaPanelTests: XCTestCase {
 
     private func makeController(configured: Bool = true, enabled: Bool = true) -> KeyboardViewController {
         KeyboardTheme.legacyPresentation = false
-        KeyboardTheme.debugFullZoneStrip = false
         let controller = KeyboardViewController()
         let preferences = MediaPreferences(defaults: defaults)
         preferences.onlineMediaEnabled = enabled
@@ -119,7 +118,7 @@ final class KeyboardMediaPanelTests: XCTestCase {
         let controller = makeController(configured: false)
         controller.handleDebugCommand("emoji", argument: nil)
         let emoji = Mirror(reflecting: controller).children.first { $0.label == "emojiPanelView" }?.value as? EmojiPanelView
-        let entry = emoji?.subviews.compactMap { $0 as? UIButton }.first { $0.title(for: .normal) == "GIF" }
+        let entry = emoji?.subviews.compactMap { $0 as? UIButton }.first { $0.title(for: .normal) == "GIFs & Stickers" }
         XCTAssertEqual(entry?.isHidden, true)
         controller.handleDebugCommand("media", argument: "open")
         XCTAssertNil(panel(controller), "no panel is even created")
@@ -129,10 +128,26 @@ final class KeyboardMediaPanelTests: XCTestCase {
         let controller = makeController()
         controller.handleDebugCommand("emoji", argument: nil)
         let emoji = Mirror(reflecting: controller).children.first { $0.label == "emojiPanelView" }?.value as? EmojiPanelView
-        let entry = emoji?.subviews.compactMap { $0 as? UIButton }.first { $0.title(for: .normal) == "GIF" }
+        let entry = emoji?.subviews.compactMap { $0 as? UIButton }.first { $0.title(for: .normal) == "GIFs & Stickers" }
         XCTAssertEqual(entry?.isHidden, false)
         XCTAssertEqual(entry?.accessibilityLabel, "GIFs and stickers")
         XCTAssertNil(panel(controller), "opening emoji costs nothing for media")
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testMediaCanReturnDirectlyToEmojiWithoutFullAccess() throws {
+        fullAccess = false
+        let controller = makeController()
+        controller.handleDebugCommand("media", argument: "open")
+        let media = try XCTUnwrap(panel(controller))
+        let emoji = try XCTUnwrap(
+            Mirror(reflecting: controller).descendant("emojiPanelView") as? EmojiPanelView)
+        let button = try XCTUnwrap(
+            media.subviews.compactMap { $0 as? UIButton }.first { $0.title(for: .normal) == "Emoji" })
+        XCTAssertFalse(button.isHidden)
+        controller.mediaPanelViewDidRequestEmoji(media)
+        XCTAssertTrue(media.isHidden)
+        XCTAssertFalse(emoji.isHidden)
         XCTAssertTrue(transport.requests.isEmpty)
     }
 
@@ -174,13 +189,19 @@ final class KeyboardMediaPanelTests: XCTestCase {
         XCTAssertEqual(transport.inner.requestCounts["media", default: 0], 0, "no full animation before a tap")
     }
 
-    func testSearchSendsOnlyTheQueryAndKeepsItOutOfTheDocument() async {
+    func testSearchSendsOnlyTheQueryAndKeepsItOutOfTheDocument() async throws {
         let controller = makeController()
         controller.handleDebugCommand("media", argument: "open")
         await wait("trending") { self.state(controller).contains("phase=loaded") }
         let before = controller.textDocumentProxy.documentContextBeforeInput ?? ""
         controller.handleDebugCommand("media", argument: "search=hello")
         XCTAssertTrue(state(controller).contains("search=true query=5ch"), state(controller))
+        window?.layoutIfNeeded()
+        let controls = Mirror(reflecting: try XCTUnwrap(panel(controller)))
+        let language = try XCTUnwrap(controls.descendant("searchLanguageButton") as? UIButton)
+        let clear = try XCTUnwrap(controls.descendant("searchClearButton") as? UIButton)
+        XCTAssertEqual(language.frame.width, 44, accuracy: 0.5)
+        XCTAssertEqual(clear.frame.minX - language.frame.maxX, 4, accuracy: 0.5)
         await wait("search results", timeout: 10) {
             self.browseRequests().contains { $0.url?.path.hasSuffix("/gifs/search") == true }
         }
@@ -274,6 +295,8 @@ final class KeyboardMediaPanelTests: XCTestCase {
         let controller = makeController()
         controller.handleDebugCommand("media", argument: "open")
         await wait("trending") { self.state(controller).contains("phase=loaded") }
+        controller.handleDebugCommand("media", argument: "search=hello")
+        await wait("search results") { self.state(controller).contains("phase=loaded") }
         controller.handleDebugCommand("media", argument: "copy=3")
         await wait("pasteboard") { self.pasteboard.writes.count == 1 }
         let write = try XCTUnwrap(pasteboard.writes.first)
@@ -288,7 +311,10 @@ final class KeyboardMediaPanelTests: XCTestCase {
         let order = transport.requests.map { $0.httpMethod == "POST" ? "share" : $0.url?.host == "static.klipy.com" ? "media" : "browse" }
         XCTAssertLessThan(try XCTUnwrap(order.lastIndex(of: "media")), try XCTUnwrap(order.firstIndex(of: "share")))
         XCTAssertEqual(MediaRecentStore(defaults: defaults).load(.gifs).count, 1)
-        await wait("confirmation") { self.state(controller).contains("toast=true") }
+        await wait("confirmation on typing keyboard") {
+            controller.view.subviews.compactMap { $0 as? MediaToastView }.contains { $0.isShowing }
+        }
+        XCTAssertEqual(panel(controller)?.isHidden, true)
     }
 
     func testLongScrollStaysWithinItsBounds() async {

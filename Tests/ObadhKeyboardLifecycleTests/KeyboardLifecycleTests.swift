@@ -11,7 +11,6 @@ final class KeyboardLifecycleTests: XCTestCase {
 
     private func makeController() -> KeyboardViewController {
         KeyboardTheme.legacyPresentation = false
-        KeyboardTheme.debugFullZoneStrip = false
         let controller = KeyboardViewController()
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 440, height: 253)

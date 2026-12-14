@@ -9,11 +9,12 @@ protocol MediaPanelViewDelegate: AnyObject {
     /// text held by the keyboard must be forgotten too.
     func mediaPanelViewDidDiscardSearch(_ view: MediaPanelView)
     func mediaPanelViewDidRequestKeyboard(_ view: MediaPanelView)
+    func mediaPanelViewDidRequestEmoji(_ view: MediaPanelView)
     func mediaPanelViewDidToggleSearchLanguage(_ view: MediaPanelView)
     func mediaPanelViewDidBeginBackspace(_ view: MediaPanelView)
     func mediaPanelViewDidEndBackspace(_ view: MediaPanelView)
-    /// A light tap for a control; `success` after something was copied.
-    func mediaPanelView(_ view: MediaPanelView, feedbackForSuccess success: Bool)
+    func mediaPanelViewDidTapControl(_ view: MediaPanelView)
+    func mediaPanelView(_ view: MediaPanelView, didCopyWithAttribution attribution: String)
 }
 
 /// The GIF and sticker picker: a search field, a grid, and a bar to switch
@@ -21,7 +22,7 @@ protocol MediaPanelViewDelegate: AnyObject {
 /// uses the same colors, so the two read as one family.
 ///
 /// A keyboard cannot put an image into the host app. Tapping a tile copies the
-/// animation, and the panel tells the user to paste it.
+/// animation and returns to the message keyboard for pasting.
 final class MediaPanelView: UIView {
     weak var delegate: MediaPanelViewDelegate?
 
@@ -40,6 +41,8 @@ final class MediaPanelView: UIView {
         static let barHeight: CGFloat = 44
         static let searchRowHeight: CGFloat = 92
         static let markHeight: CGFloat = 13
+        static let emojiEntryWidth: CGFloat = 62
+        static let entrySpacing: CGFloat = 8
         static let maxAnimatingCells = 12
         static let placeholderCount = 8
     }
@@ -47,13 +50,15 @@ final class MediaPanelView: UIView {
     private enum Gate { case browsing, needsFullAccess, needsConsent }
     private enum Tab: Int { case recents, gifs, stickers }
 
-    private let searchChrome = UIControl()
+    private let searchChrome = UIView()
+    private let searchHitControl = UIButton(type: .system)
     private let searchIcon = UIImageView(image: UIImage(systemName: "magnifyingglass"))
     private let searchLabel = UILabel()
     private let searchCaret = UIView()
     private let searchClearButton = UIButton(type: .system)
-    private let searchLanguageButton = UIButton(type: .system)
+    private let searchLanguageButton = PanelSearchLanguageButton()
     private let markView = UIImageView()
+    private let emojiButton = UIButton(type: .system)
     private let layout = MediaGridLayout()
     private let collectionView: UICollectionView
     private let bar = UIView()
@@ -64,7 +69,7 @@ final class MediaPanelView: UIView {
     private let stateView = MediaStateView()
     private let toast = MediaToastView()
     private var barHeightConstraint: NSLayoutConstraint?
-    private var markWidthConstraint: NSLayoutConstraint?
+    private var searchChromeTrailingConstraint: NSLayoutConstraint?
 
     private var environment = MediaEnvironment.unavailable
     private var model: MediaBrowserModel?
@@ -152,7 +157,7 @@ final class MediaPanelView: UIView {
         searchQuery = query
         if language != searchLanguage {
             searchLanguage = language
-            searchLanguageButton.setTitle(language.shortLabel, for: .normal)
+            searchLanguageButton.setLanguage(language)
         }
         model?.setQuery(query)
         updateSearchChrome()
@@ -172,16 +177,17 @@ final class MediaPanelView: UIView {
 
         searchChrome.layer.cornerCurve = .continuous
         searchChrome.layer.cornerRadius = Metrics.searchCornerRadius
-        searchChrome.addTarget(self, action: #selector(handleSearchTap), for: .touchUpInside)
-        searchChrome.isAccessibilityElement = true
-        searchChrome.accessibilityLabel = "Search KLIPY"
-        searchChrome.accessibilityTraits = .searchField
+        searchHitControl.addTarget(self, action: #selector(handleSearchTap), for: .touchUpInside)
+        searchHitControl.isAccessibilityElement = true
+        searchHitControl.accessibilityLabel = "Search KLIPY"
+        searchHitControl.accessibilityTraits = .searchField
 
         searchIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
         searchIcon.contentMode = .center
         // KLIPY requires this exact placeholder.
         searchLabel.text = "Search KLIPY"
         searchLabel.font = .systemFont(ofSize: 22, weight: .regular)
+        searchLabel.minimumScaleFactor = 0.75
         searchLabel.lineBreakMode = .byTruncatingHead
         searchLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         searchCaret.layer.cornerRadius = 1
@@ -191,12 +197,14 @@ final class MediaPanelView: UIView {
         searchClearButton.accessibilityLabel = "Clear search"
         searchClearButton.addTarget(self, action: #selector(handleClearTap), for: .touchUpInside)
 
-        searchLanguageButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-        searchLanguageButton.setTitle(searchLanguage.shortLabel, for: .normal)
-        searchLanguageButton.layer.cornerRadius = 11
-        searchLanguageButton.layer.cornerCurve = .continuous
-        searchLanguageButton.accessibilityLabel = "Search language"
+        searchLanguageButton.setLanguage(searchLanguage)
         searchLanguageButton.addTarget(self, action: #selector(handleLanguageTap), for: .touchUpInside)
+
+        emojiButton.setTitle("Emoji", for: .normal)
+        emojiButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        emojiButton.layer.cornerRadius = Metrics.searchCornerRadius
+        emojiButton.layer.cornerCurve = .continuous
+        emojiButton.addTarget(self, action: #selector(handleEmojiTap), for: .touchUpInside)
 
         markView.contentMode = .scaleAspectFit
         markView.isAccessibilityElement = true
@@ -208,6 +216,12 @@ final class MediaPanelView: UIView {
         textStack.alignment = .center
         textStack.spacing = 2
         textStack.isUserInteractionEnabled = false
+        textStack.accessibilityElementsHidden = true
+
+        let searchActions = UIStackView(arrangedSubviews: [searchLanguageButton, searchClearButton, markView])
+        searchActions.axis = .horizontal
+        searchActions.alignment = .center
+        searchActions.spacing = 4
 
         collectionView.backgroundColor = .clear
         collectionView.alwaysBounceHorizontal = true
@@ -222,7 +236,7 @@ final class MediaPanelView: UIView {
 
         keyboardButton.setTitle("ABC", for: .normal)
         keyboardButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .regular)
-        keyboardButton.accessibilityLabel = "Keyboard"
+        keyboardButton.accessibilityLabel = "Back to typing"
         keyboardButton.addTarget(self, action: #selector(handleKeyboardTap), for: .touchUpInside)
 
         backspaceButton.setImage(UIImage(systemName: "delete.left"), for: .normal)
@@ -269,11 +283,11 @@ final class MediaPanelView: UIView {
         stateView.onPrimary = { [weak self] in self?.handleStatePrimary() }
         stateView.onSecondary = { [weak self] in self?.handleKeyboardTap() }
 
-        for view in [searchChrome, collectionView, stateView, bar, toast] as [UIView] {
+        for view in [searchChrome, emojiButton, collectionView, stateView, bar, toast] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        for view in [searchIcon, textStack, searchLanguageButton, searchClearButton, markView] as [UIView] {
+        for view in [searchIcon, textStack, searchHitControl, searchActions] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             searchChrome.addSubview(view)
         }
@@ -284,39 +298,42 @@ final class MediaPanelView: UIView {
 
         let barHeight = bar.heightAnchor.constraint(equalToConstant: Metrics.barHeight)
         let markWidth = markView.widthAnchor.constraint(equalToConstant: Metrics.markHeight * KlipyMark.aspectRatio)
+        let clearWidth = searchClearButton.widthAnchor.constraint(equalToConstant: 44)
+        clearWidth.priority = .defaultHigh // The stack collapses the width while the button is hidden.
+        let searchChromeTrailing = searchChrome.trailingAnchor.constraint(equalTo: trailingAnchor)
         barHeightConstraint = barHeight
-        markWidthConstraint = markWidth
+        searchChromeTrailingConstraint = searchChromeTrailing
         let tabCenter = tabStack.centerXAnchor.constraint(equalTo: bar.centerXAnchor)
         tabCenter.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
             searchChrome.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.searchHorizontalInset),
-            searchChrome.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.searchHorizontalInset),
+            searchChromeTrailing,
             searchChrome.topAnchor.constraint(equalTo: topAnchor, constant: Metrics.searchTop),
             searchChrome.heightAnchor.constraint(equalToConstant: Metrics.searchHeight),
+            emojiButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.searchHorizontalInset),
+            emojiButton.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
+            emojiButton.widthAnchor.constraint(equalToConstant: Metrics.emojiEntryWidth),
+            emojiButton.heightAnchor.constraint(equalTo: searchChrome.heightAnchor),
 
             searchIcon.leadingAnchor.constraint(equalTo: searchChrome.leadingAnchor, constant: 16),
             searchIcon.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
             searchIcon.widthAnchor.constraint(equalToConstant: 22),
 
             textStack.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 10),
-            textStack.trailingAnchor.constraint(lessThanOrEqualTo: searchLanguageButton.leadingAnchor, constant: -6),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: searchActions.leadingAnchor, constant: -6),
             textStack.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
             searchCaret.widthAnchor.constraint(equalToConstant: 2),
             searchCaret.heightAnchor.constraint(equalToConstant: 24),
 
-            searchLanguageButton.trailingAnchor.constraint(equalTo: searchClearButton.leadingAnchor, constant: -6),
-            searchLanguageButton.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
-            searchLanguageButton.heightAnchor.constraint(equalToConstant: 22),
-            searchLanguageButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 36),
-
-            searchClearButton.trailingAnchor.constraint(equalTo: markView.leadingAnchor, constant: -8),
-            searchClearButton.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
-            searchClearButton.widthAnchor.constraint(equalToConstant: 22),
-            searchClearButton.heightAnchor.constraint(equalToConstant: 22),
-
-            markView.trailingAnchor.constraint(equalTo: searchChrome.trailingAnchor, constant: -16),
-            markView.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
+            searchHitControl.leadingAnchor.constraint(equalTo: searchChrome.leadingAnchor),
+            searchHitControl.trailingAnchor.constraint(equalTo: searchActions.leadingAnchor),
+            searchHitControl.topAnchor.constraint(equalTo: searchChrome.topAnchor),
+            searchHitControl.bottomAnchor.constraint(equalTo: searchChrome.bottomAnchor),
+            searchActions.trailingAnchor.constraint(equalTo: searchChrome.trailingAnchor, constant: -12),
+            searchActions.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
+            searchClearButton.heightAnchor.constraint(equalToConstant: 44),
+            clearWidth,
             markView.heightAnchor.constraint(equalToConstant: Metrics.markHeight),
             markWidth,
 
@@ -442,8 +459,12 @@ final class MediaPanelView: UIView {
         bar.isHidden = isSearchActive
         barHeightConstraint?.constant = isSearchActive ? 0 : Metrics.barHeight
         layout.targetRowHeight = isSearchActive ? Metrics.searchRowHeight : 80
-        searchChrome.isEnabled = browsing && model != nil
-        searchChrome.alpha = searchChrome.isEnabled ? 1 : 0.5
+        searchHitControl.isEnabled = browsing && model != nil
+        searchChrome.alpha = searchHitControl.isEnabled ? 1 : 0.5
+        emojiButton.isHidden = isSearchActive
+        searchChromeTrailingConstraint?.constant = isSearchActive
+            ? -Metrics.searchHorizontalInset
+            : -(Metrics.searchHorizontalInset + Metrics.emojiEntryWidth + Metrics.entrySpacing)
         for (tab, button) in tabButtons {
             button.isEnabled = browsing && model != nil
             let selected = browsing && tab == currentTab
@@ -504,10 +525,11 @@ final class MediaPanelView: UIView {
 
     private func updateSearchChrome() {
         let typed = !searchQuery.isEmpty
-        searchLabel.text = typed ? searchQuery : "Search KLIPY"
+        searchLabel.adjustsFontSizeToFitWidth = !typed
+        searchLabel.text = typed || isSearchActive ? searchQuery : "Search KLIPY"
         searchLabel.textColor = typed ? KeyboardTheme.textColor(for: traitCollection)
             : KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
-        searchChrome.accessibilityValue = typed ? searchQuery : nil
+        searchHitControl.accessibilityValue = typed ? searchQuery : nil
         searchClearButton.isHidden = !typed
         searchLanguageButton.isHidden = !isSearchActive
         searchCaret.isHidden = !isSearchActive
@@ -530,11 +552,13 @@ final class MediaPanelView: UIView {
         let dark = traitCollection.userInterfaceStyle == .dark
         appliedStyle = traitCollection.userInterfaceStyle
         searchChrome.backgroundColor = KeyboardTheme.emojiSearchBackgroundColor(for: traitCollection)
+        emojiButton.backgroundColor = searchChrome.backgroundColor
+        emojiButton.setTitleColor(
+            KeyboardTheme.emojiCategoryTintColor(selected: true, traitCollection: traitCollection), for: .normal)
         searchIcon.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
         searchCaret.backgroundColor = KeyboardTheme.textColor(for: traitCollection)
         searchClearButton.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
-        searchLanguageButton.setTitleColor(KeyboardTheme.textColor(for: traitCollection), for: .normal)
-        searchLanguageButton.backgroundColor = KeyboardTheme.emojiCategorySelectedBackgroundColor(for: traitCollection)
+        searchLanguageButton.applyTheme(traitCollection)
         let inactive = KeyboardTheme.emojiCategoryTintColor(selected: false, traitCollection: traitCollection)
         keyboardButton.setTitleColor(inactive, for: .normal)
         backspaceButton.tintColor = inactive
@@ -614,14 +638,18 @@ final class MediaPanelView: UIView {
     }
 
     @objc private func handleClearTap() { delegate?.mediaPanelViewDidRequestClearSearch(self) }
-    @objc private func handleLanguageTap() { delegate?.mediaPanelViewDidToggleSearchLanguage(self) }
+    @objc private func handleLanguageTap() {
+        delegate?.mediaPanelViewDidToggleSearchLanguage(self)
+        searchLanguageButton.announceLanguage()
+    }
     @objc private func handleKeyboardTap() { delegate?.mediaPanelViewDidRequestKeyboard(self) }
+    @objc private func handleEmojiTap() { delegate?.mediaPanelViewDidRequestEmoji(self) }
     @objc private func handleBackspaceDown() { delegate?.mediaPanelViewDidBeginBackspace(self) }
     @objc private func handleBackspaceUp() { delegate?.mediaPanelViewDidEndBackspace(self) }
 
     @objc private func handleTabTap(_ sender: UIButton) {
         guard let tab = Tab(rawValue: sender.tag), let model else { return }
-        delegate?.mediaPanelView(self, feedbackForSuccess: false)
+        delegate?.mediaPanelViewDidTapControl(self)
         switch tab {
         case .recents:
             // Recents are not search results: a finished search does not stay in the field.
@@ -644,7 +672,7 @@ final class MediaPanelView: UIView {
     }
 
     private func handleStatePrimary() {
-        delegate?.mediaPanelView(self, feedbackForSuccess: false)
+        delegate?.mediaPanelViewDidTapControl(self)
         switch gate {
         case .needsConsent:
             environment.enable()
@@ -682,7 +710,8 @@ final class MediaPanelView: UIView {
             } catch {
                 failure = Task.isCancelled ? .cancelled : .offline
             }
-            guard let self, self.copyingSlug == item.slug else { return }
+            guard !Task.isCancelled, let self, self.copyingSlug == item.slug else { return }
+            self.copyTask = nil
             self.copyingSlug = nil
             let cell = self.visibleCell(for: item.slug)
             if let failure {
@@ -690,13 +719,8 @@ final class MediaPanelView: UIView {
                 guard failure != .cancelled else { return }
                 self.toast.show(failure.message, symbol: "exclamationmark.circle.fill", in: self)
             } else {
-                let motion = !UIAccessibility.isReduceMotionEnabled
-                cell?.flashCopied(animated: motion)
-                self.delegate?.mediaPanelView(self, feedbackForSuccess: true)
-                // The credit KLIPY supplied is shown with the confirmation.
-                let credit = item.attribution.isEmpty ? "" : "\nBy \(item.attribution)"
-                self.toast.show("Copied. Tap the message box, then Paste." + credit,
-                                symbol: "checkmark.circle.fill", in: self)
+                cell?.setCopying(false)
+                self.delegate?.mediaPanelView(self, didCopyWithAttribution: item.attribution)
             }
         }
     }
@@ -778,9 +802,6 @@ extension MediaPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
                     cache.insert(data, for: file.url)
                     return data
                 } catch {
-                    #if DEBUG
-                    await MediaDebugLog.thumbnailFailed(item: item, file: file, error: error, client: client)
-                    #endif
                     failure = error
                     // Only a bad file is worth a second try; offline is offline.
                     guard (error as? MediaFailure) == .invalid || (error as? MediaFailure) == .tooLarge else { break }
@@ -817,32 +838,3 @@ extension MediaPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
         if remaining < scrollView.bounds.width * 1.5 { model.loadMore() }
     }
 }
-
-#if DEBUG
-import OSLog
-
-/// DEBUG-only diagnosis of a thumbnail that could not be shown. Logs sizes and
-/// the container header, never a URL: request URLs can carry the app key.
-enum MediaDebugLog {
-    private static let log = Logger(subsystem: "org.unmukto.obadh.keyboard", category: "media")
-
-    static func thumbnailFailed(item: MediaItem, file: MediaFile, error: Error, client: KlipyClient) async {
-        // Scrolling a tile away cancels its load; that is not a failure.
-        if (error as? MediaFailure) == .cancelled || error is CancellationError { return }
-        var detail = "error=\(error)"
-        if let failure = error as? MediaFailure, failure == .invalid,
-           let request = KlipyAPI.mediaRequest(for: file, version: client.version),
-           let raw = try? await client.transport.send(request, maxBytes: MediaSafety.maxMediaBytes) {
-            let bytes = [UInt8](raw.data.prefix(16))
-            let header = String(decoding: bytes.prefix(6), as: UTF8.self).filter { $0.isASCII && $0.isLetter || $0.isNumber }
-            var actual = ""
-            if bytes.count >= 10, header.hasPrefix("GIF") {
-                actual = " actual=\(Int(bytes[6]) | Int(bytes[7]) << 8)x\(Int(bytes[8]) | Int(bytes[9]) << 8)"
-            }
-            let frames = CGImageSourceCreateWithData(raw.data as CFData, nil).map { CGImageSourceGetCount($0) } ?? -1
-            detail += " status=\(raw.status) got=\(raw.data.count)B header=\(header)\(actual) frames=\(frames) lastByte=\(raw.data.last.map { String($0, radix: 16) } ?? "-")"
-        }
-        log.notice("OBADH-MEDIA thumbnail failed: slug=\(item.slug.prefix(40), privacy: .public) declared=\(file.format.rawValue, privacy: .public) \(file.width)x\(file.height) \(file.bytes)B \(detail, privacy: .public)")
-    }
-}
-#endif

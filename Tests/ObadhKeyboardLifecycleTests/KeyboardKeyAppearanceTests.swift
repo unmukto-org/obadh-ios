@@ -5,13 +5,7 @@ import UIKit
 final class KeyboardKeyAppearanceTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        KeyboardGlassStyle.current = .translucent
         KeyboardTheme.legacyPresentation = false
-    }
-
-    override func tearDown() {
-        KeyboardGlassStyle.current = KeyboardGlassStyle.shipped
-        super.tearDown()
     }
 
     func testKeysFollowInheritedAccessibilityContrastWithoutControllerRefresh() throws {

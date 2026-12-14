@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Fit how the swipe decoder weighs the next-word model.
+"""Fit how the swipe decoder weighs obadh-lm.
 
 Input is the output of
 `swipe-eval sentences ... --split dev --source banglatlit --features dev.f32`:
 for each swiped word of those sentences, one row per candidate the
-decoder asked the next-word model about, with a flag for the intended word, the
+decoder asked obadh-lm about, with a flag for the intended word, the
 decoder's own score, and the context measurements of
 `SwipeContextRescorer.Feature`. The final score is the decoder's score plus a
 weighted sum of those measurements. The weights are trained so that a softmax
@@ -20,7 +20,7 @@ import argparse
 
 import numpy as np
 
-FEATURES = 9  # SwipeContextRescorer.Feature.allCases.count
+FEATURES = 5  # SwipeContextRescorer.Feature.allCases.count
 
 
 def load(path):
@@ -79,7 +79,7 @@ if __name__ == "__main__":
     print("weights:", ", ".join(f"{value:.5f}" for value in w))
     if arguments.swift:
         with open(arguments.swift, "w") as out:
-            out.write("/// How the swipe decoder weighs the engine's next-word model: one weight per\n")
+            out.write("/// How the swipe decoder weighs obadh-lm: one weight per\n")
             out.write("/// `SwipeContextRescorer.Feature`, in that order, fitted by\n")
             out.write("/// Tools/Swipe/fit_context.py on swiped sentences of BanglaTLit's validation\n")
             out.write("/// split, and the look-back settings chosen on the development sentences.\n")

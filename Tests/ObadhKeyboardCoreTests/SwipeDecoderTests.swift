@@ -38,12 +38,15 @@ final class SwipeDecoderTests: XCTestCase {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(metadata["sha256"] as? String, digest, "Rebuild the metadata with the vocabulary")
         XCTAssertEqual(metadata["bytes"] as? Int, data.count)
-        XCTAssertEqual(metadata["engine"] as? String, "0.12.0", "Regenerate the swipe vocabulary for a new engine")
-        // The vocabulary is derived from the autocorrect lexicon; a new lexicon
+        XCTAssertEqual(metadata["engine"] as? String, "1.1.0", "Regenerate the swipe vocabulary for a new engine")
+        // The vocabulary is derived from the engine's lexicon; a new lexicon
         // without a new vocabulary would swipe words the engine no longer has.
-        let fst = try Data(contentsOf: Self.root.appendingPathComponent("Resources/ObadhModels/autocorrect/bn.fst"))
-        XCTAssertEqual(metadata["source_fst_sha256"] as? String,
-                       SHA256.hash(data: fst).map { String(format: "%02x", $0) }.joined(),
+        // models.lock pins the bn.fst the keyboard ships.
+        let lock = try String(contentsOf: Self.root.appendingPathComponent("models.lock"), encoding: .utf8)
+        let pinned = try XCTUnwrap(lock.split(separator: "\n")
+            .map { $0.split(whereSeparator: \.isWhitespace) }
+            .first { $0.first == "bn.fst" }?[2])
+        XCTAssertEqual(metadata["source_fst_sha256"] as? String, String(pinned),
                        "bn.fst changed; regenerate the swipe vocabulary")
         let lexicon = try Self.lexicon.get()
         XCTAssertEqual(metadata["entries"] as? Int, lexicon.entryCount)
@@ -258,6 +261,35 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertEqual(bare.replacing(with: "ভাল").inserted, "ভাল")
     }
 
+    /// A swiped word is learned after the whole text before it, with the space
+    /// the swipe set before the word, as a tapped word is.
+    func testTheWordIsLearnedAfterTheWholeTextBeforeItAndItsLeadingSpace() {
+        let long = String(repeating: "আমি ভাত খাই ", count: 20) + "আমি"
+        XCTAssertGreaterThan(long.count, SwipeCommit.tailLength)
+        let commit = SwipeCommit(word: "ভালো", alternatives: ["বলো"], contextBefore: long, insertsSpaces: true)
+        XCTAssertEqual(commit.textBefore, long)
+        XCTAssertEqual(commit.textBeforeWord, long + " ")
+        XCTAssertEqual(commit.replacing(with: "বলো").textBeforeWord, long + " ")
+        let afterSpace = SwipeCommit(word: "ভালো", alternatives: [], contextBefore: "আমি ", insertsSpaces: true)
+        XCTAssertEqual(afterSpace.textBeforeWord, "আমি ")
+        XCTAssertEqual(SwipeCommit(word: "আমি", alternatives: [], contextBefore: nil, insertsSpaces: true).textBeforeWord, "")
+    }
+
+    /// Without smart spacing a swiped word joins the text before it, and the
+    /// join can form one conjunct (ক্ + ষ = ক্ষ). The text before is kept whole
+    /// and a swap trims the word by its own scalars, never a letter before it.
+    func testAConjunctFormedAcrossTheJoinKeepsTheTextBeforeWhole() {
+        let before = "রাক্"
+        XCTAssertEqual((before + "ষ").count, 2, "ক্ষ is one character across the join")
+        let commit = SwipeCommit(word: "ষ", alternatives: ["ষা"], contextBefore: before, insertsSpaces: false)
+        XCTAssertEqual(commit.textBefore, before)
+        XCTAssertEqual(commit.textBeforeWord, before)
+        XCTAssertTrue(commit.isIntact(contextBefore: "রাক্ষ"))
+        let swapped = commit.replacing(with: "ষা")
+        XCTAssertEqual(swapped.textBefore, before)
+        XCTAssertTrue(swapped.isIntact(contextBefore: "রাক্ষা"), swapped.contextTail)
+    }
+
     func testOnlyClosingPunctuationTakesTheAutomaticSpace() {
         for symbol in ["।", ".", ",", "?", "!", ";", ")"] { XCTAssertTrue(SwipeCommit.attachesToPrecedingWord(symbol)) }
         for symbol in ["(", "\"", "-", ":", "৳", "1", "@"] { XCTAssertFalse(SwipeCommit.attachesToPrecedingWord(symbol)) }
@@ -311,10 +343,13 @@ final class SwipeDecoderTests: XCTestCase {
         let path = straight("ada", geometry: geometry)
         session.decode(path, geometry: geometry, limit: 4) { delivered.append($0.candidates.map(\.text)) }
         session.finishPending()
+        // Without context the session hands over the decoder's own order.
+        let decoder = SwipeDecoder(lexicon: try Self.lexicon.get())
+        XCTAssertEqual(delivered[0], decoder.decode(path, geometry: geometry, limit: 4).map(\.text))
         let runnerUp = try XCTUnwrap(delivered[0].dropFirst().first)
-        // The model has seen only the runner-up after the text before.
+        // The model finds only the runner-up likely after the text before.
         let scores: SwipeTypingSession.ContextScores = { words, _ in
-            words.map { $0 == runnerUp ? SwipeContextScore(cost: 2048, order: 2) : SwipeContextScore(cost: 8192, order: 0) }
+            words.map { SwipeContextScore(logProbability: $0 == runnerUp ? -1 : -16) }
         }
         session.decode(path, geometry: geometry, limit: 4, before: "আমি ", scores: scores) {
             delivered.append($0.candidates.map(\.text))
@@ -339,4 +374,63 @@ final class SwipeDecoderTests: XCTestCase {
         session.finishPending()
         XCTAssertEqual(delivered, [[]])
     }
+
+    @MainActor
+    func testAPreparationIsTakenOverByItsSwipeAndDroppedForAnythingElse() throws {
+        let queue = DispatchQueue(label: "swipe-test")
+        let session = SwipeTypingSession(lexiconURL: Self.lexiconURL, queue: queue)
+        let previous = SwipeLookBackState(
+            readings: [SwipeCandidate(text: "কাল", keys: "kal", score: 0, logFrequency: 8),
+                       SwipeCandidate(text: "কাজ", keys: "kaj", score: -1, logFrequency: 8)],
+            contexts: ["আমি কাল ", "আমি কাজ "])
+        let contexts = SwipeLookBack.preparationOrder(before: "আমি কাল ", previous: previous)
+        XCTAssertEqual(contexts, ["আমি কাজ ", "আমি কাল "])
+        let prepared = PreparedContexts()
+        let path = straight("kori", geometry: geometry)
+
+        // Its own swipe takes it over: every context is prepared, in order,
+        // before the decode reads.
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        session.decode(path, geometry: geometry, limit: 3, before: "আমি কাল ", previous: previous) { _ in }
+        session.finishPending()
+        XCTAssertEqual(prepared.all, contexts)
+
+        // A swipe read after other text drops what has not started.
+        prepared.removeAll()
+        queue.suspend()
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        session.decode(path, geometry: geometry, limit: 3, before: "তুমি ", previous: nil) { _ in }
+        queue.resume()
+        session.finishPending()
+        XCTAssertEqual(prepared.all, [])
+
+        // So does a key, during the swipe or after its finger-up; the decode
+        // is still delivered.
+        queue.suspend()
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        session.cancelPreparation()
+        queue.resume()
+        queue.sync {}
+        XCTAssertEqual(prepared.all, [])
+        queue.suspend()
+        session.prepare(contexts: contexts) { prepared.append($0) }
+        var delivered = 0
+        session.decode(path, geometry: geometry, limit: 3, before: "আমি কাল ", previous: previous) { _ in
+            delivered += 1
+        }
+        session.cancelPreparation()
+        queue.resume()
+        session.finishPending()
+        XCTAssertEqual(prepared.all, [])
+        XCTAssertEqual(delivered, 1)
+    }
+}
+
+/// The contexts a preparation reached, in order, from the decode queue.
+private final class PreparedContexts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String] = []
+    func append(_ value: String) { lock.lock(); values.append(value); lock.unlock() }
+    func removeAll() { lock.lock(); values.removeAll(); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return values }
 }

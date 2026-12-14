@@ -21,7 +21,7 @@ UIKit or putting field decisions into the transliteration engine.
 | Social / Twitter | Bangla letters plus `@` and `#` | Bangla assistance |
 | Username, postal/tracking/flight identifier | Literal input; no numeric pad inferred from content alone | No language assistance, learning, emoji or voice |
 | Password, OTP, card details, cellular identifiers | Literal input, or the explicitly requested numeric pad | Same protections as identifiers |
-| Person or cardholder name | Phonetic Bangla | No automatic correction or personal learning |
+| Person or cardholder name | Phonetic Bangla | Next words; no ranking, automatic correction or personal learning |
 
 Explicit numeric and syntax keyboard types take precedence. Semantic email/URL
 content fills in a missing syntax hint; credential content always protects input.
@@ -29,6 +29,31 @@ An alphanumeric OTP must not become a number pad merely because its content type
 is `oneTimeCode`. Unknown types and absent hints retain normal Bangla behavior.
 Unavailable emoji command slots on iPad and protected standard layouts are inert,
 invisible, and omitted from accessibility while preserving surrounding geometry.
+
+## What the engine is given
+
+Three gates in `KeyboardFieldPolicy` decide it, and none opens in a secure
+field:
+
+| Gate | Opens in | What it allows |
+| --- | --- | --- |
+| Reading, `allowsEngineToRead` | Any field Obadh composes Bangla in, names included | The session is synced to the text before the cursor, next words follow it, a swipe is read in it |
+| Ranking, `allowsCorrections` | Reading fields, except names and fields whose host turns correction off | The open word is ranked and may be corrected; elsewhere the bar shows the literal |
+| Learning, `allowsLearning` | Reading fields with ordinary content, so never names, codes or private text | What is committed teaches the engine |
+
+A secure field is never Bangla composition, so no gate opens and no text of it
+reaches the engine. The stateless calls that turn keys into the literal and
+find a smiley or a word emoji read only what is being typed, in fields where
+Obadh composes Bangla.
+
+A word in a Bangla field reads the text around the cursor once, when the word
+begins, for the engine. In a literal field (email, URL, a password, ASCII)
+every key begins a word and the engine reads nothing, so, as in 1.1, a key
+reads the text before it only when it may start a smiley, which needs to know
+whether it follows a space. On the simulator the read costs no measurable
+time: over 400 letters in the email field the key's handler takes 0.41 ms at
+the 99th percentile with a read at every letter, 0.51 ms without, and 0.43 ms
+in 1.1. A device has not been measured.
 
 Apple takes over secure fields and phone/name-phone pads, and host apps can
 disable third-party keyboards entirely. These restrictions cannot be overridden
@@ -63,11 +88,12 @@ for hosts that omit focus callbacks. Fresh fingers refresh hints before the touc
 surface resolves a key, so the new field's first letter is retained while old
 contacts are discarded. A field transition cancels held Delete,
 queued touches, previews, and pending suggestions; invalidates posted results;
-clears composition ownership and session context; closes the emoji panel; and
-resets the starting page and automatic case. Existing text in the old field stays
+clears composition ownership; syncs the engine session to the new field's text
+before the cursor; closes the emoji panel; and resets the starting page and
+automatic case. Existing text in the old field stays
 as written. The transition never commits or rewrites text in the new field.
 
-The serial engine queue orders session clearing after any previous field's
+The serial engine queue orders that sync after any previous field's
 already-enqueued learning. Literal/private fields never enqueue new learning.
 Trait snapshots are cached so ordinary keystrokes do not repeatedly request every
 optional property from the host. UIKit sometimes returns a nil document identifier

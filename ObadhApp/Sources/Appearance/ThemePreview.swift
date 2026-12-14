@@ -81,7 +81,7 @@ struct ThemeDetailView: View {
           }
           if photoLoadFailed {
             Text(
-              "This saved photo couldn’t be loaded. Edit it to rebuild the theme, or choose another theme."
+              "Couldn't load the photo. Edit the theme or choose another."
             ).font(.footnote).foregroundStyle(.secondary)
           }
           if selection.id == "system" {
@@ -92,7 +92,7 @@ struct ThemeDetailView: View {
               Text("Light").tag(KeyboardAppearance.Mode.light)
               Text("Dark").tag(KeyboardAppearance.Mode.dark)
               }.pickerStyle(.segmented)
-              Text("Automatic follows the appearance requested by the app you’re typing in.")
+              Text("Automatic matches the app you’re typing in.")
                 .font(.footnote).foregroundStyle(.secondary)
             }
           }

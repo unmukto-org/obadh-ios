@@ -20,6 +20,6 @@ final class KeyboardSoundSettingsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         XCTAssertEqual(toggle.value as? String, changed)
-        XCTAssertTrue(app.staticTexts["Typing sounds follow Silent Mode and Settings › Sounds & Haptics › Keyboard Feedback › Sound."].exists)
+        XCTAssertTrue(app.staticTexts["Typing sounds follow Silent Mode and the system Keyboard Feedback setting."].exists)
     }
 }

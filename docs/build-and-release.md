@@ -15,8 +15,9 @@ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
 The Xcode project is **generated**: edit `project.yml`, then
 `xcodegen generate`. Requirements: Xcode 26+, [XcodeGen](https://github.com/yonaskolb/XcodeGen),
-a Rust toolchain with the iOS targets (bootstrap installs what it can), and
-CMake for the speech framework.
+a Rust toolchain with the iOS targets (bootstrap installs what it can), CMake
+for the speech framework, and network access to Hugging Face for the model
+files.
 
 ## The Rust bridge
 
@@ -24,16 +25,38 @@ CMake for the speech framework.
 ./scripts/build-rust-xcframework.sh   # device + simulator slices
 ```
 
-Rerun after any change under `rust/`. The engine's C header is vendored into
-`rust/ObadhBridge/include/obadh.h` by this script.
+Rerun after any change under `rust/`. The bridge pins the crates.io version of
+`obadh_engine` in `rust/ObadhBridge/Cargo.toml`. The build script copies the C
+header to `rust/ObadhBridge/include/obadh.h` and `models.lock` to the repository
+root from the resolved crate.
 
 **Engine version bumps** follow a fixed recipe: branch → bump the
-`obadh_engine` dependency → rebuild the xcframework → **wipe DerivedData**
-(stale archives otherwise link silently) → run the integration tests (pinned
-fingerprints catch a silent artifact swap) → commit. Adding a new engine call
+`obadh_engine` dependency → rebuild the xcframework → `scripts/fetch-models.sh`
+→ **wipe DerivedData** (`rm -rf build/DerivedData`; stale archives otherwise
+link silently) → run the integration tests (the pinned engine version, ABI and
+model fingerprint catch a silent swap) → commit. Adding a new engine call
 also means adding its symbol to the shim's `#[used]` table in
 `rust/ObadhBridge/src/lib.rs`: the staticlib dead-strips unreferenced
 dependency symbols.
+
+## The model files
+
+```bash
+./scripts/fetch-models.sh           # bootstrap runs it; so does every build
+./scripts/fetch-models.sh --check   # verify only; exit 1 on a missing or wrong file
+```
+
+The engine reads six files, opened as one directory by `obadh_model_open`:
+`bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank`,
+`obadh-lm.obnlm` and `bn_emoji.bin`, about 44 MB together. `models.lock` pins
+each to a Hugging Face commit and a SHA-256. The script downloads what is
+missing into `Resources/ObadhEngine/`, checks every hash, and keeps files that
+already match, so a build that has them makes no request. The directory is
+git-ignored: the files are never committed, and the repository uses no Git
+LFS. The keyboard target runs the script before it builds and declares the
+files as its outputs; the test bundles run the same script on every build (a
+checksum check when the files are there). The keyboard bundles the files;
+there is no download path at run time.
 
 ## The speech framework
 
@@ -72,7 +95,7 @@ anymore" on the device means the profile lapsed, not a code failure.
 
 | Config | Purpose |
 |---|---|
-| `Debug` | Development: debug panel, probe overlay, control channel. |
+| `Debug` | Development: the Release app and keyboard, plus the test screens (by launch argument), the probe overlay and the control channel. It opens on onboarding like Release. |
 | `Debug-Legacy` | Debug, with the container app opted out of the modern system design (`UIDesignRequiresCompatibility`); reproduces the legacy keyboard presentation for parity work. iOS 26 SDK builds only. |
 | `Release` | What users run. No debug surface, no text input in the app. |
 

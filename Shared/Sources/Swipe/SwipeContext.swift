@@ -1,101 +1,51 @@
 import Foundation
 
-/// How likely the engine's next-word model finds one candidate after the text
-/// before it: one record of `obadh_autosuggest_score_candidates`.
+/// What obadh-lm says about one candidate after the text before it: one record
+/// of `obadh_session_score`.
 public struct SwipeContextScore: Sendable, Equatable {
-    /// `-ln P(word | context)` times `costScale` when `order` is 1 to 4. When
-    /// `order` is 0 the model lists the word nowhere, and this is only the
-    /// price of backing off from the context rows that matched.
-    public var cost: UInt32
-    /// The word's cost with no context, when the model's unigram list has it.
-    public var unigramCost: UInt32?
-    /// The longest n-gram listing the word after the context; 0 for none.
-    public var order: UInt8
-    public var inVocabulary: Bool
-    /// On the engine's suggestion safety list, alone or after the last word.
+    /// `ln P(word | the sentence so far)`. For a word the model does not know,
+    /// the probability of any word it does not know.
+    public var logProbability: Float
+    /// The word is in obadh-lm's vocabulary.
+    public var known: Bool
+    /// The engine's safety list hides the word, alone or after the last word.
     public var suppressed: Bool
 
-    public static let costScale: Float = 2048
-    static let recordSize = 10
-
-    public init(cost: UInt32, unigramCost: UInt32? = nil, order: UInt8, inVocabulary: Bool = true, suppressed: Bool = false) {
-        self.cost = cost
-        self.unigramCost = unigramCost
-        self.order = order
-        self.inVocabulary = inVocabulary
+    public init(logProbability: Float, known: Bool = true, suppressed: Bool = false) {
+        self.logProbability = logProbability
+        self.known = known
         self.suppressed = suppressed
-    }
-
-    /// The engine's packed string list: a count, then each string with its
-    /// byte length before it, little endian.
-    public static func pack(_ words: [String]) -> [UInt8] {
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(4 + words.count * 24)
-        func append(_ value: Int) {
-            let value = UInt32(value)
-            bytes.append(UInt8(truncatingIfNeeded: value))
-            bytes.append(UInt8(truncatingIfNeeded: value >> 8))
-            bytes.append(UInt8(truncatingIfNeeded: value >> 16))
-            bytes.append(UInt8(truncatingIfNeeded: value >> 24))
-        }
-        append(words.count)
-        for word in words {
-            append(word.utf8.count)
-            bytes.append(contentsOf: word.utf8)
-        }
-        return bytes
-    }
-
-    /// The engine's answer for `count` candidates, or nil when it is not one.
-    public static func parse(_ bytes: [UInt8], count: Int) -> [SwipeContextScore]? {
-        func word(_ offset: Int) -> UInt32 {
-            UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8
-                | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
-        }
-        guard bytes.count == 4 + count * recordSize, Int(word(0)) == count else { return nil }
-        return (0..<count).map { index in
-            let offset = 4 + index * recordSize
-            let unigram = word(offset + 4)
-            return SwipeContextScore(
-                cost: word(offset), unigramCost: unigram == .max ? nil : unigram,
-                order: bytes[offset + 8],
-                inVocabulary: bytes[offset + 9] & 1 != 0, suppressed: bytes[offset + 9] & 2 != 0)
-        }
     }
 }
 
 /// Re-ranks a swipe's candidates by how well each fits the sentence so far.
 ///
-/// The decoder scores a path against words one at a time. This adds what the
-/// engine's next-word model says about each of the decoder's best candidates
-/// after the text before the cursor. The combination is linear and its weights
-/// are fitted on swiped sentences (`Tools/Swipe/fit_context.py`); the decoder's
-/// own score keeps a weight of one, so a decode without context is unchanged.
+/// The decoder scores a path against words one at a time. This adds what
+/// obadh-lm says about each of the decoder's best candidates after the text
+/// before the cursor. The combination is linear and its weights are fitted on
+/// swiped sentences (`Tools/Swipe/fit_context.py`); the decoder's own score
+/// keeps a weight of one, so a decode without context is unchanged.
 public struct SwipeContextRescorer: Sendable {
     public enum Feature: Int, CaseIterable {
-        /// `ln P(word | context)` for a word the model lists.
-        case listedLogProbability
-        /// 1 for a word the model lists nowhere after this context.
-        case unlisted
-        /// What backing off to no context cost, for an unlisted word.
-        case unlistedBackoff
-        /// An unlisted word's log frequency in the swipe vocabulary, which
-        /// stands in for the unigram probability the model does not keep.
-        case unlistedLogFrequency
+        /// `ln P(word | context)` for a word obadh-lm knows.
+        case knownLogProbability
+        /// 1 for a word obadh-lm does not know.
+        case unknown
+        /// For a word obadh-lm does not know, the log probability of any such
+        /// word after the context: how open the context is to one.
+        case unknownLogProbability
+        /// For a word obadh-lm does not know, its log frequency in the swipe
+        /// vocabulary, which tells it from the other unknown words.
+        case unknownLogFrequency
         /// The word's log frequency, which the decoder has already counted
         /// once; with context known it deserves a different weight.
         case logFrequency
-        /// The model saw the word after the last word, the last two, the
-        /// last three.
-        case afterLastWord, afterLastTwoWords, afterLastThreeWords
-        /// The word is not in the model's vocabulary at all.
-        case outOfVocabulary
     }
 
     public var weights: [Float]
     /// How many of the decoder's candidates are asked about.
     public var poolSize: Int
-    /// Taken from a candidate the engine's safety list forbids after the last
+    /// Taken from a candidate the engine's safety list hides after the last
     /// word. It stays available in the bar, last.
     public var suppressedPenalty: Float = 12
 
@@ -106,28 +56,23 @@ public struct SwipeContextRescorer: Sendable {
     }
 
     /// Whether the text before the cursor is context at all. In an empty field
-    /// a swipe is read by the decoder alone, exactly as it was before context
-    /// scoring: a lone word is not reliably the first word of a sentence, and
-    /// reading it as one costs accuracy on words drawn by frequency.
+    /// a swipe is read by the decoder alone: a lone word is not reliably the
+    /// first word of a sentence, and reading it as one costs accuracy on words
+    /// drawn by frequency.
     public static func hasContext(_ before: String) -> Bool {
         before.contains { !$0.isWhitespace }
     }
 
     public static func features(logFrequency: Float, score: SwipeContextScore) -> [Float] {
         var features = [Float](repeating: 0, count: Feature.allCases.count)
-        let logProbability = -Float(score.cost) / SwipeContextScore.costScale
-        if score.order > 0 {
-            features[Feature.listedLogProbability.rawValue] = logProbability
+        if score.known {
+            features[Feature.knownLogProbability.rawValue] = score.logProbability
         } else {
-            features[Feature.unlisted.rawValue] = 1
-            features[Feature.unlistedBackoff.rawValue] = logProbability
-            features[Feature.unlistedLogFrequency.rawValue] = logFrequency
+            features[Feature.unknown.rawValue] = 1
+            features[Feature.unknownLogProbability.rawValue] = score.logProbability
+            features[Feature.unknownLogFrequency.rawValue] = logFrequency
         }
         features[Feature.logFrequency.rawValue] = logFrequency
-        if score.order >= 2 { features[Feature.afterLastWord.rawValue] = 1 }
-        if score.order >= 3 { features[Feature.afterLastTwoWords.rawValue] = 1 }
-        if score.order >= 4 { features[Feature.afterLastThreeWords.rawValue] = 1 }
-        if !score.inVocabulary { features[Feature.outOfVocabulary.rawValue] = 1 }
         return features
     }
 
@@ -171,23 +116,6 @@ public struct SwipeLookBackState: Sendable, Equatable {
     }
 }
 
-/// What one swipe decoded to.
-public struct SwipeReading: Sendable, Equatable {
-    /// The words the swipe may be, best first.
-    public var candidates: [SwipeCandidate] = []
-    /// The best few of them, kept for the next swipe's look-back.
-    public var readings: [SwipeCandidate] = []
-    /// When this swipe made another reading of the previous one clearly more
-    /// likely, that reading. `candidates` are then read after it.
-    public var revisedPrevious: String?
-
-    public init(candidates: [SwipeCandidate] = [], readings: [SwipeCandidate] = [], revisedPrevious: String? = nil) {
-        self.candidates = candidates
-        self.readings = readings
-        self.revisedPrevious = revisedPrevious
-    }
-}
-
 /// Decides whether the word a swipe just wrote should change now that the next
 /// swipe is known.
 ///
@@ -196,19 +124,16 @@ public struct SwipeReading: Sendable, Equatable {
 /// second gesture's reading likely is the better one. The previous word is
 /// changed only when another reading wins the pair by a clear margin.
 public enum SwipeLookBack {
-    /// Asks the engine's next-word model how well each word fits after a
-    /// text. Nil when the model cannot say.
+    /// Asks obadh-lm how well each word fits after a text. Nil when the model
+    /// cannot say.
     public typealias ContextScores = (_ words: [String], _ before: String) -> [SwipeContextScore]?
-
-    /// How much of the text before the cursor the next-word model is given.
-    /// It reads three words back; this is room for them and for the sentence
-    /// boundary before them.
-    public static let contextLength = 256
 
     /// One swipe read in its sentence. `pool` is what the decoder made of the
     /// path, best first. It is re-ranked by how well each word follows
     /// `before`, after asking whether `previous`, the swipe before this one,
-    /// reads better now that this one is known.
+    /// reads better now that this one is known. `before` is the whole text
+    /// before the cursor: the engine reads its own window of it, the one the
+    /// session is kept in step with.
     ///
     /// In an empty field, or when `scores` has no answer, the decoder's own
     /// order stands.
@@ -224,16 +149,16 @@ public enum SwipeLookBack {
         let words = asked.map(\.text)
         func ranked(after text: String) -> [SwipeCandidate] {
             guard SwipeContextRescorer.hasContext(text),
-                  let answer = scores(words, String(text.suffix(contextLength))),
+                  let answer = scores(words, text),
                   answer.count == asked.count else { return pool }
             return rescorer.rescore(asked, scores: answer)
         }
         var candidates = ranked(after: before)
         var revised: String?
-        if let previous, alternatives > 1, previous.readings.count > 1,
-           previous.contexts.count == previous.readings.count {
+        let others = otherContexts(previous: previous, alternatives: alternatives)
+        if let previous, !others.isEmpty {
             var following = [candidates]
-            for context in previous.contexts.prefix(alternatives).dropFirst() {
+            for context in others {
                 following.append(ranked(after: context))
             }
             if let index = revision(previous: previous.readings, following: following, margin: margin) {
@@ -245,6 +170,41 @@ public enum SwipeLookBack {
             candidates: Array(candidates.prefix(limit)),
             readings: Array(candidates.prefix(alternatives)),
             revisedPrevious: revised)
+    }
+
+    /// The contexts of the previous swipe's other readings that look-back
+    /// weighs, in `read`'s order; empty when there is no look-back.
+    static func otherContexts(previous: SwipeLookBackState?, alternatives: Int) -> [String] {
+        guard let previous, alternatives > 1, previous.readings.count > 1,
+              previous.contexts.count == previous.readings.count else { return [] }
+        return Array(previous.contexts.prefix(alternatives).dropFirst())
+    }
+
+    /// Every text `read` asks `scores` about for a swipe with `before` and
+    /// `previous`, in its order: `before`, then each look-back context. A
+    /// text without context is never asked.
+    public static func askedContexts(
+        before: String, previous: SwipeLookBackState?,
+        alternatives: Int = SwipeContextWeights.lookBackAlternatives
+    ) -> [String] {
+        ([before] + otherContexts(previous: previous, alternatives: alternatives))
+            .filter(SwipeContextRescorer.hasContext)
+    }
+
+    /// `askedContexts` in the order to prepare them while the finger is still
+    /// down: the look-back contexts first and `before` last. The engine keeps
+    /// the context it holds and the last four it left, with each one's model
+    /// step and band normalisers, so after these the finger-up asks find
+    /// `before` held and every look-back context kept. Leaving `before` for
+    /// the first look-back context keeps `before` too, so all of them fit
+    /// only while `lookBackAlternatives` is four or fewer.
+    public static func preparationOrder(
+        before: String, previous: SwipeLookBackState?,
+        alternatives: Int = SwipeContextWeights.lookBackAlternatives
+    ) -> [String] {
+        let others = otherContexts(previous: previous, alternatives: alternatives)
+            .filter(SwipeContextRescorer.hasContext)
+        return SwipeContextRescorer.hasContext(before) ? others + [before] : others
     }
 
     /// - Parameters:

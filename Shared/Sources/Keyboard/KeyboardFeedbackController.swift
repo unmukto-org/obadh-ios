@@ -277,22 +277,8 @@ final class KeyboardFeedbackController {
     }
 
     private func emit(_ tick: Tick) {
-        // Gate before Core Haptics, the UIKit fallback, or DEBUG preference reads.
+        // Gate before Core Haptics or the UIKit fallback.
         guard fullAccessGranted, hapticFeedbackEnabled else { return }
-        var tick = tick
-        #if DEBUG
-        // Live tuning: when the app's debug sliders are engaged, every tick uses
-        // the same dialed-in intensity/sharpness so the feel can be matched on
-        // hardware. Read fresh each keystroke to pick up slider changes.
-        let prefs = KeyboardPreferences()
-        if prefs.debugHapticOverrideEnabled {
-            tick = Tick(
-                Float(prefs.debugHapticIntensity),
-                Float(prefs.debugHapticSharpness),
-                fallback: CGFloat(prefs.debugHapticIntensity)
-            )
-        }
-        #endif
         if supportsHaptics, engine != nil {
             do {
                 try play(intensity: tick.intensity, sharpness: tick.sharpness)

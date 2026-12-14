@@ -82,7 +82,7 @@ final class StoreScreenshotUITests: XCTestCase {
 
     /// Opens the contact's thread in a fresh Messages process (no "◀ Obadh"
     /// breadcrumb) with Obadh presented.
-    private func openThread() throws {
+    private func openThread(clearDraft: Bool = true) throws {
         messages.terminate()
         messages.launch()
         let title = messages.buttons["ConversationTitle"].firstMatch
@@ -99,7 +99,7 @@ final class StoreScreenshotUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 8), messages.debugDescription)
         field.tap()
         try selectObadh()
-        clearField()
+        if clearDraft { clearField() }
         try sendConversation()
     }
 
@@ -239,25 +239,9 @@ final class StoreScreenshotUITests: XCTestCase {
         emojiKey.tap()
         pause(1.5)
         try note("emoji-panel-\(suffix)", messages.debugDescription)
-        // The search field is a plain hit area at the top of the panel.
-        // The panel's own field, not the host's (iPad Messages has a Search field).
-        let search = messages.staticTexts["Search Emoji"].firstMatch
-        if search.exists {
-            search.tap()
-        } else {
-            // Fall back to the top band of the keyboard: just above the first
-            // emoji category row.
-            let bottom = messages.buttons["Next keyboard"].firstMatch.frame
-            let window = messages.windows.firstMatch.frame
-            let y = env["SHOT_SEARCH_Y"].flatMap(Double.init) ?? Double(bottom.minY - 300)
-            messages.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: window.width / 2, dy: y)).tap()
-        }
+        pickerSearchField("Search Emoji").tap()
         pause(1)
-        if let toggle = env["SHOT_TOGGLE_BN"], toggle == "1" {
-            let en = messages.buttons["EN"].firstMatch
-            if en.exists { en.tap() }
-        }
+        if env["SHOT_TOGGLE_BN"] == "1" { useBanglaSearch() }
         pause(1)
         type(env["SHOT_SENTENCE"] ?? "phul")
         settle()
@@ -270,11 +254,16 @@ final class StoreScreenshotUITests: XCTestCase {
         try openThread()
     }
 
-    private func searchKlipy() -> XCUIElement {
-        for query in [messages.otherElements["Search KLIPY"], messages.buttons["Search KLIPY"], messages.searchFields["Search KLIPY"]]
-        where query.firstMatch.exists { return query.firstMatch }
-        XCTFail("No KLIPY search field\n\(messages.debugDescription)")
-        return messages.otherElements["Search KLIPY"].firstMatch
+    private func pickerSearchField(_ label: String) -> XCUIElement {
+        let search = messages.descendants(matching: .any)[label].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), messages.debugDescription)
+        return search
+    }
+
+    private func useBanglaSearch() {
+        let language = messages.buttons["Search language"].firstMatch
+        XCTAssertTrue(language.waitForExistence(timeout: 5), messages.debugDescription)
+        if language.value as? String != "Bangla" { language.tap() }
     }
 
     private func openMediaPanel() {
@@ -298,22 +287,11 @@ final class StoreScreenshotUITests: XCTestCase {
         let tab = env["SHOT_TAB"] ?? "GIFs"
         try openThread()
         if let draft = env["SHOT_SENTENCE"] { type(draft) }
-        // The panel remembers the search language, so switch it once.
-        var needsBangla = env["SHOT_TOGGLE_BN"] == "1"
         func search(_ query: String) {
-            searchKlipy().tap()
+            pickerSearchField("Search KLIPY").tap()
             pause(1)
-            if needsBangla {
-                needsBangla = false
-                // The language button lives inside the search field, which is one
-                // accessibility element, so tap it by position: left of the hidden
-                // clear button and the KLIPY mark (SHOT_LANG_DX points from the
-                // field's trailing edge).
-                let field = messages.searchFields["Search KLIPY"].firstMatch
-                XCTAssertTrue(field.waitForExistence(timeout: 3), messages.debugDescription)
-                let dx = env["SHOT_LANG_DX"].flatMap(Double.init) ?? 148
-                field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                    .withOffset(CGVector(dx: -dx, dy: 0)).tap()
+            if env["SHOT_TOGGLE_BN"] == "1" {
+                useBanglaSearch()
                 pause(0.5)
             }
             type(query)
@@ -502,7 +480,7 @@ final class StoreScreenshotUITests: XCTestCase {
     /// `paste`, `voice:<seconds on the voice screen>`, `key:<identifier>`, `emoji:<roman>`, `pick:<label>`, `field:<name>`, `dump:<name>`. Each `mark` records the wall-clock time in `marks.txt`, so the
     /// host can cut the recording.
     func testVideo() throws {
-        try openThread()
+        try openThread(clearDraft: env["SHOT_KEEP_DRAFT"] != "1")
         var marks: [String] = []
         func mark(_ name: String) { marks.append("\(name) \(Date().timeIntervalSince1970)") }
         var tab = "GIFs"
@@ -528,12 +506,10 @@ final class StoreScreenshotUITests: XCTestCase {
                 // The emoji panel's own search, in Bangla, typed like a person.
                 key("Emoji").tap()
                 pause(1.0)
-                let search = messages.staticTexts["Search Emoji"].firstMatch
-                XCTAssertTrue(search.waitForExistence(timeout: 5), messages.debugDescription)
-                search.tap()
+                pickerSearchField("Search Emoji").tap()
                 pause(0.8)
-                let en = messages.buttons["EN"].firstMatch
-                if en.exists { en.tap(); pause(0.5) }
+                useBanglaSearch()
+                pause(0.5)
                 try typeFast(arg)
                 pause(Double(env["SHOT_EMOJI_WAIT"] ?? "1.2") ?? 1.2)
             case "pick":
@@ -550,7 +526,9 @@ final class StoreScreenshotUITests: XCTestCase {
                 // One key by its identifier (layer switches, punctuation). A
                 // trailing `~` makes it optional (the layer may have switched back).
                 let optional = arg.hasSuffix("~")
-                let k = key(optional ? String(arg.dropLast()) : arg)
+                let label = optional ? String(arg.dropLast()) : arg
+                let button = messages.buttons[label].firstMatch
+                let k = button.exists ? button : key(label)
                 if optional && !k.waitForExistence(timeout: 1) { break }
                 XCTAssertTrue(k.waitForExistence(timeout: 5), "No key \(arg)")
                 k.tap()
@@ -572,11 +550,8 @@ final class StoreScreenshotUITests: XCTestCase {
                 XCTAssertTrue(button.waitForExistence(timeout: 5), messages.debugDescription)
                 button.tap(); pause(1.5)
             case "query":
-                searchKlipy().tap(); pause(0.8)
-                let search = messages.searchFields["Search KLIPY"].firstMatch
-                XCTAssertTrue(search.waitForExistence(timeout: 3), messages.debugDescription)
-                search.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                    .withOffset(CGVector(dx: -(env["SHOT_LANG_DX"].flatMap(Double.init) ?? 148), dy: 0)).tap()
+                pickerSearchField("Search KLIPY").tap(); pause(0.8)
+                useBanglaSearch()
                 pause(0.5)
                 try typeFast(arg)
                 // Submit with the keyboard's Search key, as a person would.

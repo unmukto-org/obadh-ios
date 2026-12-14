@@ -12,7 +12,6 @@ final class MediaCell: UICollectionViewCell {
     private let unavailableView = UIImageView(image: UIImage(systemName: "photo"))
     private let dimView = UIView()
     private let spinner = UIActivityIndicatorView(style: .medium)
-    private let checkmark = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
     private var loadTask: Task<Void, Never>?
     private(set) var player: MediaFramePlayer?
     private(set) var slug: String?
@@ -38,15 +37,11 @@ final class MediaCell: UICollectionViewCell {
         dimView.alpha = 0
         spinner.color = .white
         spinner.hidesWhenStopped = true
-        checkmark.tintColor = .white
-        checkmark.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold)
-        checkmark.alpha = 0
-        checkmark.contentMode = .center
 
         unavailableView.contentMode = .center
         unavailableView.isHidden = true
         unavailableView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
-        for view in [placeholderView, unavailableView, artworkView, creditBackdrop, dimView, spinner, checkmark] {
+        for view in [placeholderView, unavailableView, artworkView, creditBackdrop, dimView, spinner] {
             contentView.addSubview(view)
         }
         creditBackdrop.addSubview(creditLabel)
@@ -65,7 +60,6 @@ final class MediaCell: UICollectionViewCell {
         artworkView.frame = bounds
         dimView.frame = bounds
         spinner.center = CGPoint(x: bounds.midX, y: bounds.midY)
-        checkmark.frame = bounds
         creditBackdrop.frame = CGRect(x: 0, y: bounds.height - 16, width: bounds.width, height: 16)
         creditLabel.frame = creditBackdrop.bounds.insetBy(dx: 5, dy: 0)
     }
@@ -132,19 +126,6 @@ final class MediaCell: UICollectionViewCell {
         UIView.animate(withDuration: 0.15) { self.dimView.alpha = copying ? 1 : 0 }
     }
 
-    func flashCopied(animated: Bool) {
-        spinner.stopAnimating()
-        dimView.alpha = 1
-        checkmark.alpha = 1
-        checkmark.transform = animated ? CGAffineTransform(scaleX: 0.6, y: 0.6) : .identity
-        UIView.animate(withDuration: animated ? 0.3 : 0, delay: 0, usingSpringWithDamping: 0.6,
-                       initialSpringVelocity: 0, options: []) { self.checkmark.transform = .identity }
-        UIView.animate(withDuration: 0.25, delay: 0.9, options: []) {
-            self.dimView.alpha = 0
-            self.checkmark.alpha = 0
-        }
-    }
-
     override var isHighlighted: Bool {
         didSet {
             guard oldValue != isHighlighted else { return }
@@ -175,7 +156,6 @@ final class MediaCell: UICollectionViewCell {
         creditBackdrop.isHidden = true
         spinner.stopAnimating()
         dimView.alpha = 0
-        checkmark.alpha = 0
         isAccessibilityElement = true
     }
 }

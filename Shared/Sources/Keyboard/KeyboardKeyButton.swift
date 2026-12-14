@@ -119,7 +119,8 @@ final class KeyboardKeyButton: UIButton {
         spaceIntroText: String = "বাংলা (অবাধ)",
         spaceCaption: String = "বাংলা",
         capsLocked: Bool = false,
-        returnPresentation: KeyboardReturnPresentation = .init()
+        returnPresentation: KeyboardReturnPresentation = .init(),
+        showsBackToTyping: Bool = false
     ) {
         currentMetrics = metrics
         self.returnPresentation = returnPresentation
@@ -218,7 +219,10 @@ final class KeyboardKeyButton: UIButton {
             keyPreviewText = nil
         case .emoji:
             setTitle(nil, for: .normal)
-            setImage(nativeEmojiGlyph(pointSize: metrics.commandFontSize, inverse: inkIsLight), for: .normal)
+            let image = showsBackToTyping
+                ? UIImage(systemName: "keyboard", withConfiguration: UIImage.SymbolConfiguration(pointSize: metrics.commandFontSize))
+                : nativeEmojiGlyph(pointSize: metrics.commandFontSize, inverse: inkIsLight)
+            setImage(image, for: .normal)
             keyPreviewText = nil
         case .globe:
             setTitle(nil, for: .normal)
@@ -264,7 +268,7 @@ final class KeyboardKeyButton: UIButton {
             accessibilityLabel = capsLocked ? "Caps Lock" : "Shift"
             accessibilityValue = shifted || capsLocked ? "On" : "Off"
         case .backspace: accessibilityLabel = "Delete"
-        case .emoji: accessibilityLabel = "Emoji"
+        case .emoji: accessibilityLabel = showsBackToTyping ? "Back to typing" : "Emoji"
         case .globe: accessibilityLabel = "Next keyboard"
         case .tab: accessibilityLabel = "Tab"
         case .capsLock:

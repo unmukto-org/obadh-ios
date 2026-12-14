@@ -1,5 +1,23 @@
 import Foundation
 
+/// What one swipe decoded to.
+public struct SwipeReading: Sendable, Equatable {
+    /// The words the swipe may be, best first. The first is what the swipe
+    /// commits.
+    public var candidates: [SwipeCandidate] = []
+    /// The best few of them, kept for the next swipe's look-back.
+    public var readings: [SwipeCandidate] = []
+    /// When this swipe made another reading of the previous one clearly more
+    /// likely, that reading. `candidates` are then read after it.
+    public var revisedPrevious: String?
+
+    public init(candidates: [SwipeCandidate] = [], readings: [SwipeCandidate] = [], revisedPrevious: String? = nil) {
+        self.candidates = candidates
+        self.readings = readings
+        self.revisedPrevious = revisedPrevious
+    }
+}
+
 /// What a swipe put into the document, remembered until the next edit so that
 /// backspace can take the whole word back and the suggestion bar can swap it
 /// for another reading of the same gesture.
@@ -16,6 +34,11 @@ struct SwipeCommit: Equatable {
     /// The end of the document right after the insertion. The commit is only
     /// acted on while the document still ends this way.
     let contextTail: String
+    /// The text before the insertion, whole, as it was read before it: the
+    /// spaces the swipe added are not in it.
+    let textBefore: String
+    /// What learning the word returned, so deleting or swapping it takes that back.
+    var receipt: LearnReceipt?
 
     static let tailLength = 128
 
@@ -27,7 +50,8 @@ struct SwipeCommit: Equatable {
         self.alternatives = alternatives
         self.readings = readings.first?.text == word ? readings : []
         inserted = Self.insertion(for: word, contextBefore: contextBefore, insertsSpaces: insertsSpaces)
-        contextTail = String(((contextBefore ?? "") + inserted).suffix(Self.tailLength))
+        textBefore = contextBefore ?? ""
+        contextTail = String((textBefore + inserted).suffix(Self.tailLength))
     }
 
     /// A swiped word is a whole word: it is set off from the text before it,
@@ -54,14 +78,29 @@ struct SwipeCommit: Equatable {
         return String(contextBefore.suffix(Self.tailLength)) == contextTail
     }
 
+    /// The text before the word itself, as the engine learns it after: the
+    /// text before the insertion and the space the swipe set before the word.
+    var textBeforeWord: String {
+        textBefore + (inserted.hasPrefix(" ") ? " " : "")
+    }
+
+    /// `text` without as many Unicode scalars at its end as `suffix` has.
+    /// Trimming by scalars, not characters, keeps a conjunct that formed across
+    /// the join (ক্ + ষ) from taking a letter of the text before with it.
+    private static func dropping(scalarsOf suffix: String, from text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.dropLast(suffix.unicodeScalars.count)))
+    }
+
     /// What the next swipe needs to weigh this word again: its readings and,
     /// for each, the text before the cursor as it would be had that reading
     /// been written. Nil unless the word is still exactly as the swipe left
     /// it, with its automatic space, at the end of `contextBefore`.
     func lookBack(contextBefore: String?) -> SwipeLookBackState? {
         guard readings.count > 1, endsWithAutomaticSpace, isIntact(contextBefore: contextBefore),
-              let contextBefore, contextBefore.hasSuffix(inserted) else { return nil }
-        let before = contextBefore.dropLast(inserted.count)
+              let contextBefore,
+              contextBefore.unicodeScalars.suffix(inserted.unicodeScalars.count).elementsEqual(inserted.unicodeScalars)
+        else { return nil }
+        let before = Self.dropping(scalarsOf: inserted, from: contextBefore)
         let leading = inserted.hasPrefix(" ") ? " " : ""
         return SwipeLookBackState(
             readings: readings,
@@ -74,18 +113,20 @@ struct SwipeCommit: Equatable {
         let leading = inserted.hasPrefix(" ") ? " " : ""
         let trailing = inserted.hasSuffix(" ") && inserted.count > word.count ? " " : ""
         let replacement = leading + alternative + trailing
-        let before = String(contextTail.dropLast(inserted.count))
+        let before = Self.dropping(scalarsOf: inserted, from: contextTail)
         return SwipeCommit(
             inserted: replacement, word: alternative,
             alternatives: alternatives.map { $0 == alternative ? word : $0 },
-            contextTail: String((before + replacement).suffix(Self.tailLength)))
+            contextTail: String((before + replacement).suffix(Self.tailLength)),
+            textBefore: textBefore)
     }
 
-    private init(inserted: String, word: String, alternatives: [String], contextTail: String) {
+    private init(inserted: String, word: String, alternatives: [String], contextTail: String, textBefore: String) {
         self.inserted = inserted
         self.word = word
         self.alternatives = alternatives
         self.contextTail = contextTail
+        self.textBefore = textBefore
     }
 }
 
@@ -98,8 +139,8 @@ struct SwipeCommit: Equatable {
 /// for it and delivers its result first.
 @MainActor
 final class SwipeTypingSession {
-    /// Asks the engine's next-word model how well each word fits after a
-    /// text. Nil when the model cannot say.
+    /// Asks obadh-lm how well each word fits after a text. Nil when the model
+    /// cannot say.
     typealias ContextScores = @Sendable (_ words: [String], _ before: String) -> [SwipeContextScore]?
 
     private final class Decoding: @unchecked Sendable {
@@ -152,8 +193,12 @@ final class SwipeTypingSession {
     private let decoding: Decoding
     private let queue: DispatchQueue
     private var pending: Pending?
+    /// The contexts prepared for the swipe in progress, until its finger-up,
+    /// and the work that prepares them, until the next preparation.
+    private var prepared: [String] = []
+    private var preparation: [DispatchWorkItem] = []
     /// How long the last delivered decode took on its queue, including the
-    /// next-word lookup and, the first time, mapping the vocabulary.
+    /// context scoring and, the first time, mapping the vocabulary.
     private(set) var lastDecodeSeconds: TimeInterval = 0
 
     init(lexiconURL: URL?, queue: DispatchQueue) {
@@ -163,6 +208,41 @@ final class SwipeTypingSession {
 
     /// False when the vocabulary is not in the bundle.
     var isAvailable: Bool { decoding.url != nil }
+
+    /// Whether a decode is still out.
+    var hasPending: Bool { pending != nil }
+
+    /// While the finger is still down, queues `prepare` for each of
+    /// `contexts` (`SwipeLookBack.preparationOrder`), one item each, so the
+    /// work that depends only on the text is done before the finger-up asks
+    /// for it. The vocabulary is mapped first when it is not mapped. A decode
+    /// whose contexts are these keeps the work queued ahead of it; any other
+    /// decode drops it, and anything else that needs the queue first calls
+    /// `cancelPreparation`.
+    func prepare(contexts: [String], prepare: @escaping @Sendable (String) -> Void) {
+        cancelPreparation()
+        let items = Self.preparation(decoding: decoding, contexts: contexts, prepare: prepare)
+        prepared = contexts
+        preparation = items
+        items.forEach { queue.async(execute: $0) }
+    }
+
+    /// The preparation's work items, built outside the main actor (see `work`).
+    private nonisolated static func preparation(
+        decoding: Decoding, contexts: [String], prepare: @escaping @Sendable (String) -> Void
+    ) -> [DispatchWorkItem] {
+        [DispatchWorkItem(block: TypingSignposts.queued("swipe_map") { _ = decoding.loaded() })]
+            + contexts.map { context in DispatchWorkItem(block: TypingSignposts.queued("swipe_prepare") { prepare(context) }) }
+    }
+
+    /// Drops the preparation that has not started, even once its swipe's
+    /// decode is queued; one already running finishes. Answers do not depend
+    /// on it.
+    func cancelPreparation() {
+        preparation.forEach { $0.cancel() }
+        preparation = []
+        prepared = []
+    }
 
     /// Decodes `trace` on the session's queue. `scores` runs there too.
     ///
@@ -180,6 +260,15 @@ final class SwipeTypingSession {
         completion: @escaping @MainActor (SwipeReading) -> Void
     ) {
         finishPending()
+        // The preparation queued ahead is this decode's own work when it was
+        // for these contexts; otherwise it would only delay the decode. What
+        // has not started stays cancellable: a key that comes before the
+        // decode is done waits for the decode only, which then does just the
+        // share of that work it needs.
+        if prepared != SwipeLookBack.preparationOrder(before: before, previous: previous) {
+            cancelPreparation()
+        }
+        prepared = []
         let job = Pending()
         job.completion = completion
         let work = Self.work(decoding: decoding, job: job, trace: trace, geometry: geometry,
@@ -199,7 +288,7 @@ final class SwipeTypingSession {
         decoding: Decoding, job: Pending, trace: [SwipePoint], geometry: SwipeKeyboardGeometry,
         limit: Int, before: String, previous: SwipeLookBackState?, scores: @escaping ContextScores
     ) -> DispatchWorkItem {
-        DispatchWorkItem {
+        DispatchWorkItem(block: TypingSignposts.queued("swipe_decode") {
             let started = DispatchTime.now().uptimeNanoseconds
             guard let decoder = decoding.loaded() else { return }
             let rescorer = SwipeContextRescorer()
@@ -207,7 +296,7 @@ final class SwipeTypingSession {
             let reading = SwipeLookBack.read(
                 pool, limit: limit, before: before, previous: previous, rescorer: rescorer, scores: scores)
             job.store(reading, seconds: Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9)
-        }
+        })
     }
 
     /// Waits for a decode that is still out and delivers its result now.

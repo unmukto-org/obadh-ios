@@ -8,6 +8,8 @@ build/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/
 Frameworks/ObadhBridge.xcframework
+# The engine's model files, fetched by scripts/fetch-models.sh (models.lock).
+Resources/ObadhEngine/
 rust/ObadhBridge/target/
 Config/Signing.local.xcconfig
 Config/BuildInfo.xcconfig

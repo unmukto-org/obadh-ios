@@ -6,6 +6,171 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+### Release notes
+
+The suggestion bar uses the sentence so far to order corrections and suggest the
+next word. Swipe typing uses that context to choose a word. Bangla emoji
+suggestions match phrases such as শুভ জন্মদিন. When you first use this version,
+Obadh clears learned words saved by earlier versions.
+
+### Engine
+
+- The keyboard uses obadh_engine 1.1.0 and its pinned model set. The language model
+  scores rare words in groups of eight, preserving suggestion order and scores.
+
+### 2026-12-13: iPad typing measurement
+
+- With Obadh 1.1 and engine 1.0.1 on an iPad Pro M4, space-to-bar median is
+  2.93 and 2.03 ms respectively. The 99th percentiles are 3.60 and 3.62 ms.
+  This is one matched run per build with 37 spaces each. [Timing details](docs/typing-timing.md#ipad-pro-m4)
+- With Full Access off on that iPad, the keyboard reads the shared store and
+  learns in memory. Clear Learned Words succeeds from the app.
+
+### 2026-12-12: Work done while the finger is down
+
+- A held space asks for its next words before the release. When the open
+  word's commit is settled (its ranking has arrived), the space's touch-down
+  queues the next-words query for the text the release will leave; the
+  release's own query still runs and alone updates the bar, and finds the list
+  made. With real touches on the iPhone 17 simulator, from the space's handler
+  to the bar updated, held 83 ms: 4.35 ms at the median, 7.58 ms at the 95th
+  percentile and 9.83 ms at the 99th, against 6.47, 9.26 and 11.55 ms in
+  Obadh 1.1 in the same interleaved session; held 33 ms: 2.60, 4.14 and
+  4.52 ms against 5.38, 8.18 and 9.77 ms. A release 0.5 ms after the
+  touch-down, which no finger makes, finds the prefetch running and waits for
+  it: 8.39, 9.70 and 10.68 ms against 3.33, 4.31 and 5.35 ms. A slide off the
+  bar, its cursor drag, another key's touch, a change in the field and the
+  release drop a prefetch the engine queue has not started; the bar shows the
+  same words with and without it (docs/typing-timing.md).
+- Signposts attribute a tapped space's 12.8 ms to the bar with engine 1.0.1:
+  10.8 ms is `obadh_session_suggest` making the next-word list at the word
+  boundary; nothing app-side waits ahead of it. This corrects
+  docs/typing-timing.md, which put about 2 ms of engine work behind each
+  space from a thread sample. DEBUG builds emit `typing-path` signposts for
+  every hop from a key to the bar (docs/typing-timing.md).
+- A swipe's context work happens while the finger draws. For each context
+  the finger-up will read (its own, and the look-back ones after the other
+  readings of the swipe before it), the engine queue scores one word of each
+  of obadh-lm's rarer-word bands, which makes the session step the model and
+  compute the band normalisers it keeps for the last four contexts. The
+  finger-up finds them kept. On the iPhone 17 simulator, finger-up to the
+  word: 4.0 to 4.2 ms at the median and 8.5 to 10.0 ms at the 99th percentile
+  over three runs, against 4.5 to 4.8 ms and 9.5 to 11.1 ms for Obadh 1.1 in
+  the same session, and 11.8 to 12.2 ms and 17.5 to 19.1 ms asked at the
+  finger-up. The swipe's start costs the main thread about 0.1 ms more. A key
+  touched meanwhile drops what has not started. Over the 63,593 test swipes
+  every reading is the same (`swipe-eval sentences --prepare contexts`;
+  KNOWN-ISSUES KI-014, docs/swipe-typing.md).
+
+### 2026-12-12: Engine 1.0.1
+
+- The keyboard builds on obadh_engine 1.0.1 from crates.io: the same C ABI 4
+  and model files (`models.lock` unchanged), faster ranking and scoring, and
+  the same answers as 1.0.0. Checked here: the transliteration of the 199,961
+  romanization benchmark inputs, every reading of the swipe test split (63,593
+  swipes; first choice 88.83%, top three 94.08%), the model fingerprint, and
+  the shared typing cases, unchanged at tag v1.0.1. The swipe vocabulary's
+  metadata names 1.0.1; its bytes are unchanged.
+- A letter's ranking fits its budget. On the iPhone 17 simulator, engine in
+  Release, it takes 0.9 ms at the median and 3.1 ms at the 99th percentile
+  (`EngineBudgetTests`, budget 8 ms), against 3.4 ms and 8.6 ms with 1.0.0
+  (December 11). A space (the word learned, then the next words) takes 3.4 ms
+  and 4.1 to 5.7 ms. In the keyboard a letter's candidates reach the bar in
+  4.9 ms at the median and 9.7 ms at the 99th percentile, against 6.0 ms and
+  19.2 ms in Obadh 1.1 (docs/typing-timing.md).
+- After a space the next words reach the bar in 11.1 ms at the median and
+  14.2 ms at the 99th percentile, against 2.5 ms and 5.4 ms in 1.1 (12.8 ms and
+  16.6 ms with 1.0.0). The main thread is held 0.4 ms in all three.
+- A swipe is about 15% faster at the median and still slower than in 1.1: from
+  finger-up to the word 11.8 to 12.2 ms at the median and 17.5 to 19.1 ms at
+  the 99th percentile, against 14.4 ms and 20.1 to 20.4 ms with 1.0.0 and 3.4
+  to 4.4 ms and 7.8 to 11.3 ms in 1.1, with the runs interleaved on one
+  simulator. KNOWN-ISSUES KI-014 stays open for the swipe; its letter-ranking
+  half is met by the numbers above.
+- Opening the model takes 80 to 84 ms at the median, and 86 to 147 ms the
+  first time in a process (`EngineBudgetTests`, budget 150 ms), as with 1.0.0.
+  Over a run of typing and swiping in a Debug build the keyboard's footprint
+  peaks at 48.1 MB, against 47.3 MB with 1.0.0 and 44.3 MB in 1.1.
+- Not measured on a device.
+
+### 2026-12-11: Engine 1.0.0
+
+- The keyboard runs on obadh_engine 1.0.0 from crates.io, C ABI 4, with no
+  compatibility path for the 0.x ABI. One model handle is opened off the main
+  thread when the keyboard loads; the literal and smileys work before it opens
+  and without it.
+- The engine's six model files (the lexicon, loanwords, the learned
+  transliteration model, the ranker, the obadh-lm word model and the word
+  emoji) are fetched at build time from Hugging Face at the commits
+  `models.lock` pins, checked by SHA-256, and bundled. They are not in git.
+  The n-gram autosuggest file and the inline Bangla emoji index are gone.
+- Suggestions follow the order the engine's ranker learned, with the literal
+  first. Auto-insert keeps its thresholds and reads the generator's own order.
+- Next words come from obadh-lm after the text before the cursor, wherever the
+  cursor is; cursor moves and host edits keep the engine session in step.
+- Word and phrase emoji come from the engine. An emoji for the open word alone
+  replaces it; an emoji for a phrase follows it (শুভ জন্মদিন 🎂), and the open
+  word is learned once, as typed.
+- Smileys stay as typed, at space, Return and punctuation, with their emoji
+  offered in the bar; the automatic swap to the emoji is removed. `<৩` stays
+  `<৩`, with ❤️ offered.
+- Learning uses the engine's events (typed, kept automatically, tapped, kept
+  explicitly, undone) with receipts: undoing an automatic replacement takes
+  back what it taught, and so does backspace right after a swipe. Learned data
+  is one store in the App Group beside a clear marker, so Clear Learned Words
+  applies to a running keyboard at once and cleared words never come back.
+- Words learned by earlier releases (the learned-word list and the
+  autosuggest snapshot) are not carried over: they do not import into the
+  engine's store and are deleted once.
+- A commit applies only a correction or exact loanword the bar shows,
+  including when the open word's emoji takes the last slot. A commit that
+  arrives before any answer applies an exact loanword only, so the word does
+  not depend on typing speed.
+- A word past the engine's bound on one word's keys (64 letters or 256 bytes)
+  keeps its literal and commits it as typed, without ranking or correction.
+- What the engine is given follows three gates, with 1.1's reach: reading
+  (sync, next words, a swipe's context) in any field Obadh composes Bangla in,
+  ranking where correction is allowed, learning in ordinary text. A secure
+  field gives the engine nothing, and the first sync in a field reads that
+  field. In an email, URL, password or ASCII field a letter asks the host for
+  nothing; as in 1.1, only a key that may start a smiley reads the text
+  before it.
+- An empty or failed export never replaces the saved store. Clear Learned
+  Words runs off the main thread, removes every copy of what was learned
+  (aside copies, temporary files of an interrupted write, the 0.x snapshot),
+  and says when it fails: when its marker cannot be read or written, or
+  something it had to delete is still there.
+- Every keyboard controller in the process shares the engine's one personal
+  store and one sync, which loads the saved store once: a second controller
+  made while the first has a save waiting keeps what the first learned.
+- A keyboard that cannot reach the App Group (no container, or one it cannot
+  read) keeps what it learns in memory only, and the app's clear notification
+  clears it; 1.1 kept it in the keyboard's own directory, where Clear could not
+  reach. Learning kept there by an earlier build is deleted. A keyboard that
+  can read the group but not write it learns in memory over the group's store,
+  and the group's marker clears it. Each keyboard logs which case it is in
+  (`OBADH-PERSONAL`).
+- A swipe is read in its sentence with obadh-lm (`obadh_session_score`): the
+  decoder's 32 best readings are re-ranked by how well each follows the text
+  before the cursor, and the next swipe may change the swiped word before it,
+  as in 1.1. The weights were refitted on BanglaTLit validation and the
+  look-back margin (4.0) chosen on the development split. On 1.1's test split
+  (63,593 generated swipes in real sentences) first choice is 88.83% and top
+  three 94.08%, against 85.28% and 92.79% in 1.1; look-back makes 314 words
+  right and 4 wrong. A swiped word is learned after the whole text before it,
+  as a tapped word is. A look-back change takes back what the first reading
+  taught and teaches its replacement. A swipe takes about 13 ms from
+  finger-up to its word on the simulator (15 ms at the 99th percentile,
+  against 7 ms in 1.1), almost all of it obadh-lm's cost per context on the
+  engine queue (KNOWN-ISSUES KI-014). A letter, symbol, space or Return that
+  lands while a swipe is still being decoded waits at its release, not its
+  touch-down: a space tapped at once after a swipe, the finger down 30 ms,
+  holds the main thread 0.1 ms at touch-down and 0.7 ms at release (99th
+  percentile, simulator), against 17.5 ms at touch-down in 1.1. The swipe
+  vocabulary was rebuilt from the 1.0 `bn.fst`; its bytes are unchanged.
+- The keyboard runs the engine's shared typing cases (obadh_engine v1.0.0
+  `tests/typing-cases`) through the production controller.
+
 ### 2026-12-08: Emoji key glyph in dark mode
 
 - On a dark keyboard native draws the grinning face solid, with the eyes and

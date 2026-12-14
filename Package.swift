@@ -32,8 +32,6 @@ let package = Package(
                 "Keyboard/Media/MediaPanelView.swift",
                 "Keyboard/Media/MediaStateView.swift",
                 "Keyboard/Media/MediaSupport.swift",
-                "Settings/KeyboardSizingLog.swift",
-                "Settings/KeystrokeProfile.swift",
                 "Keyboard/KeyboardFeedbackController.swift",
                 "Keyboard/KeyboardKeyButton.swift",
                 "Keyboard/KeyboardKeyPreviewCallout.swift",
@@ -43,7 +41,7 @@ let package = Package(
                 "Keyboard/SuggestionBarView.swift",
                 "Keyboard/SwipeTrailView.swift",
                 "Keyboard/VoiceStripIndicatorView.swift",
-                "Engine/ObadhBridgeClient.swift"
+                "Engine/ObadhEngineClient.swift"
             ]
         ),
         // Offline accuracy and latency harness for the swipe decoder.

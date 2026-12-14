@@ -321,8 +321,9 @@ default:
                swipe-eval synthetic <lexicon.bin> [--words N] [--draw tokens|types] [--top N] [--like traces.jsonl] [--seed S]
                swipe-eval features <lexicon.bin> <traces.jsonl> <out.f32> [--stride N] [--skip N]
                swipe-eval memory <lexicon.bin>
-               swipe-eval sentences <lexicon.bin> <sentences.tsv> --engine <libobadh_engine.dylib> --model <ngram.bin>
-                          [--split dev|test] [--source dakshina|banglatlit] [--context own|gold] [--results out.tsv] [--features out.f32]
+               swipe-eval sentences <lexicon.bin> <sentences.tsv> --engine <libobadh_ios_bridge.dylib> --models <model directory>
+                          [--split dev|test] [--source dakshina|banglatlit] [--context own|gold] [--empty-field context]
+                          [--prepare contexts] [--results out.tsv] [--features out.f32]
         Any of them takes --set <parameter>=<value> to try a decoder setting.
         """)
     exit(2)
