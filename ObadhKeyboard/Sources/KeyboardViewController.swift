@@ -240,6 +240,7 @@ class KeyboardViewController: UIInputViewController {
     /// The GIF and sticker picker. Created the first time it is opened, so a
     /// build without a KLIPY key, or a user who never opens it, pays nothing.
     private var mediaPanelView: MediaPanelView?
+    private var mediaCopyToast: MediaToastView?
     private var showsMediaPanel = false
     private var isMediaSearchActive = false
     private var mediaSearchQuery = ""
@@ -376,6 +377,8 @@ class KeyboardViewController: UIInputViewController {
         voice.hostDidDisappear()
         feedbackController.suspend()
         discardMediaPanel()
+        mediaCopyToast?.removeFromSuperview()
+        mediaCopyToast = nil
         isContentSuspended = true
         themePhotoTask?.cancel(); themePhotoTask = nil
         themeGeneration = UUID(); themePhoto = nil; themePhotoRevision = nil
@@ -779,6 +782,7 @@ class KeyboardViewController: UIInputViewController {
             closeMediaPanel()
             keyboardMode = fieldPolicy.initialMode
         }
+        mediaCopyToast?.hide(animated: false)
         mediaTransport?.invalidate()
         mediaTransport = nil
         spaceLanguageIntroDismissal?.cancel()
@@ -946,6 +950,7 @@ class KeyboardViewController: UIInputViewController {
             isEmojiSearchActive = false
             emojiSearchQuery = ""
             closeMediaPanel()
+            mediaCopyToast?.hide(animated: false)
             shifted = false
             capsLocked = false
             manualShiftOverride = nil
@@ -1307,7 +1312,8 @@ class KeyboardViewController: UIInputViewController {
             landscape: isLandscapeLayout,
             margin: Double(metrics.keyboardInsets.left),
             gap: Double(metrics.keySpacing),
-            field: layoutField
+            field: layoutField,
+            includesSearchExit: isPanelSearchActive
         )
         let returnStyle = returnPresentation
         for (rowIndex, row) in rows.enumerated() {
@@ -1354,7 +1360,8 @@ class KeyboardViewController: UIInputViewController {
                     showsSpaceIntro: showsSpaceLanguageIntro && !isPanelSearchActive && fieldPolicy.usesBanglaComposition,
                     spaceCaption: spaceCaption,
                     capsLocked: capsLocked,
-                    returnPresentation: returnStyle
+                    returnPresentation: returnStyle,
+                    showsBackToTyping: isPanelSearchActive
                 )
                 rowButtons.append(button)
                 keyButtons.append(button)
@@ -1421,7 +1428,7 @@ class KeyboardViewController: UIInputViewController {
         keyboardGlassContainer?.isHidden = keyboardStack.isHidden
         keyboardTouchSurface.isHidden = keyboardStack.isHidden
         emojiPanelView.isHidden = !showsEmojiPanel
-        emojiPanelView.setSearchActive(isEmojiSearchActive)
+        emojiPanelView.setSearchActive(isEmojiSearchActive, keepingQuery: !emojiSearchQuery.isEmpty)
         emojiPanelBottomToSafeAreaConstraint?.isActive = !isEmojiSearchActive
         emojiPanelBottomToKeyboardConstraint?.isActive = isEmojiSearchActive
         emojiPanelView.setMediaEntryVisible(mediaEntryAvailable)
@@ -1459,6 +1466,7 @@ class KeyboardViewController: UIInputViewController {
         let style: UIUserInterfaceStyle
         let minimumKeyHeight: CGFloat
         let returnPresentation: KeyboardReturnPresentation
+        let showsBackToTyping: Bool
     }
 
     private var lastAppearanceState: KeyboardAppearanceState?
@@ -1475,7 +1483,8 @@ class KeyboardViewController: UIInputViewController {
             spaceCaption: spaceCaption,
             style: traitCollection.userInterfaceStyle,
             minimumKeyHeight: metrics.minimumKeyHeight,
-            returnPresentation: returnPresentation
+            returnPresentation: returnPresentation,
+            showsBackToTyping: isPanelSearchActive
         )
         guard state != lastAppearanceState else { return }
         lastAppearanceState = state
@@ -1488,7 +1497,8 @@ class KeyboardViewController: UIInputViewController {
                 showsSpaceIntro: state.showsSpaceIntro,
                 spaceCaption: state.spaceCaption,
                 capsLocked: state.capsLocked,
-                returnPresentation: state.returnPresentation
+                returnPresentation: state.returnPresentation,
+                showsBackToTyping: state.showsBackToTyping
             )
         }
     }
@@ -2021,9 +2031,11 @@ class KeyboardViewController: UIInputViewController {
             _ = commitActiveInputIfNeeded()
         }
         closeMediaPanel()
+        mediaCopyToast?.hide(animated: false)
         showsEmojiPanel = true
         isEmojiSearchActive = false
         emojiSearchQuery = ""
+        emojiPanelView.setSearchActive(false)
         emojiPanelView.configure(
             dataStore: emojiDataStore,
             recentEmojis: emojiRecentStore.load()
@@ -2034,7 +2046,6 @@ class KeyboardViewController: UIInputViewController {
         showsEmojiPanel = false
         isEmojiSearchActive = false
         emojiSearchQuery = ""
-        emojiPanelView.setSearchQuery("")
         emojiPanelView.setSearchActive(false)
         keyboardMode = fieldPolicy.initialMode
         shifted = false
@@ -2044,8 +2055,7 @@ class KeyboardViewController: UIInputViewController {
     private func enterEmojiSearch() {
         guard showsEmojiPanel else { return }
         isEmojiSearchActive = true
-        emojiSearchQuery = ""
-        emojiSearchLanguage = keyboardPreferences.defaultEmojiSearchLanguage
+        if emojiSearchQuery.isEmpty { emojiSearchLanguage = keyboardPreferences.defaultEmojiSearchLanguage }
         shifted = false
         keyboardMode = .letters
         emojiPanelView.setSearchActive(true)
@@ -2055,18 +2065,6 @@ class KeyboardViewController: UIInputViewController {
         // alphabetic keyboard below the results — and nothing here was asking for
         // it. The panel kept the browsing height, the keyboard took what it needed
         // from the bottom, and the results grid was left with 63..63: zero points.
-        updateKeyboardHeightConstraintIfReady()
-        applyLayoutMetricsIfNeeded(force: true)
-    }
-
-    private func exitEmojiSearch() {
-        isEmojiSearchActive = false
-        emojiSearchQuery = ""
-        emojiPanelView.setSearchQuery("")
-        emojiPanelView.setSearchActive(false)
-        keyboardMode = .letters
-        shifted = false
-        reloadKeyboardRows()
         updateKeyboardHeightConstraintIfReady()
         applyLayoutMetricsIfNeeded(force: true)
     }
@@ -2131,8 +2129,8 @@ class KeyboardViewController: UIInputViewController {
         showsEmojiPanel = false
         isEmojiSearchActive = false
         emojiSearchQuery = ""
-        emojiPanelView.setSearchQuery("")
         emojiPanelView.setSearchActive(false)
+        mediaCopyToast?.hide(animated: false)
         showsMediaPanel = true
         isMediaSearchActive = false
         mediaSearchQuery = ""
@@ -2184,20 +2182,16 @@ class KeyboardViewController: UIInputViewController {
         applyLayoutMetricsIfNeeded(force: true)
     }
 
-    private func collapseMediaSearch() {
-        isMediaSearchActive = false
-        mediaPanelView?.setSearchActive(false, keepingQuery: true)
-        keyboardMode = .letters
-        shifted = false
-        reloadKeyboardRows()
-        updateKeyboardHeightConstraintIfReady()
-        applyLayoutMetricsIfNeeded(force: true)
-    }
-
-    private func exitMediaSearch() {
-        isMediaSearchActive = false
-        mediaSearchQuery = ""
-        mediaPanelView?.setSearchActive(false)
+    private func finishPanelSearch(keepingQuery: Bool) {
+        if isMediaSearchActive {
+            isMediaSearchActive = false
+            if !keepingQuery { mediaSearchQuery = "" }
+            mediaPanelView?.setSearchActive(false, keepingQuery: keepingQuery)
+        } else {
+            isEmojiSearchActive = false
+            if !keepingQuery { emojiSearchQuery = "" }
+            emojiPanelView.setSearchActive(false, keepingQuery: keepingQuery)
+        }
         keyboardMode = .letters
         shifted = false
         reloadKeyboardRows()
@@ -2226,16 +2220,17 @@ class KeyboardViewController: UIInputViewController {
                 panelSearchQuery.append(" ")
                 syncPanelSearchQuery()
             }
-        case .returnKey where isMediaSearchActive && !mediaSearchQuery.isEmpty:
-            // Search: put the keys away and show the results in the full grid.
-            collapseMediaSearch()
-        case .returnKey, .emoji, .globe, .hideKeyboard:
-            exitPanelSearch()
+        case .returnKey:
+            finishPanelSearch(keepingQuery: true)
+        case .emoji:
+            if isMediaSearchActive { hideMediaPanel() } else { hideEmojiPanel() }
+        case .globe, .hideKeyboard:
+            finishPanelSearch(keepingQuery: false)
         case .tab, .capsLock, .spacer:
             break
         case .backspace:
             if panelSearchQuery.isEmpty {
-                exitPanelSearch()
+                finishPanelSearch(keepingQuery: false)
             } else {
                 panelSearchQuery.removeLast()
                 syncPanelSearchQuery()
@@ -2264,10 +2259,6 @@ class KeyboardViewController: UIInputViewController {
 
     private func syncPanelSearchQuery() {
         isMediaSearchActive ? syncMediaSearchQuery() : syncEmojiSearchQuery()
-    }
-
-    private func exitPanelSearch() {
-        isMediaSearchActive ? exitMediaSearch() : exitEmojiSearch()
     }
 
     private func syncEmojiSearchQuery() {
@@ -2305,7 +2296,7 @@ class KeyboardViewController: UIInputViewController {
     @discardableResult
     private func performEmojiSearchBackspace() -> Bool {
         guard !panelSearchQuery.isEmpty else {
-            exitPanelSearch()
+            finishPanelSearch(keepingQuery: false)
             refreshKeyboard()
             return false
         }
@@ -2940,7 +2931,8 @@ class KeyboardViewController: UIInputViewController {
                 showsSpaceIntro: showsSpaceLanguageIntro && !isPanelSearchActive && fieldPolicy.usesBanglaComposition,
                 spaceCaption: spaceCaption,
                 capsLocked: capsLocked,
-                returnPresentation: returnPresentation
+                returnPresentation: returnPresentation,
+                showsBackToTyping: isPanelSearchActive
             )
         }
         updateKeyboardTouchRegions()
@@ -4015,6 +4007,13 @@ extension KeyboardViewController: MediaPanelViewDelegate {
         refreshKeyboard()
     }
 
+    func mediaPanelViewDidRequestEmoji(_ view: MediaPanelView) {
+        feedbackController.suggestionAccepted()
+        showEmojiPanel()
+        applyLayoutMetricsIfNeeded(force: true)
+        refreshKeyboard()
+    }
+
     func mediaPanelViewDidToggleSearchLanguage(_ view: MediaPanelView) {
         mediaSearchLanguage = mediaSearchLanguage.toggled
         feedbackController.suggestionAccepted()
@@ -4030,8 +4029,38 @@ extension KeyboardViewController: MediaPanelViewDelegate {
         endBackspacePress()
     }
 
-    func mediaPanelView(_ view: MediaPanelView, feedbackForSuccess success: Bool) {
+    func mediaPanelViewDidTapControl(_ view: MediaPanelView) {
         feedbackController.suggestionAccepted()
+    }
+
+    func mediaPanelView(_ panel: MediaPanelView, didCopyWithAttribution attribution: String) {
+        if synchronizeHostInputTraits() {
+            refreshKeyboard()
+            return
+        }
+        guard showsMediaPanel, panel === mediaPanelView else { return }
+        feedbackController.suggestionAccepted()
+        hideMediaPanel()
+        refreshKeyboard()
+
+        let toast: MediaToastView
+        if let existing = mediaCopyToast {
+            toast = existing
+        } else {
+            toast = MediaToastView()
+            mediaCopyToast = toast
+            toast.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(toast)
+            NSLayoutConstraint.activate([
+                toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                toast.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+                toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 14),
+                toast.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -14)
+            ])
+        }
+        toast.applyTheme(traitCollection)
+        let credit = attribution.isEmpty ? "" : "\nBy \(attribution)"
+        toast.show("Copied. Paste in your message." + credit, symbol: "checkmark.circle.fill", in: view)
     }
 }
 
@@ -4294,7 +4323,8 @@ extension KeyboardViewController: KeyboardDebugCommandHandler {
             mediaSearchQuery = ""
             for character in value { handleEmojiSearchKeyPress(.character(String(character))) }
         case "enter": handleEmojiSearchKeyPress(.returnKey)
-        case "collapse": collapseMediaSearch()
+        case "collapse":
+            if isMediaSearchActive { finishPanelSearch(keepingQuery: true) }
         case "scroll": mediaPanelView?.debugScroll(toFraction: CGFloat(Double(value) ?? 0) / 100, animated: true)
         case "copy": mediaPanelView?.debugCopy(index: Int(value) ?? 0)
         case "mem": break

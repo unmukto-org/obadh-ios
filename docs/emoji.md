@@ -69,7 +69,9 @@ frequency, which is used at build time only and never ships.
 
 The emoji key opens a local Unicode/CLDR panel with categories, recents, and
 search. Search runs in English by default with an in-bar EN⇄BN toggle (the
-default lives in the app's settings). The Bangla side transliterates the query
+default lives in the app's settings). Tapping the field reveals the search
+keyboard and its caret. **Search** hides the keys and keeps the results.
+**Back to typing** returns to the draft. The Bangla side transliterates the query
 with the engine, then reads `emoji-bn-search.bin` with prefix and multi-term
 matching, plus a fuzzy fallback: grapheme edit-distance against the closed
 keyword vocabulary, which is safe to be aggressive with because the only

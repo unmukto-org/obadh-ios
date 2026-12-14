@@ -47,6 +47,55 @@ final class KeyboardFieldContextTests: XCTestCase {
         return try stored("suggestions", barController: bar)
     }
 
+    func testEmojiSearchKeepsResultsAndReturnsToTheOriginalTypingLanguage() throws {
+        for kind: UIKeyboardType in [.default, .asciiCapable] {
+            let proxy = FieldDocumentProxy()
+            proxy.keyboardType = kind
+            proxy.text = "Draft "
+            proxy.cursor = proxy.text.count
+            let controller = make(proxy)
+            controller.handleDebugCommand("emoji", argument: nil)
+            let panel: EmojiPanelView = try stored("emojiPanelView", controller)
+            let label = try XCTUnwrap(Mirror(reflecting: panel).descendant("searchLabel") as? UILabel)
+            let language = try XCTUnwrap(Mirror(reflecting: panel).descendant("searchLanguageButton") as? UIButton)
+            func keys() throws -> [KeyboardKeyButton] { try stored("keyButtons", controller) }
+
+            XCTAssertEqual(label.text, "Search Emoji")
+            controller.emojiPanelViewDidRequestSearch(panel)
+            XCTAssertEqual(label.text, "", "The placeholder disappears on focus")
+            if language.accessibilityValue != "English" {
+                controller.emojiPanelViewDidToggleSearchLanguage(panel)
+            }
+            type("flower", controller)
+            controller.handleDebugCommand("tap", argument: "return")
+            XCTAssertEqual(label.text, "flower")
+            XCTAssertTrue(panel.debugStateSummary.contains("searchActive=false query=6ch"))
+            XCTAssertEqual(proxy.text, "Draft ")
+
+            controller.emojiPanelViewDidRequestSearch(panel)
+            XCTAssertEqual(label.text, "flower")
+            controller.emojiPanelViewDidRequestClearSearch(panel)
+            XCTAssertEqual(label.text, "")
+            controller.emojiPanelViewDidToggleSearchLanguage(panel)
+            type("phul", controller)
+            XCTAssertEqual(language.accessibilityValue, "Bangla")
+            XCTAssertEqual(label.text, "ফুল")
+            controller.view.layoutIfNeeded()
+            let clear = try XCTUnwrap(Mirror(reflecting: panel).descendant("searchClearButton") as? UIButton)
+            XCTAssertEqual(language.frame.width, 44, accuracy: 0.5)
+            XCTAssertEqual(clear.frame.minX, language.frame.maxX, accuracy: 0.5)
+            controller.handleDebugCommand("mode", argument: "symbols")
+            let back = try XCTUnwrap(keys().first { $0.key == .emoji })
+            XCTAssertEqual(back.accessibilityLabel, "Back to typing")
+            XCTAssertTrue(back.accessibilityActivate())
+            XCTAssertTrue(panel.isHidden)
+            XCTAssertEqual(proxy.text, "Draft ")
+            XCTAssertEqual(try keys().first { $0.key == .emoji }?.accessibilityLabel, "Emoji")
+            type("ami", controller)
+            XCTAssertEqual(proxy.text, kind == .default ? "Draft আমি" : "Draft ami")
+        }
+    }
+
     /// Emoji decision B: a recognised smiley stays as typed, at every
     /// boundary, and its emoji is offered in the bar.
     func testSmileysStayAsTypedAtSpaceWithTheirEmojiOffered() throws {

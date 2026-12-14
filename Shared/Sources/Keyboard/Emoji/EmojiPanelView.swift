@@ -9,7 +9,6 @@ protocol EmojiPanelViewDelegate: AnyObject {
     func emojiPanelViewDidBeginBackspace(_ view: EmojiPanelView)
     func emojiPanelViewDidEndBackspace(_ view: EmojiPanelView)
     func emojiPanelViewDidToggleSearchLanguage(_ view: EmojiPanelView)
-    /// The GIF button beside the search field was tapped.
     func emojiPanelViewDidRequestMedia(_ view: EmojiPanelView)
 }
 
@@ -41,14 +40,10 @@ final class EmojiPanelView: UIView {
         static let searchTop: CGFloat = 10
         static let searchHorizontalInset: CGFloat = 14
         static let searchHeight: CGFloat = 44
-        static let searchHitHeight: CGFloat = 66
         static let searchCornerRadius: CGFloat = 22
         static let searchIconSize: CGFloat = 22
         static let searchIconLeading: CGFloat = 16
         static let searchTextSpacing: CGFloat = 10
-        static let searchTextTrailing: CGFloat = 16
-        static let searchClearSize: CGFloat = 22
-        static let searchClearTrailing: CGFloat = 13
         static let collectionTopSpacing: CGFloat = 9
         static let collectionBottomSpacing: CGFloat = 4
         static let categoryHeight: CGFloat = 44
@@ -57,19 +52,19 @@ final class EmojiPanelView: UIView {
         static let maximumEmojiCellSize: CGFloat = 46
         static let targetEmojiCellSize: CGFloat = 39
         static let emojiGlyphScale: CGFloat = 0.80
-        static let mediaEntryWidth: CGFloat = 58
+        static let mediaEntryWidth: CGFloat = 124
         static let mediaEntrySpacing: CGFloat = 8
     }
 
-    private let searchHitControl = UIControl()
-    private let searchChrome = UIControl()
+    private let searchHitControl = UIButton(type: .system)
+    private let searchChrome = UIView()
     private let searchIcon = UIImageView(image: UIImage(systemName: "magnifyingglass"))
     private let searchTextStack = UIStackView()
     private let searchLabel = UILabel()
     private let searchCaret = UIView()
     private let searchClearButton = UIButton(type: .system)
     // EN⇄BN search language toggle; the Bangla index loads lazily on first use.
-    private let searchLanguageButton = UIButton(type: .system)
+    private let searchLanguageButton = PanelSearchLanguageButton()
     private lazy var banglaSearchStore = BanglaEmojiSearchStore(bundle: Bundle(for: EmojiPanelView.self))
     private var searchLanguage: EmojiSearchLanguage = .english
     /// Opens the GIF and sticker picker. Hidden unless the keyboard says the
@@ -92,6 +87,7 @@ final class EmojiPanelView: UIView {
     private var recentEmojis: [String] = []
     private var selectedCategory: EmojiCategory = .smileys
     private var isSearchActive = false
+    private var showsSearchResults: Bool { isSearchActive || !searchQuery.isEmpty }
     private var searchQuery = ""
     private var searchItems: [EmojiItem] = []
     private var sectionCategories: [EmojiCategory] = []
@@ -147,6 +143,7 @@ final class EmojiPanelView: UIView {
     var debugStateSummary: String {
         let layout = collectionView.collectionViewLayout as? UICollectionViewFlowLayout
         return "category=\(selectedCategory.rawValue) recents=\(recentEmojis.count)"
+            + " searchActive=\(isSearchActive) query=\(searchQuery.count)ch results=\(searchItems.count)"
             + " sections=\(sectionCategories.map(\.rawValue).joined(separator: ","))"
             + " panel=\(Int(bounds.height)) search=\(Int(searchChrome.frame.maxY))"
             + " grid=\(Int(collectionView.frame.minY))..\(Int(collectionView.frame.maxY))"
@@ -158,7 +155,7 @@ final class EmojiPanelView: UIView {
         searchQuery = query
         if let language, language != searchLanguage {
             searchLanguage = language
-            searchLanguageButton.setTitle(language.shortLabel, for: .normal)
+            searchLanguageButton.setLanguage(language)
         }
         reloadItems()
     }
@@ -193,14 +190,14 @@ final class EmojiPanelView: UIView {
 
     @objc private func handleSearchLanguageToggle() {
         delegate?.emojiPanelViewDidToggleSearchLanguage(self)
+        searchLanguageButton.announceLanguage()
     }
 
-    func setSearchActive(_ active: Bool) {
-        guard isSearchActive != active else { return }
+    func setSearchActive(_ active: Bool, keepingQuery: Bool = false) {
+        let clears = !active && !keepingQuery && !searchQuery.isEmpty
+        guard isSearchActive != active || clears else { return }
         isSearchActive = active
-        if !active {
-            searchQuery = ""
-        }
+        if clears { searchQuery = "" }
         reloadItems()
     }
 
@@ -261,14 +258,14 @@ final class EmojiPanelView: UIView {
         isHidden = true
 
         searchHitControl.translatesAutoresizingMaskIntoConstraints = false
-        searchHitControl.backgroundColor = .clear
+        searchHitControl.isAccessibilityElement = true
+        searchHitControl.accessibilityLabel = "Search Emoji"
+        searchHitControl.accessibilityTraits = .searchField
         searchHitControl.addTarget(self, action: #selector(handleSearchTap), for: .touchUpInside)
-        addSubview(searchHitControl)
 
         searchChrome.translatesAutoresizingMaskIntoConstraints = false
         searchChrome.layer.cornerCurve = .continuous
         searchChrome.layer.cornerRadius = Metrics.searchCornerRadius
-        searchChrome.addTarget(self, action: #selector(handleSearchTap), for: .touchUpInside)
         addSubview(searchChrome)
 
         searchIcon.translatesAutoresizingMaskIntoConstraints = false
@@ -284,11 +281,13 @@ final class EmojiPanelView: UIView {
         searchTextStack.distribution = .fill
         searchTextStack.spacing = 2
         searchTextStack.isUserInteractionEnabled = false
+        searchTextStack.accessibilityElementsHidden = true
         searchChrome.addSubview(searchTextStack)
 
         searchLabel.translatesAutoresizingMaskIntoConstraints = false
         searchLabel.text = "Search Emoji"
         searchLabel.font = .systemFont(ofSize: 22, weight: .regular)
+        searchLabel.minimumScaleFactor = 0.8
         searchLabel.lineBreakMode = .byTruncatingTail
         searchLabel.setContentHuggingPriority(.required, for: .horizontal)
         searchLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -298,25 +297,26 @@ final class EmojiPanelView: UIView {
         searchCaret.layer.cornerRadius = 1
         searchTextStack.addArrangedSubview(searchCaret)
 
-        searchClearButton.translatesAutoresizingMaskIntoConstraints = false
         searchClearButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
         searchClearButton.setPreferredSymbolConfiguration(
             UIImage.SymbolConfiguration(pointSize: 18, weight: .regular),
             forImageIn: .normal
         )
+        searchClearButton.accessibilityLabel = "Clear search"
         searchClearButton.addTarget(self, action: #selector(handleClearSearchTap), for: .touchUpInside)
-        searchChrome.addSubview(searchClearButton)
 
-        searchLanguageButton.translatesAutoresizingMaskIntoConstraints = false
-        searchLanguageButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-        searchLanguageButton.setTitle(searchLanguage.shortLabel, for: .normal)
-        searchLanguageButton.layer.cornerRadius = 11
-        searchLanguageButton.layer.cornerCurve = .continuous
+        searchLanguageButton.setLanguage(searchLanguage)
         searchLanguageButton.addTarget(self, action: #selector(handleSearchLanguageToggle), for: .touchUpInside)
-        searchChrome.addSubview(searchLanguageButton)
+
+        let searchActions = UIStackView(arrangedSubviews: [searchLanguageButton, searchClearButton])
+        searchActions.axis = .horizontal
+        searchActions.alignment = .center
+        searchActions.translatesAutoresizingMaskIntoConstraints = false
+        searchChrome.addSubview(searchHitControl)
+        searchChrome.addSubview(searchActions)
 
         mediaEntryButton.translatesAutoresizingMaskIntoConstraints = false
-        mediaEntryButton.setTitle("GIF", for: .normal)
+        mediaEntryButton.setTitle("GIFs & Stickers", for: .normal)
         mediaEntryButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
         mediaEntryButton.layer.cornerCurve = .continuous
         mediaEntryButton.layer.cornerRadius = Metrics.searchCornerRadius
@@ -378,10 +378,10 @@ final class EmojiPanelView: UIView {
         self.categoryStackHeightConstraint = categoryStackHeightConstraint
 
         NSLayoutConstraint.activate([
-            searchHitControl.leadingAnchor.constraint(equalTo: leadingAnchor),
-            searchHitControl.trailingAnchor.constraint(equalTo: trailingAnchor),
-            searchHitControl.topAnchor.constraint(equalTo: topAnchor),
-            searchHitControl.heightAnchor.constraint(equalToConstant: Metrics.searchHitHeight),
+            searchHitControl.leadingAnchor.constraint(equalTo: searchChrome.leadingAnchor),
+            searchHitControl.trailingAnchor.constraint(equalTo: searchActions.leadingAnchor),
+            searchHitControl.topAnchor.constraint(equalTo: searchChrome.topAnchor),
+            searchHitControl.bottomAnchor.constraint(equalTo: searchChrome.bottomAnchor),
 
             searchChrome.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.searchHorizontalInset),
             searchChromeTrailingConstraint,
@@ -403,7 +403,7 @@ final class EmojiPanelView: UIView {
                 constant: Metrics.searchTextSpacing
             ),
             searchTextStack.trailingAnchor.constraint(
-                lessThanOrEqualTo: searchLanguageButton.leadingAnchor,
+                lessThanOrEqualTo: searchActions.leadingAnchor,
                 constant: -6
             ),
             searchTextStack.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
@@ -411,18 +411,9 @@ final class EmojiPanelView: UIView {
             searchCaret.widthAnchor.constraint(equalToConstant: 2),
             searchCaret.heightAnchor.constraint(equalToConstant: 24),
 
-            searchLanguageButton.trailingAnchor.constraint(equalTo: searchClearButton.leadingAnchor, constant: -6),
-            searchLanguageButton.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
-            searchLanguageButton.heightAnchor.constraint(equalToConstant: 22),
-            searchLanguageButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 36),
-
-            searchClearButton.trailingAnchor.constraint(
-                equalTo: searchChrome.trailingAnchor,
-                constant: -Metrics.searchClearTrailing
-            ),
-            searchClearButton.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
-            searchClearButton.widthAnchor.constraint(equalToConstant: Metrics.searchClearSize),
-            searchClearButton.heightAnchor.constraint(equalToConstant: Metrics.searchClearSize),
+            searchActions.trailingAnchor.constraint(equalTo: searchChrome.trailingAnchor, constant: -8),
+            searchActions.centerYAnchor.constraint(equalTo: searchChrome.centerYAnchor),
+            searchClearButton.heightAnchor.constraint(equalToConstant: 44),
 
             collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -434,6 +425,9 @@ final class EmojiPanelView: UIView {
             categoryStack.bottomAnchor.constraint(equalTo: bottomAnchor),
             categoryStackHeightConstraint
         ])
+        let clearWidth = searchClearButton.widthAnchor.constraint(equalToConstant: 44)
+        clearWidth.priority = .defaultHigh // The stack collapses the width while the button is hidden.
+        clearWidth.isActive = true
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: EmojiPanelView, _) in
             view.applyTheme()
@@ -446,6 +440,7 @@ final class EmojiPanelView: UIView {
     private func configureCategoryButtons() {
         keyboardButton = UIButton(type: .system)
         keyboardButton.setTitle("ABC", for: .normal)
+        keyboardButton.accessibilityLabel = "Back to typing"
         keyboardButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .regular)
         keyboardButton.layer.cornerCurve = .continuous
         keyboardButton.addTarget(self, action: #selector(handleKeyboardTap), for: .touchUpInside)
@@ -494,8 +489,7 @@ final class EmojiPanelView: UIView {
         searchIcon.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
         searchCaret.backgroundColor = KeyboardTheme.textColor(for: traitCollection)
         searchClearButton.tintColor = KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
-        searchLanguageButton.setTitleColor(KeyboardTheme.textColor(for: traitCollection), for: .normal)
-        searchLanguageButton.backgroundColor = KeyboardTheme.emojiCategorySelectedBackgroundColor(for: traitCollection)
+        searchLanguageButton.applyTheme(traitCollection)
         let inactiveTint = KeyboardTheme.emojiCategoryTintColor(selected: false, traitCollection: traitCollection)
         keyboardButton.setTitleColor(inactiveTint, for: .normal)
         backspaceButton.tintColor = KeyboardTheme.emojiCategoryTintColor(selected: false, traitCollection: traitCollection)
@@ -506,7 +500,7 @@ final class EmojiPanelView: UIView {
 
     private func reloadCategoryButtons() {
         for (category, button) in categoryButtons {
-            let selected = category == selectedCategory && !isSearchActive
+            let selected = category == selectedCategory && !showsSearchResults
             button.update(
                 selected: selected,
                 tintColor: KeyboardTheme.emojiCategoryTintColor(
@@ -529,18 +523,16 @@ final class EmojiPanelView: UIView {
             rebuildBrowsingSections()
             recentsSnapshotNeedsRefresh = false
             collectionView.reloadData()
-        } else if isSearchActive || sectionCategories.isEmpty {
+        } else if sectionCategories.isEmpty {
             rebuildBrowsingSections()
         }
         guard sectionCategories.contains(category) else { return }
 
-        guard category != selectedCategory || isSearchActive else {
+        guard category != selectedCategory else {
             scrollToCategory(category, animated: animated)
             return
         }
 
-        isSearchActive = false
-        searchQuery = ""
         selectedCategory = category
         if sectionCategories.isEmpty {
             rebuildBrowsingSections()
@@ -554,24 +546,26 @@ final class EmojiPanelView: UIView {
             recentsSnapshotNeedsRefresh = false
         }
         switch selectedCategory {
-        case _ where isSearchActive:
+        case _ where showsSearchResults:
             searchItems = searchQuery.isEmpty
                 ? searchIdleItems()
                 : applyVariantPreferences(to: searchResults())
             searchLabel.text = searchQuery
         case .recents:
+            searchItems = []
             rebuildBrowsingSections()
             searchLabel.text = "Search Emoji"
             if !sectionCategories.contains(.recents) {
                 selectedCategory = .smileys
             }
         default:
+            searchItems = []
             rebuildBrowsingSections()
             searchLabel.text = "Search Emoji"
         }
         searchChromeTopConstraint?.constant = Metrics.searchTop
         searchChromeHeightConstraint?.constant = Metrics.searchHeight
-        searchHitControl.isEnabled = !isSearchActive
+        searchHitControl.accessibilityValue = searchQuery.isEmpty ? nil : searchQuery
         collectionTopConstraint?.isActive = true
         collectionBottomConstraint?.isActive = true
         collectionView.isHidden = false
@@ -582,7 +576,7 @@ final class EmojiPanelView: UIView {
         updateSearchControls()
         updateMediaEntry()
         collectionView.reloadData()
-        if isSearchActive {
+        if showsSearchResults {
             collectionView.setContentOffset(.zero, animated: false)
         } else {
             scrollToCategory(selectedCategory, animated: false)
@@ -605,7 +599,7 @@ final class EmojiPanelView: UIView {
 
     private func scrollToCategory(_ category: EmojiCategory, animated: Bool) {
         guard
-            !isSearchActive,
+            !showsSearchResults,
             let section = sectionCategories.firstIndex(of: category),
             sectionItems.indices.contains(section),
             !sectionItems[section].isEmpty
@@ -622,7 +616,7 @@ final class EmojiPanelView: UIView {
     }
 
     private func item(at indexPath: IndexPath) -> EmojiItem? {
-        if isSearchActive {
+        if showsSearchResults {
             guard indexPath.section == 0, searchItems.indices.contains(indexPath.item) else {
                 return nil
             }
@@ -639,7 +633,7 @@ final class EmojiPanelView: UIView {
     }
 
     private func updateSelectedCategoryForVisibleContent() {
-        guard !isSearchActive, !sectionCategories.isEmpty else { return }
+        guard !showsSearchResults, !sectionCategories.isEmpty else { return }
 
         let visibleIndexPaths = collectionView.indexPathsForVisibleItems
         guard !visibleIndexPaths.isEmpty else { return }
@@ -673,13 +667,14 @@ final class EmojiPanelView: UIView {
     }
 
     private func updateSearchLabelAppearance() {
-        searchLabel.textColor = isSearchActive && !searchQuery.isEmpty
+        searchLabel.adjustsFontSizeToFitWidth = searchQuery.isEmpty
+        searchLabel.textColor = !searchQuery.isEmpty
             ? KeyboardTheme.textColor(for: traitCollection)
             : KeyboardTheme.emojiPlaceholderColor(for: traitCollection)
     }
 
     private func updateSearchControls() {
-        let showsClearButton = isSearchActive && !searchQuery.isEmpty
+        let showsClearButton = !searchQuery.isEmpty
         searchClearButton.isHidden = !showsClearButton
         searchClearButton.isEnabled = showsClearButton
         searchLanguageButton.isHidden = !isSearchActive
@@ -744,13 +739,16 @@ final class EmojiPanelView: UIView {
     }
 
     @objc private func handleClearSearchTap() {
-        guard isSearchActive, !searchQuery.isEmpty else { return }
+        guard !searchQuery.isEmpty else { return }
         delegate?.emojiPanelViewDidRequestClearSearch(self)
     }
 
     @objc private func handleCategoryTap(_ sender: EmojiCategoryButton) {
         guard let category = EmojiCategory.visibleCases.first(where: { categoryIndex($0) == sender.tag }) else {
             return
+        }
+        if !searchQuery.isEmpty {
+            delegate?.emojiPanelViewDidRequestClearSearch(self)
         }
         selectCategory(category)
     }
@@ -860,11 +858,11 @@ final class EmojiPanelView: UIView {
 
 extension EmojiPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
     func numberOfSections(in collectionView: UICollectionView) -> Int {
-        isSearchActive ? 1 : sectionItems.count
+        showsSearchResults ? 1 : sectionItems.count
     }
 
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        if isSearchActive {
+        if showsSearchResults {
             return section == 0 ? searchItems.count : 0
         }
         guard sectionItems.indices.contains(section) else { return 0 }
@@ -893,6 +891,52 @@ extension EmojiPanelView: UICollectionViewDataSource, UICollectionViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateSelectedCategoryForVisibleContent()
+    }
+}
+
+/// The label sits in a small pill inside a full-height search control.
+final class PanelSearchLanguageButton: UIButton {
+    private let pill = UIView()
+
+    init() {
+        super.init(frame: .zero)
+        isAccessibilityElement = true
+        accessibilityLabel = "Search language"
+        pill.isUserInteractionEnabled = false
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.layer.cornerRadius = 11
+        pill.layer.cornerCurve = .continuous
+        insertSubview(pill, at: 0)
+
+        let width = widthAnchor.constraint(equalToConstant: 44)
+        width.priority = .defaultHigh // A hidden arranged subview has zero width.
+        NSLayoutConstraint.activate([
+            width,
+            heightAnchor.constraint(equalToConstant: 44),
+            pill.centerXAnchor.constraint(equalTo: centerXAnchor),
+            pill.centerYAnchor.constraint(equalTo: centerYAnchor),
+            pill.widthAnchor.constraint(equalToConstant: 36),
+            pill.heightAnchor.constraint(equalToConstant: 22)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setLanguage(_ language: EmojiSearchLanguage) {
+        setTitle(language.shortLabel, for: .normal)
+        titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        accessibilityValue = language == .bangla ? "Bangla" : "English"
+    }
+
+    func announceLanguage() {
+        guard UIAccessibility.isVoiceOverRunning, let accessibilityValue else { return }
+        UIAccessibility.post(notification: .announcement, argument: "Search language, \(accessibilityValue)")
+    }
+
+    func applyTheme(_ traits: UITraitCollection) {
+        setTitleColor(KeyboardTheme.textColor(for: traits), for: .normal)
+        pill.backgroundColor = KeyboardTheme.emojiCategorySelectedBackgroundColor(for: traits)
     }
 }
 

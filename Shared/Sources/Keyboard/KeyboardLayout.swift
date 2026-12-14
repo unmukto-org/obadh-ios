@@ -670,7 +670,8 @@ enum KeyboardLayoutProvider {
         landscape: Bool = false,
         margin: Double = 0,
         gap: Double = 0,
-        field: KeyboardFieldPolicy = .init()
+        field: KeyboardFieldPolicy = .init(),
+        includesSearchExit: Bool = false
     ) -> [KeyboardRow] {
         if field.layout.isNumeric {
             return KeyboardFieldLayout.numericRows(field: field, includesGlobeKey: includesGlobeKey,
@@ -688,7 +689,8 @@ enum KeyboardLayoutProvider {
                 includesGlobeKey: includesGlobeKey
             )
         } else {
-            rows = phoneRows(for: mode, includesGlobeKey: includesGlobeKey, landscape: landscape)
+            rows = phoneRows(for: mode, includesGlobeKey: includesGlobeKey, landscape: landscape,
+                             includesSearchExit: includesSearchExit)
         }
         return KeyboardFieldLayout.adapt(rows, mode: mode, field: field, isPad: isPad,
                                          includesGlobeKey: includesGlobeKey)
@@ -699,8 +701,10 @@ enum KeyboardLayoutProvider {
         .symbol(.terminator("?")), .symbol(.terminator("!"))
     ]
 
-    private static func phoneRows(for mode: KeyboardMode, includesGlobeKey: Bool, landscape: Bool) -> [KeyboardRow] {
-        switch mode {
+    private static func phoneRows(for mode: KeyboardMode, includesGlobeKey: Bool, landscape: Bool,
+                                  includesSearchExit: Bool) -> [KeyboardRow] {
+        let alternateLeading: [KeyboardKey] = includesSearchExit ? [.modeSwitch("ABC"), .emoji] : [.modeSwitch("ABC")]
+        return switch mode {
         case .letters:
             [
                 KeyboardRow(keys: "qwertyuiop".map { .character(String($0)) }),
@@ -717,7 +721,7 @@ enum KeyboardLayoutProvider {
                 ),
                 phoneLowerRow(edge: .modeSwitch("#+="), middle: phonePunctuation,
                               landscape: landscape, homeButton: includesGlobeKey),
-                commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey, landscape: landscape)
+                commandRow(leading: alternateLeading, includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         case .symbols:
             [
@@ -727,7 +731,7 @@ enum KeyboardLayoutProvider {
                 ),
                 phoneLowerRow(edge: .modeSwitch("123"), middle: phonePunctuation,
                               landscape: landscape, homeButton: includesGlobeKey),
-                commandRow(leading: [.modeSwitch("ABC")], includesGlobeKey: includesGlobeKey, landscape: landscape)
+                commandRow(leading: alternateLeading, includesGlobeKey: includesGlobeKey, landscape: landscape)
             ]
         }
     }
