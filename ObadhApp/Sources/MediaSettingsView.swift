@@ -24,14 +24,14 @@ struct MediaSettingsView: View {
                         didClear = false
                     }
             } footer: {
-                Text("Adds a GIF button to the emoji panel. Tap a GIF or sticker to copy it, then paste it in your message. Needs Full Access, because iOS requires it for the internet and the clipboard.")
+                Text("Open GIFs & Stickers from the emoji panel. Tap an item to copy it, then paste it into your message. Requires Full Access.")
             }
 
             Section("What is sent") {
-                paragraph("When you search", "The words you type in the GIF search field, and a random ID made on this iPhone for this feature. KLIPY uses the ID to tell one keyboard's requests from another's.")
-                paragraph("When you copy one", "Which GIF or sticker it was, the search that found it, and the same random ID.")
-                paragraph("Never", "Anything else you type, the app you are typing in, your contacts, your clipboard, or any device or advertising identifier. Obadh shows no ads.")
-                paragraph("Turning this off", "Deletes the random ID and your recents from this iPhone. Turning it on again starts with a new ID.")
+                paragraph("When You Search", "KLIPY receives your search and a random ID for this installation.")
+                paragraph("When You Copy", "KLIPY receives the item you copy, the search that found it, and the same ID.")
+                paragraph("What Stays Private", "Obadh sends no other typing, app names, contacts, clipboard contents, or device or advertising IDs to KLIPY. Obadh shows no ads.")
+                paragraph("Turning It Off", "Removes the ID and recents from this device. Turning it on again creates a new ID.")
             }
 
             Section {
@@ -42,7 +42,7 @@ struct MediaSettingsView: View {
             } footer: {
                 Text(didClear
                     ? "Recents cleared."
-                    : "Recents are a short list of what you copied, kept on this iPhone. The images themselves are not stored.")
+                    : "Obadh saves a list of recent items. The images aren't stored.")
             }
 
             Section {
@@ -51,7 +51,7 @@ struct MediaSettingsView: View {
             } header: {
                 Text("Powered by KLIPY")
             } footer: {
-                Text("GIFs and stickers are provided by KLIPY and belong to their owners. Obadh is developed independently by Unmukto. It is not a KLIPY product, and KLIPY does not provide support for it.")
+                Text("GIFs and stickers belong to their owners. Unmukto develops Obadh independently. It is not a KLIPY product, and KLIPY does not support it.")
             }
         }
         .navigationTitle("GIFs & Stickers")

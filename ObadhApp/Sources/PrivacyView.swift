@@ -11,30 +11,28 @@ struct PrivacyView: View {
         Form {
             Section {
                 paragraph(
-                    "On your device",
-                    MediaSettingsView.isAvailable
-                        ? "Transliteration, autocorrect, suggestions and emoji search all run inside the keyboard. Nothing you type in a text field leaves your device."
-                        : "Transliteration, autocorrect, suggestions and emoji search all run inside the keyboard. The keyboard has no network access, so nothing you type can leave your device."
+                    "Typing",
+                    "Obadh processes typing, corrections, suggestions, and emoji searches on this device."
                 )
                 if MediaSettingsView.isAvailable {
                     paragraph(
                         "GIFs and stickers",
-                        "Optional, and off until you turn it on. While it is on, the keyboard contacts KLIPY only when you open the GIF panel: it sends the words you type in the GIF search field, which item you copy, and a random ID made on this iPhone. It sends nothing else you type. Turning it off deletes the ID."
+                        "Off by default. When enabled, KLIPY receives GIF searches, items you copy, and a random ID. No other typing is sent. Turning the feature off removes the ID from this device."
                     )
                 }
                 paragraph(
                     "Voice typing",
-                    "Speech is recognized by models running on this iPhone. Audio is never recorded to storage or sent anywhere; each phrase is held in memory only until it is transcribed. The text passes from the app to the keyboard through Obadh's own container and is deleted once it reaches your text field. The one-time model download from GitHub is the only network request \(MediaSettingsView.isAvailable ? "voice typing" : "Obadh") makes, and it carries nothing about you."
+                    "Obadh recognizes speech on this device and never saves or sends audio. It clears the transcript it shares with the keyboard after insertion. Bangla Voice requires a one-time download from GitHub."
                 )
                 paragraph(
-                    "What Obadh remembers",
-                    "The emoji you use most recently, and the words you type — kept so suggestions improve as you write. Both are stored in Obadh's own container on this device."
+                    "Stored data",
+                    "Obadh saves recent emoji and learns words from your typing on this device."
                 )
                 paragraph(
                     "Full Access",
                     MediaSettingsView.isAvailable
-                        ? "iOS requires it before a keyboard may play typing sounds and haptics, read the settings you choose in this app, open this app to start voice typing and receive the dictated text, or load and copy GIFs and stickers when you have turned those on. Obadh uses it for nothing else."
-                        : "iOS requires it before a keyboard may play typing sounds and haptics, read the settings you choose in this app, or open this app to start voice typing and receive the dictated text. Obadh uses it for nothing else. Granting it does not send anything anywhere."
+                        ? "Required for the keyboard to use app settings, play sounds and haptics, use voice typing, and load or copy online GIFs and stickers."
+                        : "Required for the keyboard to use app settings, play sounds and haptics, and use voice typing."
                 )
             }
 
@@ -46,11 +44,11 @@ struct PrivacyView: View {
             } footer: {
                 switch clearState {
                 case .cleared:
-                    Text("Learned words cleared. Obadh starts fresh the next time you type.")
+                    Text("Learned words cleared.")
                 case .failed:
                     Text("Couldn't clear learned words. Try again.")
                 case .idle, .clearing:
-                    Text("Removes the words Obadh has learned from your typing. Suggestions from the built-in dictionary are unaffected.")
+                    Text("Built-in suggestions stay available.")
                 }
             }
         }
@@ -66,7 +64,7 @@ struct PrivacyView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Obadh will forget everything it has learned from your typing. This can't be undone.")
+            Text("This can't be undone.")
         }
     }
 

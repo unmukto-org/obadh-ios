@@ -126,7 +126,7 @@ struct OnboardingView: View {
     /// opens it: a Keyboards row, and behind it both switches.
     private var setup: some View {
         VStack(spacing: 0) {
-            title("Add Obadh to\nyour keyboards")
+            title("Add Obadh to Your Keyboards")
 
             // The diagram carries the instructions, so the numbered list is gone.
             SetupWalkthrough()
@@ -140,7 +140,7 @@ struct OnboardingView: View {
                 } else {
                     // Settings' own wording, so the sentence and the switch the user is
                     // hunting for read the same.
-                    Text("Allow Full Access to enable typing sounds and haptics.")
+                    Text("Full Access is optional. It enables typing sounds and haptics.")
                         .font(BrandFont.caption)
                         .foregroundStyle(.tertiary)
                         .multilineTextAlignment(.center)
@@ -154,15 +154,15 @@ struct OnboardingView: View {
         VStack(spacing: 0) {
             if install.isKeyboardInstalled {
                 halo("checkmark.seal.fill", tint: .green)
-                title("You're all set")
+                title("Obadh Is Ready")
                     .padding(.top, 28)
-                message("Tap the globe key to switch to Obadh.")
+                message("Use the globe key to switch to Obadh.")
                     .padding(.top, 14)
             } else {
                 halo("keyboard")
-                title("Ready when you are")
+                title("Finish Setup Later")
                     .padding(.top, 28)
-                message("Turn Obadh on any time in Settings › Keyboards.")
+                message("Add Obadh in Settings › Keyboards.")
                     .padding(.top, 14)
             }
         }

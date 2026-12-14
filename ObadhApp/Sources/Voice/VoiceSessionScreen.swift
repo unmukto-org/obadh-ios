@@ -287,13 +287,13 @@ private struct VoiceFailureView: View {
             switch failure {
             case .noStreamingModel:
                 Text("Download Bangla Voice").font(.title3.weight(.semibold))
-                Text("A one-time download of \(ByteCountFormatter.string(fromByteCount: models.defaultSetDownloadBytes, countStyle: .file)). Voice typing then works entirely on this iPhone.")
+                Text("One-time download (\(ByteCountFormatter.string(fromByteCount: models.defaultSetDownloadBytes, countStyle: .file))).")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 VoiceModelSetupButton(models: models)
             case .microphonePermissionDenied:
                 Text("Microphone Access Is Off").font(.title3.weight(.semibold))
-                Text("Allow the microphone for Obadh in Settings to dictate.")
+                Text("Allow microphone access in Settings.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Button("Open Settings") {
@@ -306,12 +306,12 @@ private struct VoiceFailureView: View {
                     .multilineTextAlignment(.center)
             case .audioOverflow, .finishTimedOut:
                 Text("Dictation Couldn't Finish").font(.title3.weight(.semibold))
-                Text("Recognition stopped before all speech could be processed. Please try a new dictation.")
+                Text("Start a new dictation to try again.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
             case .deliveryUnavailable:
-                Text("Voice Sharing Unavailable").font(.title3.weight(.semibold))
-                Text("Obadh couldn't save text for the keyboard. Check available storage and Allow Full Access, then try again.")
+                Text("Couldn't Send Text to the Keyboard").font(.title3.weight(.semibold))
+                Text("Check available storage and Allow Full Access, then try again.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
             }

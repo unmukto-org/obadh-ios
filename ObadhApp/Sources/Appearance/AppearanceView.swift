@@ -59,11 +59,7 @@ struct AppearanceView: View {
             HStack(spacing: 14) {
               Image(systemName: "photo.badge.plus").font(.title2)
                 .frame(width: 44, height: 44)
-              VStack(alignment: .leading, spacing: 3) {
-                Text("Create from a Photo").font(.headline)
-                Text("Your photo, your keyboard")
-                  .font(.subheadline).foregroundStyle(.secondary)
-              }
+              Text("Create from a Photo").font(.headline)
               Spacer()
               Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
             }

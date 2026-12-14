@@ -16,16 +16,18 @@ final class PrivacySettingsUITests: XCTestCase {
         privacy.tap()
 
         let clear = app.buttons["Clear Learned Words"]
-        for _ in 0..<6 where !(clear.exists && clear.isHittable) {
+        let footer = app.staticTexts["Built-in suggestions stay available."]
+        for _ in 0..<6 where !(footer.exists && footer.isHittable) {
             app.swipeUp()
         }
+        XCTAssertTrue(footer.exists && footer.isHittable)
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
         clear.tap()
         let confirm = app.buttons["Clear"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
 
-        let cleared = app.staticTexts["Learned words cleared. Obadh starts fresh the next time you type."]
+        let cleared = app.staticTexts["Learned words cleared."]
         XCTAssertTrue(cleared.waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Couldn't clear learned words. Try again."].exists)
         XCTAssertTrue(clear.isEnabled, "The button comes back once the clear has finished")
