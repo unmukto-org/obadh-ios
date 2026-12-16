@@ -242,6 +242,17 @@ retained; there is no public host-delegate/action dispatch on
 This result is specific to the tested runtime/host; it does not establish behavior
 in every app or on physical hardware.
 
+**2026-12-15 (1.2, build 367 source):** the same divergence reproduces on an
+iOS 27.2 iPhone 17 Pro simulator and on the iPhone 16 Pro Max with iOS 27.2.1.
+`testReturnActionOnNativeTextField` commits `বাস` and the host status stays
+`Ready`. The Return path is unchanged from 1.1: it commits the active word,
+then sends the public `insertText("\n")`. The test's expected failure covers
+only iOS 26.5, so on iOS 27 it fails as an unexpected failure, which is
+deliberate. The other field-context UI tests pass on the simulator. On the
+iPhone, native Return, smileys and both spacebar-drag tests pass; the field-hint
+and long-press tests were interrupted because the phone was in use, and were not
+repeated.
+
 **Verification:** `KeyboardFieldContextTests` exercises the real controller and
 engine against the public proxy contract; `KeyboardFieldContextUITests` crosses
 the genuine service boundary using `--keyboard-field-test`. The Return-action
