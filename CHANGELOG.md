@@ -6,6 +6,68 @@ Current limitations and verification requirements live in [KNOWN-ISSUES.md](KNOW
 
 ## Unreleased
 
+Nothing yet.
+
+## v1.2 — 2026-12-15 (submitted for review)
+
+Version: `1.2` (build `367`). Engine: `obadh_engine 1.1.0`.
+Prepared, uploaded and submitted for App Review: 2026-12-15, set to release
+automatically on approval. App Store publication date: pending.
+Tag: `v1.2` (annotated).
+Tested source commit: `bd595dd311b10fc2284243fca1aaca0256d2921a`, the last
+commit of [PR #29](https://github.com/unmukto-org/obadh-ios/pull/29). Its tree
+is identical to `5f2bca8`, the squash merge on `main`.
+Comparison: [v1.1…v1.2](https://github.com/unmukto-org/obadh-ios/compare/v1.1...v1.2).
+This metadata is recorded in a documentation commit after the tagged archive
+source; the tag and binary continue to identify the tested source above.
+
+### Release verification
+
+- **Archive.** Release archive of build 367 from the tested commit, made with
+  Xcode 27.3. Its new Metal Toolchain component had to be downloaded once
+  before the archive would build. Both bundles report `1.2 (367)`. The iOS
+  KLIPY key is present in the app and the extension. All six model files match
+  `models.lock`. The Release executables contain no DEBUG markers, against 7 in
+  the Debug extension as a positive control. The undefined required-reason API
+  symbols are identical to 1.1 (329), so both privacy manifests stay as they
+  were. The app declares no non-exempt encryption.
+- **Upload.** `xcodebuild -exportArchive` with the App Store Connect upload
+  destination reported **Upload succeeded** on 2026-12-15. After processing,
+  the build's icon files were byte-identical to 329's. Build 367 was attached
+  to version 1.2 and submitted for App Review the same evening, set to release
+  automatically.
+- **Simulator** (iPhone 17 Pro, iOS 27.2, tested commit):
+  - SwiftPM: 354 tests passed.
+  - Release engine tests: 39 passed.
+  - Lifecycle: 262 passed, 2 skipped.
+  - Voice: 37 passed.
+  - UI: 17 of 22 passed in the full run. The two presentation-geometry
+    failures (616.0 against 614.67) fail the same way on 1.1 (KI-001).
+    `testReturnActionOnNativeTextField` is KI-005. The swiped-sentence test
+    needs the DEBUG swipe switch, and it passes once the switch is written
+    while Obadh is the presented keyboard. The photo-theme test assumed no
+    image model; this commit fixes it, and it now passes.
+- **Picker.** The Release Messages scenes for emoji search (English and Bangla)
+  and the GIF panel pass. The emoji panel offers "GIFs and stickers" and Back
+  to typing. Bangla search for `phul` shows ফুল with flower results.
+- **iPhone 16 Pro Max, iOS 27.2.1** (Debug UI-test build):
+  - The address-field swipe test passed 8 of 8 iterations.
+  - The swiped-sentence test passed in every iteration where the phone was
+    free.
+  - Spacebar drag, smileys, native Return, landscape switching and the
+    typing-sound setting passed.
+  - Every other failure came from the phone being in use during the run, or
+    from KI-001 and KI-005 above.
+  - No Obadh crash or jetsam reports appeared.
+  - The learned words were backed up first and restored afterwards (SHA-256
+    match). Release 367 was left installed.
+- **iPad.** Not repeated for 367. The iPad Pro M4 checks of the 1.2 work
+  are in the 2026-12-13 entry below: typing timing against 1.1, and Full
+  Access off with Clear Learned Words. Since then the branch has taken engine
+  1.1.0, the settings wording and the picker changes.
+- **Not measured:** the KI-014 swipe timing on hardware. The Instruments
+  recording did not save.
+
 ### Release notes
 
 The suggestion bar uses the sentence so far to order corrections and suggest the
@@ -170,6 +232,18 @@ Obadh clears learned words saved by earlier versions.
   vocabulary was rebuilt from the 1.0 `bn.fst`; its bytes are unchanged.
 - The keyboard runs the engine's shared typing cases (obadh_engine v1.0.0
   `tests/typing-cases`) through the production controller.
+
+## v1.1 — 2026-12-08 (released 2026-12-09)
+
+Version: `1.1` (build `329`). Engine: `obadh_engine 0.12.0`.
+Submitted for App Review: 2026-12-08, with automatic release. Approved and
+released on the App Store: 2026-12-09.
+Tag: `v1.1` (annotated).
+Tested source commit: `d81e6f9888bc9a661921de8a2c1a29d9bfc5ac87` on
+`release/1.1`, squash-merged to `main` as `818e9fa` (PR #28).
+Comparison: [v1.0.1…v1.1](https://github.com/unmukto-org/obadh-ios/compare/v1.0.1...v1.1).
+This section was added with the 1.2 release; the entries below are the ones
+the `v1.1` tag listed under Unreleased.
 
 ### 2026-12-08: Emoji key glyph in dark mode
 

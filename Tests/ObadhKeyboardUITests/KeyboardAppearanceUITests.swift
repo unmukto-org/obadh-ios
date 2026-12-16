@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
 @MainActor
 final class KeyboardAppearanceUITests: XCTestCase {
@@ -212,6 +215,18 @@ final class KeyboardAppearanceUITests: XCTestCase {
     app.buttons["use-theme"].tap()
   }
 
+  /// The app's own test for Auto Style (ThemePhotoLibrary.canSuggestKeyStyle).
+  private static var systemModelReadsImages: Bool {
+    #if canImport(FoundationModels)
+    if #available(iOS 27, *) {
+      let model = SystemLanguageModel.default
+      return model.isAvailable && model.capabilities.contains(.vision)
+        && model.capabilities.contains(.guidedGeneration)
+    }
+    #endif
+    return false
+  }
+
   func testPhotoImportCropSaveEditAndDelete() throws {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -220,7 +235,14 @@ final class KeyboardAppearanceUITests: XCTestCase {
     let link = app.buttons["appearance-settings"]
     XCTAssertTrue(link.waitForExistence(timeout: 10))
     link.tap()
-    app.buttons["add-photo-theme"].tap()
+    let addPhoto = app.buttons["add-photo-theme"]
+    XCTAssertTrue(addPhoto.waitForExistence(timeout: 5))
+    // Where the system model can name photos, the name can change after the
+    // editor opens, so the saved theme is found as the one new photo theme.
+    let photoThemes = app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "theme-photo."))
+    let earlierPhotoThemes = photoThemes.allElementsBoundByIndex.map(\.identifier)
+    addPhoto.tap()
     let asset = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
     XCTAssertTrue(asset.waitForExistence(timeout: 10), app.debugDescription)
     asset.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -231,13 +253,18 @@ final class KeyboardAppearanceUITests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed)
     capture("native-photo-editor", app: app)
     XCTAssertFalse(app.sliders["Key Transparency"].exists)
-    let photoName = app.textFields["photo-theme-name"].value as? String
     next.tap()
     let save = app.buttons["save-photo-theme"]
     XCTAssertTrue(save.waitForExistence(timeout: 5))
     XCTAssertTrue(app.sliders["Key Transparency"].exists)
-    XCTAssertFalse(app.buttons["suggest-photo-key-style"].exists,
-      "Model actions stay hidden on devices without the image model")
+    // Auto Style shows only where the system model can read images, which
+    // simulators now report when the Mac provides the model.
+    if Self.systemModelReadsImages {
+      XCTAssertTrue(app.buttons["suggest-photo-key-style"].waitForExistence(timeout: 5))
+    } else {
+      XCTAssertFalse(app.buttons["suggest-photo-key-style"].exists,
+        "Model actions stay hidden on devices without the image model")
+    }
     capture("native-photo-keyboard-live-preview", app: app)
     app.segmentedControls.buttons["Photo"].tap()
     let crop = app.descendants(matching: .any)["photo-crop-preview"].firstMatch
@@ -249,7 +276,9 @@ final class KeyboardAppearanceUITests: XCTestCase {
     next.tap()
     capture("native-photo-keyboard-after-zoom", app: app)
     save.tap()
-    let photo = app.buttons[photoName ?? "Custom 1"].firstMatch
+    let photo = app.buttons.matching(NSPredicate(
+      format: "identifier BEGINSWITH %@ AND NOT (identifier IN %@)",
+      "theme-photo.", earlierPhotoThemes)).firstMatch
     XCTAssertTrue(photo.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(photo.isSelected)
     let thumbnail = XCTAttachment(screenshot: photo.screenshot())
